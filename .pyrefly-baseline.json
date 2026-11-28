@@ -349,9 +349,9 @@
    "severity": "error"
   },
   {
-   "line": 52,
+   "line": 53,
    "column": 9,
-   "stop_line": 52,
+   "stop_line": 53,
    "stop_column": 14,
    "path": "tests/unit/test_models.py",
    "code": -2,
@@ -361,9 +361,9 @@
    "severity": "error"
   },
   {
-   "line": 273,
+   "line": 294,
    "column": 9,
-   "stop_line": 273,
+   "stop_line": 294,
    "stop_column": 14,
    "path": "tests/unit/test_models.py",
    "code": -2,

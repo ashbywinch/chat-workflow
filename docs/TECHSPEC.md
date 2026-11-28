@@ -86,6 +86,10 @@ Eight rules shape a conversation, independent of any one step's prompt:
   field: the object is the answer. A success cannot ask a question because
   there is no prose to ask with; a question belongs to `Continue`, and a
   failure carries its reason.
+- **The wire answer is one object.** `AgentAnswer` carries the optional
+  `message` and `result` for every intent. A continue or failure ignores a
+  result the model sends, so a partial draft cannot turn a question into a
+  rejected turn; only a success validates and requires the result.
 - **The turn bound belongs to the session.** One budget is shared by every
   step in the session tree; entering a step does not reset it. The framework
   default is a runaway guard, not a task allotment, and a step cannot shorten

@@ -9,6 +9,7 @@ from chat_workflow import (
     AgentResponse,
     Continue,
     Failure,
+    FinalAnswer,
     Success,
     TurnResult,
 )
@@ -216,6 +217,26 @@ class TestAgentResponseShapes(unittest.TestCase):
                 message="Does that look right?",
                 result=criteria,
             )
+
+    def test_a_continue_ignores_a_result_the_model_sends(self):
+        """The wire answer is one object; a continue has no result to validate."""
+        answer = AgentAnswer[EvaluationCriteria](
+            intent=AgentIntent.CONTINUE,
+            message="Which?",
+            result={"context": "x", "criteria": []},
+        )
+
+        self.assertIsNone(answer.result)
+        self.assertEqual(answer.message, "Which?")
+
+    def test_a_failure_ignores_a_result_the_model_sends(self):
+        answer = FinalAnswer[EvaluationCriteria](
+            intent=AgentIntent.FAILURE,
+            message="I cannot produce that.",
+            result={"context": "x", "criteria": []},
+        )
+
+        self.assertIsNone(answer.result)
 
     def test_the_schema_forbids_mixing_the_shapes(self):
         """`continue` has no result; `success` carries only the object.

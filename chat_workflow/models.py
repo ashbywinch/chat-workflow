@@ -67,6 +67,25 @@ class _MessageBelongs:
     )
 
 
+class _OnlySuccessCarriesResult:
+    """A continue or failure has no result; ignore one the model sends.
+
+    The wire answer is one flat object, so ``result`` exists on every intent.
+    A model that fills it while asking a question is still asking a question;
+    validating a partial result against the artifact would reject the turn and
+    spend a retry on a shape the protocol already ignores.
+    """
+
+    @model_validator(mode="before")
+    @classmethod
+    def _only_success_carries_result(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        if data.get("intent") in (AgentIntent.CONTINUE, AgentIntent.FAILURE):
+            return {**data, "result": None}
+        return data
+
+
 class AgentIntent(StrEnum):
     """What the agent wants the framework to do next."""
 
@@ -131,7 +150,9 @@ The wire shape is :class:`FinalAnswer`, for the same reason.
 """
 
 
-class AgentAnswer(_CarriesResult, _MessageBelongs, BaseModel, Generic[TResult]):
+class AgentAnswer(
+    _CarriesResult, _MessageBelongs, _OnlySuccessCarriesResult, BaseModel, Generic[TResult]
+):
     """The wire answer: one flat object, the shape the protocol describes.
 
     A union output type makes PydanticAI wrap the answer under ``response``,
@@ -163,7 +184,9 @@ class AgentAnswer(_CarriesResult, _MessageBelongs, BaseModel, Generic[TResult]):
     )
 
 
-class FinalAnswer(_CarriesResult, _MessageBelongs, BaseModel, Generic[TResult]):
+class FinalAnswer(
+    _CarriesResult, _MessageBelongs, _OnlySuccessCarriesResult, BaseModel, Generic[TResult]
+):
     """The last turn's wire answer: the result, or the reason it is impossible."""
 
     _RESULT_REQUIRED_MESSAGE: ClassVar[str] = (
