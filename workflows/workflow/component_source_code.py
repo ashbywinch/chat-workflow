@@ -636,6 +636,10 @@ class ComponentSourceCode(LLMValidated):
         "with no declared checklist is not rejected for that absence.",
     ]
     _validation_rules_heading: ClassVar[str] = "Generated code validation rules"
+    # A generated component's step belongs on its artifact class. A model
+    # source (the framework's own modules) is not a generated component; its
+    # test turns this check off rather than inventing a step.
+    _requires_artifact_step: ClassVar[bool] = True
 
     @override
     def validate_deterministic_rules(self) -> None:
@@ -800,27 +804,28 @@ class ComponentSourceCode(LLMValidated):
                 "@atomic_workflow_step or @composite_workflow_step (imported from chat_workflow)"
             )
 
-        artifact_class_names = {
-            obj.__name__ if isinstance(obj, type) else obj.name
-            for obj in base_model_subclasses
-        }
-        artifact_steps = [
-            child
-            for node in ast.walk(tree)
-            if isinstance(node, ast.ClassDef) and node.name in artifact_class_names
-            for child in node.body
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and not child.name.startswith("_")
-            and _is_workflow_step(child)
-        ]
-        if not artifact_steps:
-            raise ValidationError(
-                "Generated code must define its public workflow step on the "
-                "artifact class ("
-                + ", ".join(sorted(artifact_class_names))
-                + "), as an @atomic_workflow_step method. A module-level step "
-                "or a step on a helper class is not the component's workflow."
-            )
+        if self._requires_artifact_step:
+            artifact_class_names = {
+                obj.__name__ if isinstance(obj, type) else obj.name
+                for obj in base_model_subclasses
+            }
+            artifact_steps = [
+                child
+                for node in ast.walk(tree)
+                if isinstance(node, ast.ClassDef) and node.name in artifact_class_names
+                for child in node.body
+                if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+                and not child.name.startswith("_")
+                and _is_workflow_step(child)
+            ]
+            if not artifact_steps:
+                raise ValidationError(
+                    "Generated code must define its public workflow step on the "
+                    "artifact class ("
+                    + ", ".join(sorted(artifact_class_names))
+                    + "), as an @atomic_workflow_step method. A module-level step "
+                    "or a step on a helper class is not the component's workflow."
+                )
 
         # The framework supplies the session wrapper. A generated component
         # defines its steps, not a second session concept.

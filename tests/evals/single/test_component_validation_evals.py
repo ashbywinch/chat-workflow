@@ -394,6 +394,9 @@ class TestComponentValidationRulesEval(unittest.TestCase):
         """
         class _GC(ComponentSourceCode):
             _skip_llm_validation = True
+            # A framework model module is model source, not a generated
+            # component: its workflow step is module-level by design.
+            _requires_artifact_step = False
 
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "process_definition.py").read_text()
         gc = _GC(code=code)
