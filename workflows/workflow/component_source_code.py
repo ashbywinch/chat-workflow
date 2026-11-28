@@ -435,6 +435,22 @@ def _workflow_kind(node: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[bool, 
 
 
 
+def _is_workflow_step(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
+    """True when the method is decorated with an atomic or composite step."""
+    return any(
+        (
+            isinstance(d, ast.Name)
+            and d.id in ("atomic_workflow_step", "composite_workflow_step")
+        )
+        or (
+            isinstance(d, ast.Call)
+            and isinstance(d.func, ast.Name)
+            and d.func.id in ("atomic_workflow_step", "composite_workflow_step")
+        )
+        for d in node.decorator_list
+    )
+
+
 def _is_field_validator(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     """True when the method is decorated with ``@field_validator``."""
     return any(
@@ -727,7 +743,8 @@ class ComponentSourceCode(LLMValidated):
             if args and args[0].arg == "self":
                 raise ValidationError(
                     f"@field_validator '{node.name}' takes `self`; a field "
-                    "validator is a classmethod, so it takes `cls`."
+                    "validator is a classmethod, so change it to "
+                    f"`def {node.name}(cls, value):`."
                 )
 
         # Find BaseModel subclasses — try runtime issubclass first, fall back to AST
@@ -771,18 +788,7 @@ class ComponentSourceCode(LLMValidated):
             node
             for node in ast.walk(tree)
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and any(
-                (
-                    isinstance(d, ast.Name)
-                    and d.id in ("atomic_workflow_step", "composite_workflow_step")
-                )
-                or (
-                    isinstance(d, ast.Call)
-                    and isinstance(d.func, ast.Name)
-                    and d.func.id in ("atomic_workflow_step", "composite_workflow_step")
-                )
-                for d in node.decorator_list
-            )
+            and _is_workflow_step(node)
         ]
         workflow_methods = [
             node for node in all_workflow_methods if not node.name.startswith("_")
@@ -792,6 +798,28 @@ class ComponentSourceCode(LLMValidated):
             raise ValidationError(
                 "Generated code must have at least one public method decorated with "
                 "@atomic_workflow_step or @composite_workflow_step (imported from chat_workflow)"
+            )
+
+        artifact_class_names = {
+            obj.__name__ if isinstance(obj, type) else obj.name
+            for obj in base_model_subclasses
+        }
+        artifact_steps = [
+            child
+            for node in ast.walk(tree)
+            if isinstance(node, ast.ClassDef) and node.name in artifact_class_names
+            for child in node.body
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and not child.name.startswith("_")
+            and _is_workflow_step(child)
+        ]
+        if not artifact_steps:
+            raise ValidationError(
+                "Generated code must define its public workflow step on the "
+                "artifact class ("
+                + ", ".join(sorted(artifact_class_names))
+                + "), as an @atomic_workflow_step method. A module-level step "
+                "or a step on a helper class is not the component's workflow."
             )
 
         # The framework supplies the session wrapper. A generated component
