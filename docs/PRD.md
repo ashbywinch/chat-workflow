@@ -11,7 +11,7 @@ in [PLAN](PLAN.md).
 | Layer | Who | What they do | What they see |
 |---|---|---|---|
 | **Process owner** | Non-technical expert or business owner | Creates, runs and improves a process in their own language | The conversation and the resulting process; never object models, prompts, checklists or package trees |
-| **Workflow author** | Developer using the library | Defines a component: a Pydantic model for the artifact and its workflow steps — object invariants, conversation checklist, and optional procedure | The full library surface: Pydantic models, decorators, checklists, evals |
+| **Workflow author** | Developer using the library | Defines a component: a Pydantic model for the artifact and its workflow steps — object invariants, conversation checklist, and optional brief | The full library surface: Pydantic models, decorators, checklists, evals |
 | **Framework contributor** | Maintainer of the core | Keeps the conversation loop, judge, configuration and evals honest | The core code, tests and eval harness |
 
 Vocabulary: [domain concepts](reference/domain-concepts.md) defines component,
@@ -136,12 +136,12 @@ every method; a method can add its own rules with
 | Artifact | What it is | Where it lives | Enforced by |
 |---|---|---|---|
 | **Object invariants** | Object quality. Must be true after construction and after a workflow step modifies the object. | Pydantic fields, `Validation(...)`, model validators | Pydantic validation |
-| **Procedure** | How to have the conversation to build the object. A skill or business-process description. | Method docstring. Optional; a good default is the goal. | Prompt construction |
+| **Brief** | How the conversation should proceed. A skill or business-process description. | Method docstring. Optional; a good default is the goal. | Prompt construction |
 | **Conversation checklist** | What a good conversation looks like. | The workflow step (`conversation_validation_rules`), with the framework default | The eval judge |
 
 The object invariants are not judged by the conversation judge. The checklist is
-not object quality. The procedure is not the checklist; the docstring describes
-how to do the work, the checklist evaluates whether the conversation was good.
+not object quality. The brief is not the checklist; the docstring describes how
+the conversation should proceed, the checklist evaluates whether it did.
 
 A rule's home is its kind. A deterministic object rule is a field constraint or
 validator; a judged field rule is a `Validation`; a judged whole-object rule is
@@ -172,7 +172,7 @@ The checkable rules about rules live on the components that carry them:
   checkable rule about what a conversation rule may say lives on
   `ComponentSourceCode._validation_rules`.
 
-They are rendered into the author's prompt and executed by the judge; a
+They are rendered into the step's prompt and executed by the judge; a
 standards document does not restate them. The principles they are derived from
 are:
 
@@ -212,6 +212,66 @@ for deterministic, `Validation` for a judged field, `_validation_rules` for a
 judged object, `conversation_validation_rules` for a conversation. A rule in
 the wrong construct is rejected by the component's own rules about rules.
 
+### Brief and rules
+
+The rules about rules say what a rule may say. This section is about the two
+things a step author writes: the brief and the rules.
+
+A step has a **brief**: the step's docstring, which explains how the
+conversation should proceed. The **rules** describe the result: what a good
+object contains (the object invariants), or what a good conversation looks
+like (the conversation checklist). The rendered prompt contains the brief, the
+rules, the schema and the parameters. The judge checks the conversation against
+the conversation rules; the object is checked by its validators and judged
+rules.
+
+The brief and the rules are different jobs, like the training material for a
+new cleaner and the supervisor's checklist. The training material explains the
+job and the standard, and how to handle work the checklist does not cover. The
+checklist is a short list of results the supervisor verifies. The training
+material teaches; the checklist verifies. A checklist item is right when a
+result standard is missing; the checklist is not the place to teach. This
+analogy is about the two jobs: teaching and verifying.
+
+A second analogy is the coffee shop, for the brief itself. A handbook that
+explains the job and the principles — “you are hosting people in our home; make
+them welcome; the coffee is the product; if something is wrong, fix it or ask”
+— gives the employee context and judgement. A handbook that lists a case for
+every mistake — “never say no; if a customer asks for X, say Y; if the milk is
+off, do Z” — leaves the employee unable to handle the case that is not on the
+list.
+
+The brief and the rules must be simple, clear, comprehensive and
+non-contradictory enough that an agent can act confidently and with
+initiative. The brief is good enough when the agent can handle a user message
+the brief does not name. When it cannot, ask in this order:
+
+1. Did the brief explain how the conversation should proceed? If not, explain
+   it more clearly. This is the usual fix.
+2. Is a result rule genuinely missing? If so, add a rule that describes the
+   result, not the wording.
+3. Is the brief or the rule set now contradictory or too long to follow? If
+   so, remove or merge.
+4. Is the step doing too much? Split it.
+
+Never add a rule that forbids a word. The user may use any word, and the
+agent must be free to answer in the user's language. The user label is the
+default only when the user has no words of their own.
+
+Do not add a sentence per failure. A set that grows this way becomes a list of
+exceptions; the agent follows the latest sentence and loses the purpose. A
+brief that explains how the conversation should proceed and a small set of
+result rules lets the agent handle a user message we did not anticipate.
+
+The same restraint applies to the library. The brief and the rules are
+content; the library is the machinery. A failure is fixed in the content
+unless the machinery is genuinely missing a general mechanism. A new hook,
+flag, or correction path for one conversation is a special case in the
+library, and it makes the next fix harder. A library feature must serve a
+class of workflows, fit the existing architecture, and make component
+authors' work easier; otherwise the fix belongs in the brief, the rules, the
+schema, or the labels.
+
 ### One conversation, one session
 
 A conversation is one **session**. A meeting inside it is also a session,
@@ -228,10 +288,11 @@ routes to.
   inside a session never greets or signs off; only the session's wrapper does.
   That is why the first response is always the opening, however the workflow was
   entered.
-- **Each layer owns its part of the prompt.** The session owns the overall how —
-  talk in the user's words, one move at a time. The step owns its procedure. The
-  response schema owns the protocol. A prompt never restates another layer.
-- **Every rule has a how and a validation.** The how is the prompt; the
+- **Each layer owns its part of the rendered prompt.** The session owns the
+  overall how — talk in the user's words, one move at a time. The step owns its
+  brief. The response schema owns the protocol. The rendered prompt never
+  restates another layer.
+- **Every rule has a how and a validation.** The how is the brief; the
   validation is the checklist. The checklist is declared on the step, rendered
   into the prompt as its own demarcated section, and is the same list the judge
   applies. The two complement each other; neither paraphrases the other.
@@ -318,7 +379,7 @@ failure the caller can handle.
 
 Authors compose workflows with `@atomic_workflow_step` and `@composite_workflow_step`.
 Control flow stays in Python: `if`, loops, nested calls. Deterministic
-sequencing is code, not prompt text.
+sequencing is code, not brief text.
 
 ### L3 — Object invariants live with the data
 
@@ -338,11 +399,11 @@ The checklist is declared on the workflow step with
 framework applies its default set to every method; a method's declarations add
 to it. The judge consumes the method's checklist.
 
-### L5 — Procedure is optional
+### L5 — Brief is optional
 
 The method docstring is the skill/process description. It is optional; a good
 default is the goal. Deterministic control flow is always in code, never in the
-procedure text. A blank docstring must not mean “no instructions”; it means
+brief text. A blank docstring must not mean “no instructions”; it means
 “use the default.”
 
 ### L6 — Conversation-level rules are not class-level
@@ -397,8 +458,8 @@ The recording mechanism is deferred.
 
 ### L12 — The default must be good
 
-A method with no checklist and no procedure should still produce a good
-conversation. The default checklist and the default procedure are therefore
+A method with no checklist and no brief should still produce a good
+conversation. The default checklist and the default brief are therefore
 part of the product quality bar, not an afterthought.
 
 ## Evaluation model
@@ -410,7 +471,7 @@ confused.
 | Layer | Who runs it | What it answers |
 |---|---|---|
 | Unit tests | Author/contributor | Does the code obey its contract? |
-| One-shot evals | Author/contributor | Does the prompt produce a valid typed result from a known input? |
+| One-shot evals | Author/contributor | Does the rendered prompt produce a valid typed result from a known input? |
 | Judge evals | Author/contributor | Did the conversation meet the author's checklist? |
 | End-to-end generation | Author/contributor | Can the system generate a component that compiles, imports and runs? |
 | Post-release reflection | Process owner | What should improve next time, in the user's own judgement? |
@@ -464,7 +525,7 @@ opinion and it is not optional for conversation quality.
   library.
 - A general business-planning tool.
 - A fixed vendor-defined definition of good that the author cannot replace.
-- Deterministic control flow expressed in prompt text.
+- Deterministic control flow expressed in the brief.
 - Backward compatibility for the 0.1 library.
 - A full governance/sign-off system in this phase.
 
@@ -475,7 +536,7 @@ opinion and it is not optional for conversation quality.
 | Governance and sign-off primitive | Product requirement; no library primitive in this phase. |
 | Org-chart visibility | Probably show the domain role in the user's language, not the technical package tree; decide when building the product. |
 | How ownership is recorded | Open; the package tree is the model, the recording mechanism is not chosen. |
-| Default procedure when the docstring is blank | Deferred. Deterministic control flow belongs in code; the docstring is a skill description. |
+| Default brief when the docstring is blank | Deferred. Deterministic control flow belongs in code; the docstring is a brief. |
 | Warm-open wrapper design | Deferred. The conversation layer owns “first”; the domain class must not know. |
 | Non-technical adaptation mechanism | The capability is required (R1); the mechanism for translating feedback into internal changes is deferred. |
 | Judge mechanics | Temperature, model, call shape and report format belong in the TECHSPEC. |
