@@ -25,11 +25,11 @@ from tests.evals.helpers import (
     make_tools,
     run_multi_turn_eval,
 )
+from workflows.workflow.component_domain_spec import ComponentDomainField, ComponentDomainSpec
+from workflows.workflow.component_interaction_context import ComponentInteractionContext
 from workflows.workflow.component_source_code import ComponentSourceCode
+from workflows.workflow.component_structure import ComponentStructure
 from workflows.workflow.design_spec import ComponentDesignSpec
-from workflows.workflow.domain_spec import ComponentDomainField, ComponentDomainSpec
-from workflows.workflow.interaction_context import ComponentInteractionContext
-from workflows.workflow.structure import ComponentStructure
 
 
 def make_minutes_draft_design_spec() -> ComponentDesignSpec:

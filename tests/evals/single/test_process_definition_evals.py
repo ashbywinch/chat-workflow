@@ -8,7 +8,7 @@ import unittest
 
 from chat_workflow.conversation_rules import NO_REPETITION
 from tests.evals.helpers import run_multi_turn_eval
-from workflows.workflow.models import ProcessDefinition, generate_from_chat
+from workflows.workflow.models import ProcessDefinition
 
 # A ProcessDefinition describes the user's own work; it is not a tool or a
 # template. The judge asks whether the assistant derived the breakdown from
@@ -45,7 +45,7 @@ class TestGatherNotesEval(unittest.TestCase):
             "Describe your current process naturally — what you do, what's frustrating."
         )
         result = run_multi_turn_eval(
-            model_method=generate_from_chat,
+            model_method=ProcessDefinition.generate_from_chat,
             method_kwargs=dict(max_turns=14),
             user_persona=user_persona,
             judge_rules={
@@ -67,7 +67,7 @@ class TestGatherNotesEval(unittest.TestCase):
             "but briefly. If asked 'anything else?', elaborate a bit."
         )
         result = run_multi_turn_eval(
-            model_method=generate_from_chat,
+            model_method=ProcessDefinition.generate_from_chat,
             method_kwargs=dict(max_turns=14),
             user_persona=user_persona,
             judge_rules={
@@ -90,7 +90,7 @@ class TestGatherNotesEval(unittest.TestCase):
             "thought about it as a 'process' before."
         )
         result = run_multi_turn_eval(
-            model_method=generate_from_chat,
+            model_method=ProcessDefinition.generate_from_chat,
             method_kwargs=dict(max_turns=14),
             user_persona=user_persona,
             judge_rules={
@@ -122,7 +122,7 @@ class TestGenerateFromNotesEval(unittest.TestCase):
             "specific stage, explain what you do in that stage."
         )
         result = run_multi_turn_eval(
-            model_method=generate_from_chat,
+            model_method=ProcessDefinition.generate_from_chat,
             method_kwargs=dict(max_turns=14),
             user_persona=user_persona,
             judge_rules=PROCESS_DEFINITION_RULES,
@@ -137,7 +137,7 @@ class TestGenerateFromNotesEval(unittest.TestCase):
             "after submission. If asked about these gaps, respond briefly."
         )
         result = run_multi_turn_eval(
-            model_method=generate_from_chat,
+            model_method=ProcessDefinition.generate_from_chat,
             method_kwargs=dict(max_turns=14),
             user_persona=user_persona,
             judge_rules={

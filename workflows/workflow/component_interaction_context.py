@@ -1,3 +1,4 @@
+# ruff: noqa: E501 — LLM prompt docstrings contain long example dialogue lines
 """ComponentInteractionContext — how the assistant should work with the user."""
 
 from __future__ import annotations
@@ -11,8 +12,8 @@ from chat_workflow.annotations import UserLabel
 from chat_workflow.confirmation import confirm_draft
 from chat_workflow.rendering import RenderContext
 
-from .domain_spec import ComponentDomainSpec
-from .structure import ComponentStructure
+from .component_domain_spec import ComponentDomainSpec
+from .component_structure import ComponentStructure
 
 
 class ComponentInteractionContext(BaseModel):
@@ -99,7 +100,7 @@ class ComponentInteractionContext(BaseModel):
             "What would you like me to suggest proactively? "
             "What usually goes wrong that I should catch?"
         )
-        draft = _draft_interaction_context(
+        draft = cls._draft_interaction_context(
             domain_spec=domain_spec,
             structure=structure,
             answer=answer,
@@ -109,45 +110,53 @@ class ComponentInteractionContext(BaseModel):
         return confirm_draft(
             session=session,
             draft=draft,
-            step=_confirm_interaction_context,
+            step=cls._confirm_interaction_context,
         )
 
+    @atomic_workflow_step(chat=False, single_turn=True)
+    @classmethod
+    def _draft_interaction_context(
+        cls,
+        domain_spec: Annotated[
+            ComponentDomainSpec,
+            "What the artifact means in the user's world and what makes it excellent",
+        ],
+        structure: Annotated[
+            ComponentStructure,
+            "What fields and rules the artifact follows",
+        ],
+        answer: Annotated[str, "The user's answer to the three questions"],
+    ) -> ComponentInteractionContext:
+        """Derive the interaction picture from the user's answer.
 
-@atomic_workflow_step(chat=False, single_turn=True)
-def _draft_interaction_context(
-    domain_spec: Annotated[
-        ComponentDomainSpec,
-        "What the artifact means in the user's world and what makes it excellent",
-    ],
-    structure: Annotated[
-        ComponentStructure,
-        "What fields and rules the artifact follows",
-    ],
-    answer: Annotated[str, "The user's answer to the three questions"],
-) -> ComponentInteractionContext:
-    """Derive the interaction picture from the user's answer.
+        The three questions are what the assistant should always cover, what it should suggest proactively, and what usually
+        goes wrong; the user's answer is in `answer`. Derive all four parts from it, using the domain spec and structure for
+        the artifact. If the answer leaves one part empty, propose the usual answer for this kind of work. Do not ask the user
+        anything. Leave the tone empty unless the user gave one. Return the complete context.
+        """
+        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
-The three questions are what the assistant should always cover, what it should suggest proactively, and what usually
-goes wrong; the user's answer is in `answer`. Derive all four parts from it, using the domain spec and structure for
-the artifact. If the answer leaves one part empty, propose the usual answer for this kind of work. Do not ask the user
-anything. Leave the tone empty unless the user gave one. Return the complete context."""
-    ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
+    @atomic_workflow_step
+    @classmethod
+    def _confirm_interaction_context(
+        cls,
+        draft: Annotated[
+            ComponentInteractionContext,
+            "The complete interaction proposal already shown to the user",
+        ],
+    ) -> ComponentInteractionContext:
+        """The proposal was shown with one confirm-or-correct question, and the user is
+        answering it. Do not show it again and do not repeat that question.
+
+        If the user confirms, return the draft. If they correct a point, update it and return the corrected context; the
+        framework shows the change. Ask only about a point they left unanswered. Do not re-present the whole proposal or ask
+        what to call the artifact.
+            
+            
+        """
+        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 
-@atomic_workflow_step
-def _confirm_interaction_context(
-    draft: Annotated[
-        ComponentInteractionContext,
-        "The complete interaction proposal already shown to the user",
-    ],
-) -> ComponentInteractionContext:
-    """
-The proposal was shown with one confirm-or-correct question, and the user is
-answering it. Do not show it again and do not repeat that question.
 
-If the user confirms, return the draft. If they correct a point, update it and return the corrected context; the
-framework shows the change. Ask only about a point they left unanswered. Do not re-present the whole proposal or ask
-what to call the artifact.
-    
-    """
-    ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
+
+

@@ -11,11 +11,11 @@ from chat_workflow.mixins import LLMValidated
 from chat_workflow.session import Session
 
 from . import ComponentSourceCode
+from .component_domain_spec import ComponentDomainSpec
+from .component_interaction_context import ComponentInteractionContext
 from .component_spec import ComponentSpec
+from .component_structure import ComponentStructure
 from .design_spec import ComponentDesignSpec
-from .domain_spec import ComponentDomainSpec
-from .interaction_context import ComponentInteractionContext
-from .structure import ComponentStructure
 
 
 def _generated_code(

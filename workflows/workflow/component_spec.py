@@ -1,3 +1,4 @@
+# ruff: noqa: E501 — LLM prompt docstrings contain long example dialogue lines
 """ComponentSpec model — defines what a component is responsible for."""
 
 from __future__ import annotations
@@ -233,7 +234,7 @@ class ComponentSpec(LLMValidated):
         The parts are derived from the analysis and the outputs, shown to the
         user in their words, and confirmed or corrected in one conversation.
         """
-        draft = _draft_components(
+        draft = cls._draft_components(
             analysis=analysis,
             inputs=inputs,
             outputs=outputs,
@@ -261,8 +262,72 @@ class ComponentSpec(LLMValidated):
         return confirm_draft(
             session=session,
             draft=draft,
-            step=_confirm_components,
+            step=cls._confirm_components,
         )
+
+    @atomic_workflow_step(chat=False, single_turn=True)
+    @classmethod
+    def _draft_components(
+        cls,
+        analysis: Annotated[
+            ProcessDefinition,
+            "What the person has told you about how their work happens",
+        ],
+        inputs: Annotated[list[Resource], "Documents or information the person already has"],
+        outputs: Annotated[list[Deliverable], "What the person makes"],
+        existing_components: Annotated[
+            list[str] | None,
+            "Parts already identified; include them and add any that are missing",
+        ] = None,
+    ) -> Annotated[list[ComponentSpec], Field(min_length=1)]:
+        """Derive the parts of the user's work from the analysis.
+
+        The analysis, inputs and outputs are established facts. The parts are derived from its stages and steps. The owner of
+        each part is the person or role whose job includes producing or maintaining that part.
+        `analysis.orchestrating_component` is the owner only when that role does the work; use
+        `analysis.participants` for a part another participant produces — a
+        note-taker's notes belong to the note-taker, while the minutes belong to the coordinator. If the analysis says "I" or
+        "me", write the role the notes or participants describe with the user marker — for example "Expense Reporter (You)" —
+        or "You" when there is no role name; the marker makes it the user, not a separate person. Never return failure because
+        the role is written as a pronoun, and never return failure because the analysis
+        does not name the parts directly: each stage is work on some part, and naming
+        that part is your job. Include the parts in `existing_components` and add any
+        that are missing. Do not ask the user anything: derive the complete set and
+        return it.
+
+        Each part is one thing: the thing itself, and the work of producing and changing it. A stage that merely drafts,
+        reviews or sends another part's thing belongs to that part. For each, say what it does end to end and at least one
+        thing it does not do.
+        """
+        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
+
+    @atomic_workflow_step(
+        conversation_validation_rules=[SELF_ONLY_ROLE, CONFIRM_THE_DRAFT]
+    )
+    @classmethod
+    def _confirm_components(
+        cls,
+        draft: Annotated[
+            list[ComponentSpec],
+            "The complete set of parts already derived from the analysis",
+        ],
+    ) -> Annotated[list[ComponentSpec], Field(min_length=1)]:
+        """The parts were shown with one confirm-or-correct question, and the user is
+        answering it. Do not show the set again and do not repeat that question.
+
+        Do not re-present the whole set. When the user confirms, return the set in the same response; do not ask for a second
+        confirmation. If they correct a part, or add a requirement that belongs to an existing part, update that part and
+        return the corrected set; the framework shows the change. If the requirement is a new artifact, propose a new part. If
+        the user says the parts are not separate jobs, explain that those jobs are steps inside the one part and return the
+        set. If they ask about the flow, handoffs, or decision points, answer in one or two sentences in a continue message,
+        using the analysis' stages, and wait for their response. If they give new information, use a continue turn to propose
+        the new or updated parts; you are not out of turns. Ask only about a gap the draft cannot fill; do not ask the user to
+        name a part, say who owns it, or describe a stage the analysis already lists.
+            
+            
+        """
+        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
+
 
 
 from .models.deliverable import Deliverable  # noqa: E402 — after the class, to break the model cycle
@@ -270,61 +335,5 @@ from .models.process_definition import ProcessDefinition  # noqa: E402 — after
 from .models.resource import Resource  # noqa: E402 — after the class, to break the model cycle
 
 
-@atomic_workflow_step(chat=False, single_turn=True)
-def _draft_components(
-    analysis: Annotated[
-        ProcessDefinition,
-        "What the person has told you about how their work happens",
-    ],
-    inputs: Annotated[list[Resource], "Documents or information the person already has"],
-    outputs: Annotated[list[Deliverable], "What the person makes"],
-    existing_components: Annotated[
-        list[str] | None,
-        "Parts already identified; include them and add any that are missing",
-    ] = None,
-) -> Annotated[list[ComponentSpec], Field(min_length=1)]:
-    """Derive the parts of the user's work from the analysis.
-
-The analysis, inputs and outputs are established facts. The parts are derived from its stages and steps. The owner of
-each part is the person or role whose job includes producing or maintaining that part.
-`analysis.orchestrating_component` is the owner only when that role does the work; use
-`analysis.participants` for a part another participant produces — a
-note-taker's notes belong to the note-taker, while the minutes belong to the coordinator. If the analysis says "I" or
-"me", write the role the notes or participants describe with the user marker — for example "Expense Reporter (You)" —
-or "You" when there is no role name; the marker makes it the user, not a separate person. Never return failure because
-the role is written as a pronoun, and never return failure because the analysis
-does not name the parts directly: each stage is work on some part, and naming
-that part is your job. Include the parts in `existing_components` and add any
-that are missing. Do not ask the user anything: derive the complete set and
-return it.
-
-Each part is one thing: the thing itself, and the work of producing and changing it. A stage that merely drafts,
-reviews or sends another part's thing belongs to that part. For each, say what it does end to end and at least one
-thing it does not do."""
-    ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 
-@atomic_workflow_step(
-    conversation_validation_rules=[SELF_ONLY_ROLE, CONFIRM_THE_DRAFT]
-)
-def _confirm_components(
-    draft: Annotated[
-        list[ComponentSpec],
-        "The complete set of parts already derived from the analysis",
-    ],
-) -> Annotated[list[ComponentSpec], Field(min_length=1)]:
-    """
-The parts were shown with one confirm-or-correct question, and the user is
-answering it. Do not show the set again and do not repeat that question.
-
-Do not re-present the whole set. When the user confirms, return the set in the same response; do not ask for a second
-confirmation. If they correct a part, or add a requirement that belongs to an existing part, update that part and
-return the corrected set; the framework shows the change. If the requirement is a new artifact, propose a new part. If
-the user says the parts are not separate jobs, explain that those jobs are steps inside the one part and return the
-set. If they ask about the flow, handoffs, or decision points, answer in one or two sentences in a continue message,
-using the analysis' stages, and wait for their response. If they give new information, use a continue turn to propose
-the new or updated parts; you are not out of turns. Ask only about a gap the draft cannot fill; do not ask the user to
-name a part, say who owns it, or describe a stage the analysis already lists.
-    
-    """
-    ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

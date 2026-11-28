@@ -75,7 +75,7 @@ class TestProcessDefinitionEval(unittest.TestCase):
     def test_multi_turn_conversation_with_user_bot(self):
         """ProcessDefinition should complete efficiently with a realistic user bot."""
         from tests.evals.helpers import run_multi_turn_eval
-        from workflows.workflow.models import ProcessDefinition, generate_from_chat
+        from workflows.workflow.models import ProcessDefinition
 
         user_persona = (
             "You are a busy professional who attends lots of meetings. You take sketchy "
@@ -95,7 +95,7 @@ class TestProcessDefinitionEval(unittest.TestCase):
         )
 
         result = run_multi_turn_eval(
-            model_method=generate_from_chat,
+            model_method=ProcessDefinition.generate_from_chat,
             method_kwargs=dict(
                 max_turns=14,
             ),
@@ -108,7 +108,7 @@ class TestProcessDefinitionEval(unittest.TestCase):
     def test_process_analysis_with_adhd_writer(self):
         """ProcessDefinition should stay at meta-level with an ADHD writer who keeps describing content."""
         from tests.evals.helpers import run_multi_turn_eval
-        from workflows.workflow.models import ProcessDefinition, generate_from_chat
+        from workflows.workflow.models import ProcessDefinition
 
         user_persona = (
             "You are a content writer who creates long-form blog posts. You want to "
@@ -122,7 +122,7 @@ class TestProcessDefinitionEval(unittest.TestCase):
         )
 
         result = run_multi_turn_eval(
-            model_method=generate_from_chat,
+            model_method=ProcessDefinition.generate_from_chat,
             method_kwargs=dict(
                 max_turns=14,
             ),
@@ -301,10 +301,10 @@ class TestComponentSourceCodeEval(unittest.TestCase):
         """ComponentSourceCode.generate should produce a valid module from a design spec."""
         from tests.evals.helpers import AgentIO, make_config, make_tools
         from workflows.workflow import ComponentSourceCode
+        from workflows.workflow.component_domain_spec import ComponentDomainField, ComponentDomainSpec
+        from workflows.workflow.component_interaction_context import ComponentInteractionContext
+        from workflows.workflow.component_structure import ComponentStructure
         from workflows.workflow.design_spec import ComponentDesignSpec
-        from workflows.workflow.domain_spec import ComponentDomainField, ComponentDomainSpec
-        from workflows.workflow.interaction_context import ComponentInteractionContext
-        from workflows.workflow.structure import ComponentStructure
 
         design_spec = ComponentDesignSpec(
             domain_spec=ComponentDomainSpec(

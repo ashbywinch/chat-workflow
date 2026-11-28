@@ -6,9 +6,9 @@ and interaction context) into a single parameter for ComponentSourceCode.generat
 
 from pydantic import BaseModel
 
-from .domain_spec import ComponentDomainSpec
-from .interaction_context import ComponentInteractionContext
-from .structure import ComponentStructure
+from .component_domain_spec import ComponentDomainSpec
+from .component_interaction_context import ComponentInteractionContext
+from .component_structure import ComponentStructure
 
 # lucidlint: ignore-file class-module ComponentDesignSpec is this module's one model; the name states its role
 

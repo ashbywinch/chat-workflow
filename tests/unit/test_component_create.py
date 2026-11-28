@@ -14,10 +14,10 @@ from chat_workflow import Session, SessionLog
 from chat_workflow.session import UserIO
 from tests.conftest import FakeConfig
 from workflows.workflow.component import Component
+from workflows.workflow.component_domain_spec import ComponentDomainField, ComponentDomainSpec
+from workflows.workflow.component_interaction_context import ComponentInteractionContext
 from workflows.workflow.component_spec import ComponentSpec
-from workflows.workflow.domain_spec import ComponentDomainField, ComponentDomainSpec
-from workflows.workflow.interaction_context import ComponentInteractionContext
-from workflows.workflow.structure import ComponentStructure
+from workflows.workflow.component_structure import ComponentStructure
 
 
 class _IO(UserIO):

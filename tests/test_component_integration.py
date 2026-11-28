@@ -11,18 +11,18 @@ from unittest.mock import MagicMock
 from chat_workflow import Session, SessionLog
 from tests.sample_code import VALID_COMPONENT_CODE
 from workflows.workflow.component import Component
+from workflows.workflow.component_domain_spec import (
+    ComponentDomainField,
+    ComponentDomainSpec,
+)
+from workflows.workflow.component_interaction_context import (
+    ComponentInteractionContext,
+)
 from workflows.workflow.component_source_code import ComponentSourceCode
 from workflows.workflow.component_spec import (
     ComponentSpec,
 )
-from workflows.workflow.domain_spec import (
-    ComponentDomainField,
-    ComponentDomainSpec,
-)
-from workflows.workflow.interaction_context import (
-    ComponentInteractionContext,
-)
-from workflows.workflow.structure import (
+from workflows.workflow.component_structure import (
     ComponentStructure,
     StructField,
     ValidationRule,

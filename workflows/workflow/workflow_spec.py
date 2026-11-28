@@ -18,7 +18,6 @@ from .models import (
     GapAnalysis,
     ProcessDefinition,
     Resource,
-    generate_from_chat,
 )
 from .models.gap_analysis import GapAnalysis as _GapAnalysis
 
@@ -745,7 +744,7 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         defaults to ``workflows/<component name>/`` under the current directory.
         """
         session.io.echo("\nLet me understand how it all fits together.")
-        analysis = generate_from_chat(
+        analysis = ProcessDefinition.generate_from_chat(
             session=session,
             process_description=process_description,
         )

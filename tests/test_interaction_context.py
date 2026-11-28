@@ -4,7 +4,7 @@ import unittest
 
 from pydantic import ValidationError
 
-from workflows.workflow.interaction_context import ComponentInteractionContext
+from workflows.workflow.component_interaction_context import ComponentInteractionContext
 
 
 class TestComponentInteractionContext(unittest.TestCase):

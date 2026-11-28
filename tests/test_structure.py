@@ -4,7 +4,7 @@ import unittest
 
 from pydantic import ValidationError
 
-from workflows.workflow.structure import (
+from workflows.workflow.component_structure import (
     ComponentStructure,
     StructField,
     ValidationRule,

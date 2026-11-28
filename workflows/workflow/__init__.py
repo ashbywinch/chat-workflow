@@ -1,12 +1,12 @@
+from .component_domain_spec import ComponentDomainField as ComponentDomainField
+from .component_domain_spec import ComponentDomainSpec as ComponentDomainSpec
+from .component_interaction_context import ComponentInteractionContext as ComponentInteractionContext
 from .component_source_code import ComponentSourceCode as ComponentSourceCode
 from .component_spec import ComponentSpec as ComponentSpec
+from .component_structure import ComponentStructure as ComponentStructure
+from .component_structure import StructField as StructField
+from .component_structure import ValidationRule as ValidationRule
 from .design_spec import ComponentDesignSpec as ComponentDesignSpec
-from .domain_spec import ComponentDomainField as ComponentDomainField
-from .domain_spec import ComponentDomainSpec as ComponentDomainSpec
-from .interaction_context import ComponentInteractionContext as ComponentInteractionContext
-from .structure import ComponentStructure as ComponentStructure
-from .structure import StructField as StructField
-from .structure import ValidationRule as ValidationRule
 from .workflow_spec import WorkflowSpec
 
 # Only WorkflowSpec is a user-facing workflow class.

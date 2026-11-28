@@ -20,10 +20,15 @@ from chat_workflow.rendering import (
     render_result,
     validate_rendering,
 )
-from workflows.workflow.component_spec import ComponentSpec
-from workflows.workflow.domain_spec import (
+from workflows.workflow.component_domain_spec import (
     ComponentDomainField,
     ComponentDomainSpec,
+)
+from workflows.workflow.component_spec import ComponentSpec
+from workflows.workflow.component_structure import (
+    ComponentStructure,
+    StructField,
+    ValidationRule,
 )
 from workflows.workflow.models.deliverable import Deliverable
 from workflows.workflow.models.process_definition import (
@@ -31,11 +36,6 @@ from workflows.workflow.models.process_definition import (
     ProcessStage,
 )
 from workflows.workflow.models.resource import Resource
-from workflows.workflow.structure import (
-    ComponentStructure,
-    StructField,
-    ValidationRule,
-)
 
 
 def _deliverable() -> Deliverable:

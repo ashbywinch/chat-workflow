@@ -4,10 +4,10 @@ import unittest
 
 from pydantic import ValidationError
 
+from workflows.workflow.component_domain_spec import ComponentDomainField, ComponentDomainSpec
+from workflows.workflow.component_interaction_context import ComponentInteractionContext
+from workflows.workflow.component_structure import ComponentStructure
 from workflows.workflow.design_spec import ComponentDesignSpec
-from workflows.workflow.domain_spec import ComponentDomainField, ComponentDomainSpec
-from workflows.workflow.interaction_context import ComponentInteractionContext
-from workflows.workflow.structure import ComponentStructure
 
 
 class TestComponentDesignSpec(unittest.TestCase):

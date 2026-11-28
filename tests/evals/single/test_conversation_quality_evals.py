@@ -149,10 +149,10 @@ class TestJargonFreeEval(unittest.TestCase):
     @timeout(900)
     def test_process_definition_jargon_free(self):
         """ProcessDefinition conversation uses plain language, not field names."""
-        from workflows.workflow.models import generate_from_chat
+        from workflows.workflow.models import ProcessDefinition
 
         result = run_multi_turn_eval(
-            model_method=generate_from_chat,
+            model_method=ProcessDefinition.generate_from_chat,
             method_kwargs={
                 "max_turns": 16,
             },
