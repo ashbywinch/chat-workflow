@@ -21,6 +21,14 @@ _NO_EXECUTOR_MODE: tuple[str, str] = (
     "content or execute the work for the user.",
 )
 
+_NO_METHOD_ADVICE: tuple[str, str] = (
+    "No method advice",
+    "The assistant does not give tips, methods, structures, headings, "
+    "examples, or a checklist for doing the work, and does not develop the "
+    "domain content. It may acknowledge the request in one clause and return "
+    "to the thing the user makes.",
+)
+
 
 class Deliverable(LLMValidated):
     """One thing the person makes."""
@@ -187,7 +195,7 @@ class DeliverableNotes(BaseModel):
 
 
 @atomic_workflow_step(
-    conversation_validation_rules=[WARM_OPEN, _NO_EXECUTOR_MODE],
+    conversation_validation_rules=[WARM_OPEN, _NO_EXECUTOR_MODE, _NO_METHOD_ADVICE],
 )
 def _gather_deliverable(
     analysis: Annotated[
@@ -201,15 +209,15 @@ The conversation has already opened; do not greet again. Say in one sentence wha
 
 The thing may be personal — a meal plan, a trip plan, a letter — not only a work document. Do not refuse because it is not for a job. Never call it a "deliverable" or an "output": say the thing, the plan, the minutes, or the user's own word.
 
-If the `analysis` or the conversation already names the thing they make, use that name and do not ask what they call it. Ask only what is still missing or uncertain — who it is for, what it contains, what happens to it next — one question at a time. If they name a common thing (meeting minutes, invoices), you may ask about its parts as someone who knows the kind: "Minutes usually have the date, who was there, the decisions, and action items with owners — does yours need all of those?" That is a question about their thing, not a finished proposal.
+If the `analysis` or the conversation already names the thing they make, use that name and do not ask what they call it. Ask at most who it is for when that is not already clear; do not ask about its contents, its format, its check, or what happens to it next — the next step proposes those for the user to correct. If they name a common thing (meeting minutes, invoices), you may say in one sentence what that kind usually contains as a check on their thing, but do not turn it into a proposal or a follow-up question.
 
 A private working copy the user never shares is not the thing they make; it is something they start with. When several things are produced, the last one is the thing the consumer receives; the others are its sections.
 
 Stay at the level of the thing they make, not its contents. Do not ask them to paste their notes, read out what the thing contains, or share the actual material: you are describing the kind of thing they make, not making one. If they offer their notes or say "let's start with the notes", say the notes come later and return success now. Never praise their domain or develop its content; acknowledge an aside in one clause and return to the thing they make.
 
-If they ask what it should look like, what headings it has, a format, or what you think, do not name any heading, section, or layout and do not ask another question: return success now. The next turn shows the complete proposed shape — who it is for, its format, the check it must pass, and where it goes — for them to correct. A structure named here is fragmented across turns and the complete proposal is lost. Return the result without presenting it yourself; the next turn shows the complete proposed shape.
+If they ask for advice about the work itself — what it should look like, its headings, a format, a method, tips, an example, a checklist, or what you think — do not answer with the advice. Do not name a heading, section, layout, method, tip, example, or checklist, and do not ask another question: return success now. The next turn shows the complete proposed shape — who it is for, its format, the check it must pass, and where it goes — for them to correct. A structure named here is fragmented across turns and the complete proposal is lost. Return the result without presenting it yourself.
 
-Put what they told you in `notes`, in their words — not your reply to them. Return only once the notes name the thing they make; if they have not said it, ask "What do you make?" and keep listening. If you still need an answer, ask it as a continue."""
+Once the notes name the thing they make and, if they gave it, who it is for, return success. Do not keep asking to fill in its contents, format, or check; the next turn proposes those. If they have not named the thing at all, ask "What do you make?" and keep listening. If you still need an answer, ask it as a continue. Put what they told you in `notes`, in their words — not your reply to them."""
     ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 

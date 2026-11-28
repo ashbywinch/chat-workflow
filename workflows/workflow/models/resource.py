@@ -45,6 +45,12 @@ class Resource(LLMValidated):
         "represented in the finished thing ('every shelf and drawer has an "
         "entry') is a check on the thing, not an outcome.",
         "A thing must not depend on itself.",
+        "A thing they start with is an input the work consumes or transforms, "
+        "never the deliverable the work produces, the people it is for, or the "
+        "deliverable's format. If the thing is the result the work creates — "
+        "the plan, the report, the minutes, the invoice — it is the "
+        "deliverable, not a starting material. A list of steps or a method is "
+        "not a thing they start with either.",
     ]
 
     source: Annotated[
@@ -159,6 +165,8 @@ def _confirm_resources(
 ) -> Annotated[list[Resource], Field(min_length=1)]:
     """
 The list of things they start with was shown with one confirm-or-correct question, and the user is answering it. Do not show the list again and do not repeat that question.
+
+If they say they do not understand, ask what you are asking, or ask whether the list is done, answer in one sentence — this step lists what they start with — and return the list unchanged. Do not re-render the list, do not change its wording, and do not ask again.
 
 If they add one, include it; if they say one does not apply, remove it. If they say the list is wrong or they do not
 have an item, replace it with what they say they do have; never return failure because the list needs correction. If
