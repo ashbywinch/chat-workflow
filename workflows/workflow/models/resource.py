@@ -100,7 +100,7 @@ class Resource(LLMValidated):
         lines = [f"{self.source} — {self.format}"]
         if self.dependencies:
             lines.append(f"Needs {'; '.join(self.dependencies)} first.")
-        lines.append(f"Ready when {without_full_stop(self.validation_criteria)}.")
+        lines.append(f"You have everything when {without_full_stop(self.validation_criteria)}.")
         return "\n".join(lines)
 
     @composite_workflow_step
