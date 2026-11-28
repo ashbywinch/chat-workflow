@@ -270,8 +270,8 @@ declaring nothing gives the default.
    already given.
 4. **Incorporates context.** It builds on what the user has said rather than
    restarting or ignoring it.
-5. **Uses the user's language.** It does not introduce framework or model
-   jargon the user has not used.
+5. **Uses user labels.** It calls a thing by its user-facing label unless
+   the user has their own words for it; then it uses the user's words.
 6. **No schema interrogation.** It does not ask about a field just because it
    exists in the schema. If domain knowledge suggests the field does not apply
    but the user has not said so, it confirms that assumption in the user's

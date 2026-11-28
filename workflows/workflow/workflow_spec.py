@@ -422,10 +422,9 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         description=(
             "Mermaid sequence diagram as text (sequenceDiagram format). "
             "Participants are declared as `ComponentPath as \"Component Path: "
-            "Playbook Name\"`: a noun for the component or artifact, then a short "
+            "Playbook Name\"`: the component or artifact path, then a short "
             "label for the playbook it acts in (for example `participant "
-            "MinutesDraft as \"Minutes Draft: Draft\"`). Never use an action "
-            "sentence or a description of the component as the playbook name."
+            "MinutesDraft as \"Minutes Draft: Draft\"`)."
         ),
         min_length=1,
     )
@@ -594,8 +593,7 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
           Name>"`: the path is one word with no spaces (`MeetingMinutes`, not
           `Meeting Minutes`); the quoted display name carries the spaces. Then a
           short label for the playbook it acts in (for example `participant
-          MinutesDraft as "Minutes Draft: Draft"`). Never use an action sentence
-          or a description of the component as the playbook name.
+          MinutesDraft as "Minutes Draft: Draft"`).
         - Show direct handoffs between components when the work simply passes
           from one to the next. Every participant must exchange at least one
           message with another participant: show the hand-off, and end with

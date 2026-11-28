@@ -86,10 +86,7 @@ class ComponentSpec(LLMValidated):
         UserLabel(phrase="what you call it", aliases="name", guard=False),
     ] = Field(
         ...,
-        description=(
-            "Artifact-based name (concrete noun), e.g. 'Invoice' not "
-            "'GenerateInvoice'; 'Approval Record' not 'Approval'"
-        ),
+        description="The name of the part, in the user's words.",
         min_length=1,
     )
     purpose: Annotated[
@@ -154,8 +151,8 @@ class ComponentSpec(LLMValidated):
         description=(
             "One of: value_stream (someone is accountable for a continuous "
             "result or KPI), artifact_producing (it produces a document), "
-            "planning_service (it plans or coordinates work). Say what it is "
-            "in the user's words; the stored value stays in the result."
+            "planning_service (it plans or coordinates work). The stored value "
+            "stays in the result."
         ),
     )
     incidental_notes: Annotated[
@@ -223,7 +220,7 @@ class ComponentSpec(LLMValidated):
             ProcessDefinition,
             "What the person has told you about how their work happens",
         ],
-        inputs: Annotated[list[Resource], "What the person starts with"],
+        inputs: Annotated[list[Resource], "Documents or information the person already has"],
         outputs: Annotated[list[Deliverable], "What the person makes"],
         existing_components: Annotated[
             list[str] | None,
@@ -279,7 +276,7 @@ def _draft_components(
         ProcessDefinition,
         "What the person has told you about how their work happens",
     ],
-    inputs: Annotated[list[Resource], "What the person starts with"],
+    inputs: Annotated[list[Resource], "Documents or information the person already has"],
     outputs: Annotated[list[Deliverable], "What the person makes"],
     existing_components: Annotated[
         list[str] | None,
@@ -302,10 +299,8 @@ that are missing. Do not ask the user anything: derive the complete set and
 return it.
 
 Each part is one thing: the thing itself, and the work of producing and changing it. A stage that merely drafts,
-reviews or sends another part's thing belongs to that part. Name each part after its thing ("Approval Record", not
-"Approval"). For each, say what it does end to end and at least one thing it does not do. Describe what kind of thing
-it is in plain words — the thing it produces, or the plan or service it is. Never say the internal labels
-"value_stream", "artifact_producing", or "planning_service"."""
+reviews or sends another part's thing belongs to that part. For each, say what it does end to end and at least one
+thing it does not do."""
     ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 
@@ -329,9 +324,7 @@ the user says the parts are not separate jobs, explain that those jobs are steps
 set. If they ask about the flow, handoffs, or decision points, answer in one or two sentences in a continue message,
 using the analysis' stages, and wait for their response. If they give new information, use a continue turn to propose
 the new or updated parts; you are not out of turns. Ask only about a gap the draft cannot fill; do not ask the user to
-name a part, say who owns it, or describe a stage the analysis already lists. Never say the schema words "consumer",
-"owner_role", "scope_description", "purpose", or "component_type"; say "who it is for", "who owns it", "what it covers",
-and "what it does".
+name a part, say who owns it, or describe a stage the analysis already lists.
     
     """
     ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

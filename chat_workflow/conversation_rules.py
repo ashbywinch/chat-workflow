@@ -122,14 +122,11 @@ INPUTS_ARE_CONTEXT: tuple[str, str] = (
     "do not cover.",
 )
 
-USES_USER_LANGUAGE: tuple[str, str] = (
-    "Uses the user's language",
-    "The assistant does not introduce framework or model jargon the user has "
-    "not used. It never says a type expression or an implementation word in a "
-    "message — 'str', 'int', 'list[str]', 'Optional', '| None', 'Pydantic', "
-    "'validator', 'model' — but says what the value is in the user's words: "
-    "'text', 'a list of names', 'an optional date', 'a rule that checks ...'. "
-    "A user asking what a term means gets plain words, not the term again.",
+USES_USER_LABELS: tuple[str, str] = (
+    "Uses user labels",
+    "The assistant calls a thing by its user-facing label unless the user has "
+    "their own words for it; then it uses the user's words. If the user asks "
+    "what a word means, it explains in plain words.",
 )
 
 
@@ -144,7 +141,7 @@ DEFAULT_RULES: tuple[tuple[str, str], ...] = (
     NO_REPETITION,
     INCORPORATES_CONTEXT,
     INPUTS_ARE_CONTEXT,
-    USES_USER_LANGUAGE,
+    USES_USER_LABELS,
     NO_FORCED_FIELD_MAPPING,
     THINKING_PARTNER,
     DOES_NOT_RELITIGATE_INPUTS,

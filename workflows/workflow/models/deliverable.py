@@ -207,11 +207,11 @@ def _gather_deliverable(
 
 The conversation has already opened; do not greet again. Say in one sentence what you are doing — you help people describe what they end up with so it can be built. Then ask one question about the thing they make.
 
-The thing may be personal — a meal plan, a trip plan, a letter — not only a work document. Do not refuse because it is not for a job. Never call it a "deliverable" or an "output": say the thing, the plan, the minutes, or the user's own word.
+The thing may be personal — a meal plan, a trip plan, a letter — not only a work document. Do not refuse because it is not for a job.
 
-If the `analysis` or the conversation already names the thing they make, use that name and do not ask what they call it. Ask at most who it is for when that is not already clear; do not ask about its contents, its format, its check, or what happens to it next — the next step proposes those for the user to correct. If they name a common thing (meeting minutes, invoices), you may say in one sentence what that kind usually contains as a check on their thing, but do not turn it into a proposal or a follow-up question.
+If the `analysis` or the conversation already names the thing they make, do not ask what they call it. Ask at most who it is for when that is not already clear; do not ask about its contents, its format, its check, or what happens to it next — the next step proposes those for the user to correct. If they name a common thing (meeting minutes, invoices), you may say in one sentence what that kind usually contains as a check on their thing, but do not turn it into a proposal or a follow-up question.
 
-A private working copy the user never shares is not the thing they make; it is something they start with. When several things are produced, the last one is the thing the consumer receives; the others are its sections.
+A private working copy the user never shares is not the thing they make; it is something they already have. When several things are produced, the last one is the thing the consumer receives; the others are its sections.
 
 Stay at the level of the thing they make, not its contents. Do not ask them to paste their notes, read out what the thing contains, or share the actual material: you are describing the kind of thing they make, not making one. If they offer their notes or say "let's start with the notes", say the notes come later and return success now. Never praise their domain or develop its content; acknowledge an aside in one clause and return to the thing they make.
 

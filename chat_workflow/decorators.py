@@ -183,7 +183,7 @@ def _turn_policy_sections(chat: bool, return_type: Any) -> list[str]:
             "user confirms or corrects in the next step. When the inputs name "
             "the work but not its steps, propose the steps people usually take "
             "for that work; when they name the work but not its inputs, "
-            "propose what people usually start with. Return failure only when "
+            "propose the documents or information people usually already have. Return failure only when "
             "the inputs contain nothing relevant to the result at all."
         )
 
