@@ -45,6 +45,10 @@ class ComponentSpec(LLMValidated):
     _validation_rules: ClassVar[list[str]] = [
         # The name is enforced by the `_name_is_a_concrete_artifact` field
         # validator: it is a structural check, not a domain-quality rule.
+        "A part is one artifact, not a pipeline. A name or purpose that "
+        "describes a transformation from one artifact to another names a "
+        "process; the part is the artifact the work produces, not the stages "
+        "that produce it.",
         # Q1 — overall responsibility. May span subparts, because those
         # are other parts; it is one coherent reason to change.
         "The overall responsibility states the end-to-end responsibility this part of the work "
@@ -295,9 +299,10 @@ class ComponentSpec(LLMValidated):
         that are missing. Do not ask the user anything: derive the complete set and
         return it.
 
-        Each part is one thing: the thing itself, and the work of producing and changing it. A stage that merely drafts,
-        reviews or sends another part's thing belongs to that part. For each, say what it does end to end and at least one
-        thing it does not do.
+        Each part is one artifact, not a pipeline. If the work turns one thing into another, the part is the artifact
+        it produces; do not name the transformation or list its stages. A stage that merely drafts, reviews or sends
+        another part's thing belongs to that part. For each, say what it does end to end and at least one thing it does
+        not do.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
