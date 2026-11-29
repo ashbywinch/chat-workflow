@@ -20,7 +20,6 @@ from chat_workflow import (
     Session,
     SessionComponent,
     SessionLog,
-    Yes,
 )
 from chat_workflow.conversation_rules import NO_REPETITION
 from chat_workflow.transcript import entries, render, render_call_trace
@@ -208,8 +207,12 @@ class AgentIO:
             if len(self._conversation.messages) > 16:
                 self._conversation.messages = self._conversation.messages[-16:]
 
-    def confirm(self, prompt: str) -> Confirmation:
-        """Choose yes, or no with a reason, as a structured answer."""
+    def confirm(self) -> Confirmation:
+        """Choose yes, or no with a reason, as a structured answer.
+
+        The proposal and its question are already in the conversation from
+        ``echo``; this only asks for the typed answer.
+        """
         conversation = Conversation(
             model=self.config.model,
             provider=self.config.provider,
@@ -225,16 +228,10 @@ class AgentIO:
             temperature=0.7,
         )
         turn = conversation.send(
-            f"{prompt}\nAnswer with the confirmation tool: yes, or no and why."
+            "Answer the question above with the confirmation tool: yes, or no "
+            "and why."
         )
-        answer = turn.output
-        self._conversation.messages.append(
-            ModelRequest.user_text_prompt(
-                f"The assistant asked: {prompt}\nYou answered: "
-                + ("Yes" if isinstance(answer, Yes) else f"No: {answer.reason}")
-            )
-        )
-        return answer
+        return turn.output
 
     def prompt(self, label: str) -> str:
         """Generate the user's reply, resampling a corrupted completion.

@@ -7,13 +7,12 @@ from typing import Annotated, ClassVar, Literal
 
 from pydantic import ConfigDict, Field, field_validator
 
-from chat_workflow import Session, atomic_workflow_step, composite_workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
-from chat_workflow.confirmation import ConfirmationOptions, confirm_draft
 from chat_workflow.mixins import LLMValidated
 from chat_workflow.rendering import RenderContext
 
-from .conversation_rules import CONFIRM_THE_DRAFT, SELF_ONLY_ROLE
+from .conversation_rules import SELF_ONLY_ROLE
 
 # Activity nouns the model reaches for when it should name the artifact.
 # A deterministic guard: the LLM judge handles the general case, but these
@@ -225,61 +224,12 @@ class ComponentSpec(LLMValidated):
             return "You"
         return value
 
-    @composite_workflow_step
+    @atomic_workflow_step(
+        single_turn=True,
+        conversation_validation_rules=[SELF_ONLY_ROLE],
+    )
     @classmethod
     def identify_from_chat(
-        cls,
-        analysis: Annotated[
-            ProcessDefinition,
-            "What the person has told you about how their work happens",
-        ],
-        inputs: Annotated[list[Resource], "Documents or information the person already has"],
-        outputs: Annotated[list[Deliverable], "What the person makes"],
-        existing_components: Annotated[
-            list[str] | None,
-            "Parts already identified; include them and add any that are missing",
-        ] = None,
-        session: Annotated[Session, "The chat session"] = None,  # type: ignore[assignment]  # the step decorator injects the session
-    ) -> Annotated[list[ComponentSpec], Field(min_length=1)]:
-        """Derive the parts of the user's work, then confirm the set.
-
-        The parts are derived from the analysis and the outputs, shown to the
-        user in their words, and confirmed or corrected in one conversation.
-        """
-        draft = cls._draft_components(
-            analysis=analysis,
-            inputs=inputs,
-            outputs=outputs,
-            existing_components=existing_components,
-            session=session,
-        )
-        already_shown = {name for name in existing_components or []}
-        if already_shown and {part.name for part in draft} <= already_shown:
-            # The gap resolution asks again with the set it already confirmed.
-            # Showing and confirming the same parts a second time is repetition.
-            return draft
-        shown = [
-            part
-            for part in draft
-            if part.name.strip().casefold()
-            not in {name.strip().casefold() for name in already_shown}
-        ]
-        # The proposal is one turn, whether it is the whole set or only the
-        # parts added to a set the user already confirmed.
-        return confirm_draft(
-            session=session,
-            draft=draft,
-            step=cls._confirm_components,
-            options=ConfirmationOptions(
-                proposal=shown or draft,
-                changed=bool(already_shown),
-                note="Everything else stays as we agreed." if already_shown else None,
-            ),
-        )
-
-    @atomic_workflow_step(chat=False, single_turn=True)
-    @classmethod
-    def _draft_components(
         cls,
         analysis: Annotated[
             ProcessDefinition,
@@ -300,12 +250,12 @@ class ComponentSpec(LLMValidated):
         `analysis.participants` for a part another participant produces — a
         note-taker's notes belong to the note-taker, while the minutes belong to the coordinator. If the analysis says "I" or
         "me", write the role the notes or participants describe with the user marker — for example "Expense Reporter (You)" —
-        or "You" when there is no role name; the marker makes it the user, not a separate person. Never return failure because
+        or simply "You" if the analysis names no role; the marker makes it the user, not a separate person. Never return failure because
         the role is written as a pronoun, and never return failure because the analysis
         does not name the parts directly: each stage is work on some part, and naming
         that part is your job. Include the parts in `existing_components` and add any
-        that are missing. Do not ask the user anything: derive the complete set and
-        return it.
+        that are missing. Derive the complete set yourself; do not ask the user to
+        supply it.
 
         Each part is one artifact, not a pipeline. If the work turns one thing into another, the part is the artifact
         it produces; do not name the transformation or list its stages. A stage that merely drafts, reviews or sends
@@ -314,39 +264,10 @@ class ComponentSpec(LLMValidated):
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
-    @atomic_workflow_step(
-        conversation_validation_rules=[SELF_ONLY_ROLE, CONFIRM_THE_DRAFT]
-    )
-    @classmethod
-    def _confirm_components(
-        cls,
-        draft: Annotated[
-            list[ComponentSpec],
-            "The complete set of parts already derived from the analysis",
-        ],
-    ) -> Annotated[list[ComponentSpec], Field(min_length=1)]:
-        """The parts were shown with one confirm-or-correct question, and the user is
-        answering it. Do not show the set again and do not repeat that question.
-
-        Do not re-present the whole set. When the user confirms, return the set in the same response; do not ask for a second
-        confirmation. If they correct a part, or add a requirement that belongs to an existing part, update that part and
-        return the corrected set; the framework shows the change. If the requirement is a new artifact, propose a new part. If
-        the user says the parts are not separate jobs, explain that those jobs are steps inside the one part and return the
-        set. If they ask about the flow, handoffs, or decision points, answer in one or two sentences in a continue message,
-        using the analysis' stages, and wait for their response. If they give new information, use a continue turn to propose
-        the new or updated parts; you are not out of turns. Ask only about a gap the draft cannot fill; do not ask the user to
-        name a part, say who owns it, or describe a stage the analysis already lists.
-            
-            
-        """
-        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
-
-
 
 from .models.deliverable import Deliverable  # noqa: E402 — after the class, to break the model cycle
 from .models.process_definition import ProcessDefinition  # noqa: E402 — after the class, to break the cycle
 from .models.resource import Resource  # noqa: E402 — after the class, to break the model cycle
-
 
 
 

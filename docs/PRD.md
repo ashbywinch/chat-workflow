@@ -241,6 +241,21 @@ every mistake — “never say no; if a customer asks for X, say Y; if the milk 
 off, do Z” — leaves the employee unable to handle the case that is not on the
 list.
 
+Two things the brief never contains:
+
+- **The aphorism: an instruction in the grammar of a fact.** “The list names
+  the thing; it does not produce it” and “The minutes are a record, not a plan”
+  read as descriptions, so the agent files them as context and does not act on
+  them. When the sentence is meant to change what the agent does, write the
+  instruction — “Do not produce the contents of an item.” A declarative
+  sentence is for a fact the agent needs to know, not for a rule it must obey.
+- **The duplicate.** The class and its fields say what the result is made of;
+  the field labels say the user's words for it; the rules say what a good
+  result is. A brief that repeats one of those gives the agent two places to
+  look for the same fact. When the copies drift apart, the agent follows the
+  brief and the rule is lost. If the brief needs the fact, it names it once —
+  in the layer that owns it.
+
 The brief and the rules must be simple, clear, comprehensive and
 non-contradictory enough that an agent can act confidently and with
 initiative. The brief is good enough when the agent can handle a user message

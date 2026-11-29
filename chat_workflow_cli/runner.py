@@ -35,8 +35,9 @@ class TyperUserIO(UserIO):
         return typer.prompt(label)
 
     @override
-    def confirm(self, prompt: str) -> Confirmation:
-        if typer.confirm(prompt, default=True):
+    def confirm(self) -> Confirmation:
+        # The proposal turn already asked the question; this reads the answer.
+        if typer.confirm("", default=True):
             return Yes()
         reason = ""
         while not reason.strip():

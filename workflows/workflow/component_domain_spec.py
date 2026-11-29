@@ -14,14 +14,23 @@ from typing import Annotated, ClassVar
 
 from pydantic import ConfigDict, Field, field_validator
 
-from chat_workflow import Session, atomic_workflow_step, composite_workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
-from chat_workflow.confirmation import confirm_draft
 from chat_workflow.mixins import LLMValidated
 from chat_workflow.rendering import RenderContext
 
 from .component_domain_field import ComponentDomainField
 from .component_spec import ComponentSpec, concrete_artifact_name_error
+
+
+def _keep_agreed_name(
+    spec: ComponentDomainSpec,
+    inputs: dict[str, object],  # lucidlint: ignore record-shape the step's inputs are its parameters
+) -> ComponentDomainSpec:
+    """The agreed component name is a fact, not a choice in this conversation."""
+    responsibilities = inputs["responsibilities"]
+    assert isinstance(responsibilities, ComponentSpec)
+    return spec.model_copy(update={"name": responsibilities.name})
 
 
 class ComponentDomainSpec(LLMValidated):
@@ -153,39 +162,9 @@ class ComponentDomainSpec(LLMValidated):
         ),
     )
 
-    @composite_workflow_step
+    @atomic_workflow_step(single_turn=True, result_transform=_keep_agreed_name)
     @classmethod
     def explore(
-        cls,
-        responsibilities: Annotated[
-            ComponentSpec,
-            "What this part of the work is responsible for, in the user's words",
-        ],
-        deliverables: Annotated[
-            list[Deliverable] | None,
-            "What the user makes, with the check they gave for it",
-        ] = None,
-        session: Annotated[Session, "The chat session"] = None,  # type: ignore[assignment]  # the step decorator injects the session
-    ) -> ComponentDomainSpec:
-        """Derive the artifact's domain spec, then confirm it."""
-        draft = cls._draft_domain_spec(
-            responsibilities=responsibilities,
-            deliverables=deliverables,
-            session=session,
-        )
-        # The agreed component name is a fact from the spec, not a choice in
-        # this conversation; keep it even if the model shortens or renames it.
-        draft = draft.model_copy(update={"name": responsibilities.name})
-        confirmed = confirm_draft(
-            session=session,
-            draft=draft,
-            step=cls._confirm_domain_spec,
-        )
-        return confirmed.model_copy(update={"name": responsibilities.name})
-
-    @atomic_workflow_step(chat=False, single_turn=True)
-    @classmethod
-    def _draft_domain_spec(
         cls,
         responsibilities: Annotated[
             ComponentSpec,
@@ -202,41 +181,11 @@ class ComponentDomainSpec(LLMValidated):
         other parts of the workflow are separate components with their own
         conversations; do not describe them here. The responsibilities and any
         deliverables are established. Derive this artifact's own fields, its
-        quality checks, and its expertise; do not ask the user anything. Keep
-        the name exactly as given: do not reformat, split, or expand it. Return
-        the complete spec for this one artifact.
+        quality checks, and its expertise; do not ask the user to supply them.
+        Keep the name exactly as given: do not reformat, split, or expand it.
+        Return the complete spec for this one artifact.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
-
-    @atomic_workflow_step
-    @classmethod
-    def _confirm_domain_spec(
-        cls,
-        draft: Annotated[
-            ComponentDomainSpec,
-            "The complete domain spec already shown to the user",
-        ],
-    ) -> ComponentDomainSpec:
-        """The domain spec was shown with one confirm-or-correct question, and the user is
-        answering it. Do not show it again and do not repeat that question.
-
-        If the user confirms, return the draft. If they correct or add a field or check — including a section, a table, or a
-        length limit — update the fields or what_good_looks_like and return the corrected spec; the framework shows the change.
-        Ask only about a gap the draft cannot fill; do not re-present the whole spec and do not ask what to call the artifact.
-        If a quality check is ambiguous — a word whose reference is unstated — ask which reading the user means and update it;
-        do not choose one for them.
-        If they move to a different part of the work — how the artifact gets made, who does what, what happens next — say in one
-        sentence that this step defines the artifact itself and that part comes next, then finish. Do not restate a change you
-        already reported in an earlier turn; say what changed only in the turn where it changes.
-            
-            
-        """
-        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
-
-
-
-
-
 
 
 from .models.deliverable import Deliverable  # noqa: E402 — imported after the class to break the model cycle

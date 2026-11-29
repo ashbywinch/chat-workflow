@@ -8,6 +8,7 @@ LLM calls.
 from __future__ import annotations
 
 import concurrent.futures
+import hashlib
 import os
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal, NamedTuple, Self, override
@@ -164,11 +165,12 @@ class LLMValidated(BaseModel):
     # Set to ``False`` on a model class to exercise real LLM validation.
     _skip_llm_validation: ClassVar[bool] = False
 
-    # A validated instance carries its verdicts. Nesting it in an assembly (a
-    # design spec, a workflow record) reuses them instead of judging the same
-    # data again; a copy carries the state, and a changed model constructed
-    # afresh is validated at its own step.
-    _llm_validated: bool = PrivateAttr(default=False)
+    # The digest of the exact content the verdicts judged. Nesting an
+    # unchanged instance in an assembly (a design spec, a workflow record)
+    # reuses the verdicts instead of judging the same data again. Trust is the
+    # content, not the object: a copy whose field changed, or an instance
+    # mutated in place, has a different digest and is judged again.
+    _validated_digest: str | None = PrivateAttr(default=None)
 
     @classmethod
     def collect_per_field_rules(cls) -> list[FieldRules]:
@@ -281,21 +283,49 @@ class LLMValidated(BaseModel):
         if not rules:
             return self
 
-        if self._llm_validated:
+        digest = self._content_digest()
+        if self._validated_digest == digest:
             return self
 
         if self._skip_llm_validation or os.getenv("CHAT_WORKFLOW_SKIP_LLM_VALIDATION") == "1":
             return self
 
-        # Infrastructure failures propagate: a model with rules cannot be
-        # constructed without a working judge. Unit tests turn the judge off
-        # explicitly (see `make test`); evals run it for real.
+        verdicts = self._judge_rules(self.model_dump_json(indent=2), rules)
+
+        failures = [
+            verdict
+            for verdict in verdicts.verdicts
+            if _is_actionable_failure(verdict)
+        ]
+        if failures:
+            raise ValidationError(
+                "; ".join(
+                    f"[{verdict.rule}] {verdict.reasoning} "
+                    f"Evidence: {verdict.evidence}"
+                    for verdict in failures
+                )
+            )
+
+        self._validated_digest = digest
+        return self
+
+    def _content_digest(self) -> str:
+        """The content the verdicts are about, independent of the instance."""
+        return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
+
+    @classmethod
+    def _judge_rules(cls, data: str, rules: list[str]) -> RuleVerdicts:
+        """Ask the judge for one verdict per rule.
+
+        The transport is a :class:`~chat_workflow.conversation.Conversation`:
+        one model path, one transcript, and the schema carried by the request.
+        Infrastructure failures propagate — a model with rules is never
+        silently unvalidated — so a test that supplies its own judge overrides
+        this method rather than turning validation off.
+        """
         config = Config(Path(__file__).parent.parent / "config.json")
 
-        prompt = (
-            f"Data:\n{self.model_dump_json(indent=2)}\n\n"
-            "Rules:\n"
-        )
+        prompt = f"Data:\n{data}\n\nRules:\n"
         for i, rule in enumerate(rules, 1):
             prompt += f"{i}. {rule}\n"
         prompt += (
@@ -336,21 +366,4 @@ class LLMValidated(BaseModel):
         # requires.
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             turn = pool.submit(conversation.send, prompt).result()
-        verdicts = turn.output
-
-        failures = [
-            verdict
-            for verdict in verdicts.verdicts
-            if _is_actionable_failure(verdict)
-        ]
-        if failures:
-            raise ValidationError(
-                "; ".join(
-                    f"[{verdict.rule}] {verdict.reasoning} "
-                    f"Evidence: {verdict.evidence}"
-                    for verdict in failures
-                )
-            )
-
-        self._llm_validated = True
-        return self
+        return turn.output

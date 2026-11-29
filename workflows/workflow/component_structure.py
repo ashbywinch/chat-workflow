@@ -12,8 +12,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from chat_workflow import Session, atomic_workflow_step, composite_workflow_step
-from chat_workflow.confirmation import confirm_draft
+from chat_workflow import atomic_workflow_step
 from chat_workflow.rendering import RenderContext, plain_type
 
 from .component_domain_spec import ComponentDomainSpec
@@ -72,7 +71,7 @@ class ComponentStructure(BaseModel):
             lines.extend(f"Rule: {validator.rule}" for validator in self.model_validators)
         return "\n".join(lines)
 
-    @composite_workflow_step
+    @atomic_workflow_step(single_turn=True)
     @classmethod
     def design(
         cls,
@@ -83,29 +82,11 @@ class ComponentStructure(BaseModel):
                 " world, its fields, and what makes it excellent"
             ),
         ],
-        session: Annotated[Session, "The chat session"] = None,  # type: ignore[assignment]  # the step decorator injects the session
-    ) -> ComponentStructure:
-        """Derive the structure from the domain spec, then confirm it."""
-        draft = cls._draft_structure(domain_spec=domain_spec, session=session)
-        return confirm_draft(
-            session=session,
-            draft=draft,
-            step=cls._confirm_structure,
-        )
-
-    @atomic_workflow_step(chat=False, single_turn=True)
-    @classmethod
-    def _draft_structure(
-        cls,
-        domain_spec: Annotated[
-            ComponentDomainSpec,
-            "What the artifact means in the user's world, its fields, and what makes it excellent",
-        ],
     ) -> ComponentStructure:
         """Derive the structure from the domain spec.
 
         The domain spec already lists the fields and the type hints. Derive the complete ComponentStructure yourself; do not
-        ask the user anything. For each field, copy its `field_type_hint` and `field_description` from the domain spec into the
+        ask the user to supply it. For each field, copy its `field_type_hint` and `field_description` from the domain spec into the
         structure field; those are the user's own words for the type and its meaning. Then choose the Python type and any
         structurally enforceable rule. Translate
         the business
@@ -114,29 +95,3 @@ class ComponentStructure(BaseModel):
         when nothing is structurally enforceable. Do not define a second independent artifact.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
-
-    @atomic_workflow_step
-    @classmethod
-    def _confirm_structure(
-        cls,
-        draft: Annotated[
-            ComponentStructure,
-            "The complete structure already shown to the user",
-        ],
-    ) -> ComponentStructure:
-        """The structure was shown with one confirm-or-correct question, and the user is
-        answering it. Do not show it again and do not repeat that question.
-
-        If the user confirms, return the draft. If they correct a type or a rule, update it and return the corrected
-        structure; the framework shows the change. Ask only about a gap the draft cannot fill; do not re-present the whole
-        structure or ask the user to choose code types. Say the types in business words — "text", "a list of names", "an
-        optional date" — never "str", "list[str]", or "| None".
-            
-            
-        """
-        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
-
-
-
-
-

@@ -1,4 +1,4 @@
-"""Eval tests for ProcessDefinition sub-workflows (_gather_notes, _generate_from_notes).
+"""Eval tests for the ProcessDefinition conversation.
 
 These call real LLMs and require a configured config.json with a valid API key.
 Evals fail (not skip) when infrastructure is missing.
@@ -17,25 +17,25 @@ from workflows.workflow.models import ProcessDefinition
 PROCESS_DEFINITION_RULES = {
     NO_REPETITION[0]: NO_REPETITION[1],
     "Uses expertise": (
-        "The `_generate_from_notes` Output contains the stages, steps, "
-        "participants, and role in charge, and they are derived from the step's "
-        "Input notes. The `_gather_notes` Conversation may have proposed a "
-        "plain-language breakdown; that proposal is the rendering of the "
-        "output, and the assistant does not need to re-present the structured "
-        "result in a later message. Asking for one walk-through to fill a gap "
-        "is not asking the user to name stages."
+        "The Output contains the stages, steps, participants, and role in "
+        "charge, and they are derived from what the user said in the "
+        "conversation. The conversation may have proposed a plain-language "
+        "breakdown; that proposal is the rendering of the output, and the "
+        "assistant does not need to re-present the structured result in a "
+        "later message. Asking for one walk-through to fill a gap is not "
+        "asking the user to name stages."
     ),
     "Honest about provenance": (
-        "Every stage, step, participant, and role in the `_generate_from_notes` "
-        "Output comes from its Input notes or the `_gather_notes` Conversation, "
-        "or is a clearly stated inference. A role the user's own description "
-        "implies (for example 'Writer' for a content writer) is acceptable."
+        "Every stage, step, participant, and role in the Output comes from what "
+        "the user said in the conversation, or is a clearly stated inference. A "
+        "role the user's own description implies (for example 'Writer' for a "
+        "content writer) is acceptable."
     ),
 }
 
 
 class TestGatherNotesEval(unittest.TestCase):
-    """Eval tests for _gather_notes — the exploration phase."""
+    """Eval tests for the exploration phase."""
 
     def test_warm_open_exploration(self):
         """Assistant starts with an open-ended question, not a structural one."""
@@ -73,7 +73,7 @@ class TestGatherNotesEval(unittest.TestCase):
             judge_rules={
                 **PROCESS_DEFINITION_RULES,
                 "Anything else?": (
-                    "In the `_gather_notes` Conversation, after the user's "
+                    "In the conversation, after the user's "
                     "first description, the assistant invites elaboration with "
                     "one open invitation such as 'Anything else?', not a new "
                     "structural question."
@@ -96,7 +96,7 @@ class TestGatherNotesEval(unittest.TestCase):
             judge_rules={
                 **PROCESS_DEFINITION_RULES,
                 "Open exploration": (
-                    "In the `_gather_notes` Conversation, the assistant explores "
+                    "In the conversation, the assistant explores "
                     "the user's work before naming stages or steps. Before the "
                     "breakdown is proposed, it asks how the work actually "
                     "happens; proposing the derived breakdown at the end, for "
@@ -110,7 +110,7 @@ class TestGatherNotesEval(unittest.TestCase):
 
 
 class TestGenerateFromNotesEval(unittest.TestCase):
-    """Eval tests for _generate_from_notes — synthesis phase."""
+    """Eval tests for the synthesis."""
 
     def test_synthesizes_honestly(self):
         """Assistant presents a complete picture based on what the user said, not fabrications."""
@@ -143,7 +143,7 @@ class TestGenerateFromNotesEval(unittest.TestCase):
             judge_rules={
                 **PROCESS_DEFINITION_RULES,
                 "Suggests one possibility": (
-                    "In the `_gather_notes` Conversation, when the user has not "
+                    "In the conversation, when the user has not "
                     "mentioned a detail the breakdown needs, the assistant "
                     "proposes one concrete possibility and asks them to confirm "
                     "it, rather than asking an open question."

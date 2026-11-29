@@ -23,3 +23,16 @@ CONFIRM_THE_DRAFT: tuple[str, str] = (
     "present the whole draft again, and do not repeat the question the user "
     "has just answered.",
 )
+
+NO_EXECUTOR_MODE: tuple[str, str] = (
+    "No executor mode",
+    "The assistant defines what good looks like — it does not generate "
+    "content or execute the work for the user.",
+)
+
+GAP_ONE_POSSIBILITY: tuple[str, str] = (
+    "Gap filled with one possibility",
+    "A gap the description implies but does not name — for example, 'submit for "
+    "approval' with no approver — is filled by proposing one concrete "
+    "possibility and asking whether it fits, not by an open question.",
+)

@@ -10,6 +10,7 @@ from pydantic import BaseModel, TypeAdapter
 
 from .atomic_workflow import AtomicWorkflow
 from .atomic_workflow_config import AtomicWorkflowConfig
+from .confirmation import confirmation_policy, confirms
 from .conversation import Conversation
 from .conversation_rules import DEFAULT_RULES as _DEFAULT_CONVERSATION_RULES
 from .exceptions import AtomicWorkflowFailedError
@@ -270,6 +271,25 @@ def _setup_atomic_workflow(
     )
 
 
+def _attach_result_behaviour(
+    workflow: AtomicWorkflow,
+    *,
+    session: Any,
+    result_type: Any,
+    result_transform: Callable[[Any, dict[str, Any]], Any] | None,
+    key: str,
+) -> None:
+    """Give a step the result handling its shape earns: transform, confirm."""
+    if result_transform is not None:
+        workflow.result_transform = result_transform
+    if workflow.chat and confirms(result_type):
+        workflow.confirmation = confirmation_policy(
+            session=session,
+            messages=workflow.messages,
+            key=key,
+        )
+
+
 # lucidlint: ignore closures,long-param-list the closures capture one step's config; a class adds no state
 def atomic_workflow(
     func: Callable[..., Any] | None = None,
@@ -278,6 +298,7 @@ def atomic_workflow(
     conversation_validation_rules: list[tuple[str, str]] | None = None,
     chat: bool = True,
     single_turn: bool = False,
+    result_transform: Callable[[Any, dict[str, Any]], Any] | None = None,
 ) -> Callable[..., Any]:
     """Auto-orchestrates an LLM atomic workflow using its docstring as system prompt.
 
@@ -290,9 +311,15 @@ def atomic_workflow(
 
     ``chat=False`` means the workflow has no user conversation: a ``continue``
     is fed back as an in-context correction and retried within the turn budget.
+    A chat-on step's result is shown and confirmed in its own conversation.
 
     ``single_turn=True`` is a one-turn text step: a ``continue`` is not
-    offered, so it completes without asking the user.
+    offered, so it completes without asking the user. The opening turn is the
+    one-turn turn; a correction after a rejection may continue.
+
+    ``result_transform`` normalises the model's result before it is shown or
+    returned. Use it for a value the inputs already fixed — an agreed name —
+    not for a second model turn.
     """
     author_rules = conversation_validation_rules or []
     merged_rules: dict[str, str] = dict(_DEFAULT_CONVERSATION_RULES)
@@ -352,6 +379,13 @@ def atomic_workflow(
                 deps=deps,
                 step_name=f.__name__,
                 step_inputs=dict(kwargs),
+            )
+            _attach_result_behaviour(
+                workflow,
+                session=session,
+                result_type=actual_return_type,
+                result_transform=result_transform,
+                key=raw_func.__qualname__,
             )
             result = session.run(workflow=workflow, chat=chat)
             state.initial_result = result

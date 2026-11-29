@@ -50,6 +50,10 @@ class SessionLog:
     turn_count: int = 0
     initial_result: Any = None
     final_result: Any = None
+    # The rendering each step last had accepted, keyed by the step's qualified
+    # name. A later call that returns the same draft closes without asking
+    # again: an unchanged draft finishes.
+    confirmed: dict[str, str] = field(default_factory=dict)
 
 
 def record_atomic_workflow[T](

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from typing import Any, ClassVar, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
 
 from pydantic_ai.messages import (
     ModelMessage,
@@ -19,9 +19,12 @@ from .exceptions import (
     InvalidResponseError,
     MaxRetriesExceededError,
 )
-from .models import AgentIntent, Continue, Failure, Success, TurnResult
+from .models import AgentIntent, Continue, Failure, No, Success, TurnResult
 from .transcript import render
 from .turn_budget import TurnBudget
+
+if TYPE_CHECKING:
+    from .confirmation import ConfirmationPolicy
 
 TResult = TypeVar("TResult")
 
@@ -83,8 +86,18 @@ class AtomicWorkflow(Generic[TResult]):
         # budget gets its own from the config.
         self.budget = config.budget or TurnBudget(config.max_turns)
         self.single_turn = config.single_turn
+        # A step produces one result; after that, a correction may continue,
+        # so the opening single-turn shape no longer applies.
+        self._produced_result = False
+        # The confirmation is part of the turn loop, not a second step.
+        self.confirmation: ConfirmationPolicy | None = None
         self.step_name = config.step_name
         self.step_inputs = config.step_inputs or {}
+        # A trusted normalisation applied before the result is shown or
+        # returned. Set by the decorator from a step's declared transform.
+        self.result_transform: Callable[[TResult, dict[str, Any]], TResult] | None = (
+            None
+        )
         # A failure is provisional until the step has had one turn to continue.
         self._failure_given_a_turn = False
         self.model = config.model
@@ -148,9 +161,10 @@ class AtomicWorkflow(Generic[TResult]):
             self.turn_count += 1
             # The last turn is told so: a model that would ask again is given
             # one turn to answer with what it has, and the step still fails if
-            # it will not. A one-turn step is always on its last turn, even
-            # when the session budget has room.
-            final_turn = self.single_turn or last_turn
+            # it will not. A one-turn step's opening turn is final; once it has
+            # produced a result, a correction may continue, so the injection
+            # after a rejection can be answered like any other user turn.
+            final_turn = (self.single_turn and not self._produced_result) or last_turn
             try:
                 response = self._call_llm(user_input, final_turn=final_turn)
             except MaxRetriesExceededError as exc:
@@ -176,6 +190,23 @@ class AtomicWorkflow(Generic[TResult]):
                     )
                 return self.on_continue(response)
             if response.intent == AgentIntent.SUCCESS:
+                self._produced_result = True
+                if self.result_transform is not None:
+                    response = response.model_copy(
+                        update={
+                            "result": self.result_transform(
+                                response.result, self.step_inputs
+                            )
+                        }
+                    )
+                if self.confirmation is not None:
+                    verdict = self.confirmation.ask(response.result)
+                    if isinstance(verdict, No):
+                        # The proposal, the user's answer and the framework
+                        # instruction are already in this conversation; the
+                        # next turn corrects the same result.
+                        user_input = None
+                        continue
                 return self.on_success(response)
             if response.intent == AgentIntent.FAILURE:
                 if not self._failure_given_a_turn and self._has_turn_room():

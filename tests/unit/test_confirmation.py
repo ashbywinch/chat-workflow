@@ -1,146 +1,218 @@
-"""A draft is confirmed by a typed yes, or corrected from a typed no."""
+"""A result is confirmed in the conversation that produced it."""
 
 import unittest
-from typing import Any, override
+from typing import override
 
-from chat_workflow import Confirmation, No, Yes
-from chat_workflow.confirmation import ConfirmationOptions, confirm_draft
+from pydantic import BaseModel
+from pydantic_ai.messages import ModelRequest
+from pydantic_ai.usage import RunUsage
+
+from chat_workflow import (
+    AgentAnswer,
+    AgentIntent,
+    AtomicWorkflow,
+    Confirmation,
+    ModelTurn,
+    No,
+    SessionLog,
+    Success,
+    TurnResult,
+    Yes,
+)
+from chat_workflow.confirmation import (
+    confirmation_policy,
+    confirms,
+)
+from chat_workflow.rendering import RenderContext
 from chat_workflow.session import UserIO
+from chat_workflow.transcript import FrameworkTurn, entries, render
+from tests.conftest import make_atomic_workflow_config
 
 
-class _Draft:
-    """A minimal Renderable: what the user sees is its text."""
+class _Artifact(BaseModel):
+    """A record that renders itself: the thing a user can be shown."""
 
-    def __init__(self, text: str) -> None:
-        self.text = text
+    text: str
 
-    def render(self, context) -> str:
+    def render(self, context: RenderContext) -> str:
         return self.text
+
+
+class _Notes(BaseModel):
+    """An internal result: it has no user-facing rendering."""
+
+    notes: str
 
 
 class _IO(UserIO):
     def __init__(self, answers: list[Confirmation]) -> None:
         self.answers = list(answers)
-        self.prompts: list[str] = []
+        self.echoes: list[str] = []
+        self.confirmations = 0
 
     @override
     def echo(self, message: str) -> None:
-        pass
+        self.echoes.append(message)
 
     @override
     def prompt(self, label: str) -> str:
         return ""
 
     @override
-    def confirm(self, prompt: str) -> Confirmation:
-        self.prompts.append(prompt)
+    def confirm(self) -> Confirmation:
+        self.confirmations += 1
         return self.answers.pop(0)
 
 
 class _Session:
-    io: UserIO
-
     def __init__(self, answers: list[Confirmation]) -> None:
         self._io = _IO(answers)
-        self.io = self._io
-        self.proposals: list[tuple[str, bool, str | None, bool]] = []
+        self.raw_io = self._io
+        self.state = SessionLog()
 
     @property
     def fake_io(self) -> _IO:
         return self._io
 
-    def propose(
-        self,
-        result: Any,
-        *,
-        changed: bool = False,
-        note: str | None = None,
-        ask: bool = True,
-    ) -> None:
-        self.proposals.append((result.text, changed, note, ask))
+
+class TestConfirms(unittest.TestCase):
+    def test_a_renderable_result_is_confirmed(self):
+        self.assertTrue(confirms(_Artifact))
+        self.assertTrue(confirms(list[_Artifact]))
+
+    def test_an_internal_result_is_not_confirmed(self):
+        self.assertFalse(confirms(_Notes))
+        self.assertFalse(confirms(list[_Notes]))
 
 
-class TestConfirmDraft(unittest.TestCase):
-    def test_yes_accepts_without_calling_the_step(self):
+class TestProposeAndConfirm(unittest.TestCase):
+    def _policy(self, session: _Session, key: str = "step"):
+        self.messages = []
+        return confirmation_policy(
+            session=session,  # type: ignore[arg-type]  # the fake provides the policy's two fields
+            messages=self.messages,
+            key=key,
+        )
+
+    def test_yes_shows_the_proposal_and_records_the_answer(self):
         session = _Session([Yes()])
+        policy = self._policy(session)
 
-        def step(*, draft, session):
-            raise AssertionError("a yes must not call the confirmation step")
+        answer = policy.ask(_Artifact(text="the draft"))
 
-        result = confirm_draft(session=session, draft=_Draft("one"), step=step)
+        self.assertIsInstance(answer, Yes)
+        self.assertEqual(session.fake_io.confirmations, 1)
+        self.assertTrue(any("the draft" in echo for echo in session.fake_io.echoes))
+        self.assertEqual(session.state.confirmed["step"], "the draft")
+        messages = self.messages
+        self.assertEqual(len(messages), 2)
+        self.assertEqual(render(messages), "[assistant]\nthe draft\n---\n[user]\nYes")
 
-        self.assertEqual(result.text, "one")
-        self.assertEqual(session.proposals, [("one", False, None, False)])
-        self.assertEqual(session.fake_io.prompts, ["Is this right?"])
+    def test_no_records_the_answer_and_the_framework_correction(self):
+        session = _Session([No(reason="make it shorter")])
+        policy = self._policy(session)
 
-    def test_no_then_yes_corrects_the_draft(self):
+        answer = policy.ask(_Artifact(text="the draft"))
+
+        self.assertIsInstance(answer, No)
+        self.assertNotIn("step", session.state.confirmed)
+        messages = self.messages
+        self.assertEqual(
+            render(messages),
+            "[assistant]\nthe draft\n---\n[user]\nNo: make it shorter\n---\n"
+            "[framework]\nCorrect the result with only the changes the user asked for. "
+            "Do not re-derive or re-present it.",
+        )
+        self.assertEqual(entries(messages)[-1].kind, "framework")
+
+    def test_an_unchanged_draft_closes_after_a_rejection(self):
+        session = _Session([No(reason="change it"), Yes()])
+        policy = self._policy(session)
+
+        policy.ask(_Artifact(text="the draft"))
+        answer = policy.ask(_Artifact(text="the draft"))
+
+        self.assertIsInstance(answer, Yes)
+        self.assertEqual(session.fake_io.confirmations, 1)
+
+    def test_a_previously_confirmed_draft_does_not_ask_again(self):
+        session = _Session([Yes()])
+        session.state.confirmed["step"] = "the draft"
+        policy = self._policy(session)
+
+        answer = policy.ask(_Artifact(text="the draft"))
+
+        self.assertIsInstance(answer, Yes)
+        self.assertEqual(session.fake_io.confirmations, 0)
+
+    def test_an_empty_result_is_not_a_proposal(self):
+        session = _Session([])
+        policy = self._policy(session)
+
+        answer = policy.ask(_Artifact(text=""))
+
+        self.assertIsInstance(answer, Yes)
+        self.assertEqual(session.fake_io.confirmations, 0)
+
+    def test_the_framework_message_is_a_framework_turn(self):
+        session = _Session([No(reason="change it")])
+        policy = self._policy(session)
+
+        policy.ask(_Artifact(text="the draft"))
+
+        last = self.messages[-1]
+        self.assertIsInstance(last, ModelRequest)
+        text = str(last)
+        self.assertIn(FrameworkTurn.PREFIX, text)
+
+
+class _Conversation:
+    """A Conversation fake: it replays successes and records the prompts."""
+
+    def __init__(self, outputs) -> None:
+        self.outputs = list(outputs)
+        self.messages = []
+        self.prompts = []
+
+    def send(self, prompt=None, *, final_turn=False, chat_off=False):
+        self.prompts.append(prompt)
+        index = min(len(self.prompts) - 1, len(self.outputs) - 1)
+        return ModelTurn(output=self.outputs[index], messages=[], usage=RunUsage())
+
+
+class TestTheTurnLoop(unittest.TestCase):
+    def test_a_rejection_continues_the_same_step(self):
         session = _Session([No(reason="make it two"), Yes()])
-        calls: list[str] = []
-
-        def step(*, draft, session):
-            calls.append(draft.text)
-            return _Draft("two")
-
-        result = confirm_draft(session=session, draft=_Draft("one"), step=step)
-
-        self.assertEqual(result.text, "two")
-        self.assertEqual(calls, ["one"])
-        self.assertEqual(
-            session.proposals,
-            [("one", False, None, False), ("two", True, None, False)],
+        conversation = _Conversation(
+            [
+                Success(intent=AgentIntent.SUCCESS, result=_Artifact(text="one")),
+                Success(intent=AgentIntent.SUCCESS, result=_Artifact(text="two")),
+            ]
+        )
+        workflow = AtomicWorkflow(
+            config=make_atomic_workflow_config(
+                response_model_override=AgentAnswer[_Artifact],
+                conversation=conversation,
+                on_success=lambda response: TurnResult[_Artifact].success(
+                    response.result
+                ),
+            )
+        )
+        workflow.confirmation = confirmation_policy(
+            session=session,  # type: ignore[arg-type]  # the fake provides the policy's fields
+            messages=workflow.messages,
+            key="step",
         )
 
-    def test_two_corrections_then_yes(self):
-        session = _Session([No(reason="two"), No(reason="three"), Yes()])
-        replies = [_Draft("two"), _Draft("three")]
+        result = workflow.process_turn("start")
 
-        def step(*, draft, session):
-            return replies.pop(0)
-
-        result = confirm_draft(session=session, draft=_Draft("one"), step=step)
-
-        self.assertEqual(result.text, "three")
-        self.assertEqual(
-            [text for text, *_ in session.proposals], ["one", "two", "three"]
-        )
-
-    def test_the_last_rejection_returns_the_best_effort(self):
-        session = _Session([No(reason="two"), No(reason="three")])
-
-        def step(*, draft, session):
-            return _Draft("two")
-
-        result = confirm_draft(
-            session=session,
-            draft=_Draft("one"),
-            step=step,
-            options=ConfirmationOptions(max_changes=1),
-        )
-
-        self.assertEqual(result.text, "two")
-
-    def test_the_initial_proposal_can_be_a_subset(self):
-        session = _Session([Yes()])
-
-        def step(*, draft, session):
-            raise AssertionError("a yes must not call the step")
-
-        result = confirm_draft(
-            session=session,
-            draft=_Draft("full set"),
-            step=step,
-            options=ConfirmationOptions(
-                proposal=_Draft("new parts"),
-                changed=True,
-                note="Everything else stays as we agreed.",
-            ),
-        )
-
-        self.assertEqual(result.text, "full set")
-        self.assertEqual(
-            session.proposals,
-            [("new parts", True, "Everything else stays as we agreed.", False)],
-        )
+        self.assertIsNotNone(result.result)
+        self.assertEqual(result.result.text, "two")
+        self.assertEqual(workflow.turn_count, 2)
+        self.assertEqual(conversation.prompts, ["start", None])
+        self.assertEqual(session.fake_io.confirmations, 2)
+        self.assertIn("No: make it two", render(workflow.messages))
+        self.assertIn("[framework]", render(workflow.messages))
 
 
 if __name__ == "__main__":

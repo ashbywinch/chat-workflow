@@ -25,7 +25,14 @@ class UserIO:
 
     def echo(self, message: str) -> None: ...
     def prompt(self, label: str) -> str: ...
-    def confirm(self, prompt: str) -> Confirmation:
+
+    # lucidlint: ignore detached-method the base names the instance channel; an implementation supplies the state
+    def confirm(self) -> Confirmation:
+        """Read the user's typed answer to the proposal just shown.
+
+        The question is part of the proposal turn, so this reads the answer
+        only; a channel that shows nothing new is the point, not an omission.
+        """
         raise NotImplementedError("UserIO.confirm must be implemented")
 
 
@@ -57,9 +64,8 @@ class _RecordingIO(UserIO):
         return answer
 
     @override
-    def confirm(self, prompt: str) -> Confirmation:
-        self._log.messages.append(ModelResponse(parts=[TextPart(prompt)]))
-        answer = self._io.confirm(prompt)
+    def confirm(self) -> Confirmation:
+        answer = self._io.confirm()
         text = "Yes" if isinstance(answer, Yes) else f"No: {answer.reason}"
         self._log.messages.append(ModelRequest.user_text_prompt(text))
         return answer
@@ -156,16 +162,20 @@ class Session:
         *,
         changed: bool = False,
         note: str | None = None,
-        ask: bool = True,
-    ) -> None:
+    ) -> bool:
         """Render a derived result as the proposal turn, if it has anything to say.
 
         This is the only path a composite uses to show a draft: the rendering
         is validated before it reaches the transcript, and an empty result
-        (a list a step is allowed to leave empty) says nothing. A changed
-        proposal asks about the change, not the same question again. ``note``
-        says what the proposal leaves out — "everything else stays as we
-        agreed" — without becoming a second message.
+        (a list a step is allowed to leave empty) says nothing. The turn is
+        the whole move — the draft and the one question the user answers.
+        A changed proposal asks about the change, not the same question again.
+        ``note`` says what the proposal leaves out — "everything else stays as
+        we agreed" — without becoming a second message.
+
+        Returns whether there was a proposal to show. The question is not
+        returned: the confirmation reads the typed answer, it does not ask
+        the user a second time.
 
         The parameter type is the contract: a proposal is a record that
         renders itself, so a non-renderable cannot be passed. Rendering the
@@ -174,7 +184,7 @@ class Session:
         """
         text = render_result(result, RenderContext())
         if not text:
-            return
+            return False
         if changed:
             head = "Here's what I've changed"
             question = "Is that the change you meant?"
@@ -184,9 +194,9 @@ class Session:
         parts = [f"{head}:\n\n{text}"]
         if note:
             parts.append(note)
-        if ask:
-            parts.append(question)
+        parts.append(question)
         self.say("\n\n".join(parts))
+        return True
 
     def say(self, text: str) -> None:
         """Speak an assistant turn that the user sees and the transcript keeps."""

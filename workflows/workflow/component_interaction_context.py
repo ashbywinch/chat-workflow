@@ -7,9 +7,8 @@ from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from chat_workflow import Session, atomic_workflow_step, composite_workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
-from chat_workflow.confirmation import confirm_draft
 from chat_workflow.rendering import RenderContext
 
 from .component_domain_spec import ComponentDomainSpec
@@ -77,7 +76,7 @@ class ComponentInteractionContext(BaseModel):
             lines.append("Watch for: " + "; ".join(self.user_pain_points))
         return "\n".join(lines)
 
-    @composite_workflow_step
+    @atomic_workflow_step
     @classmethod
     def gather(
         cls,
@@ -92,70 +91,18 @@ class ComponentInteractionContext(BaseModel):
             ComponentStructure,
             ("The structural design — what fields and rules the artifact follows"),
         ],
-        session: Annotated[Session, "The chat session"] = None,  # type: ignore[assignment]  # the step decorator injects the session
     ) -> ComponentInteractionContext:
-        """Ask the three fixed questions, show the derived picture, confirm it."""
-        answer = session.io.prompt(
-            "When I help you create this, what should I always cover? "
-            "What would you like me to suggest proactively? "
-            "What usually goes wrong that I should catch?"
-        )
-        draft = cls._draft_interaction_context(
-            domain_spec=domain_spec,
-            structure=structure,
-            answer=answer,
-            session=session,
-        )
-        return confirm_draft(
-            session=session,
-            draft=draft,
-            step=cls._confirm_interaction_context,
-        )
+        """Ask the three questions, then derive the interaction picture.
 
-    @atomic_workflow_step(chat=False, single_turn=True)
-    @classmethod
-    def _draft_interaction_context(
-        cls,
-        domain_spec: Annotated[
-            ComponentDomainSpec,
-            "What the artifact means in the user's world and what makes it excellent",
-        ],
-        structure: Annotated[
-            ComponentStructure,
-            "What fields and rules the artifact follows",
-        ],
-        answer: Annotated[str, "The user's answer to the three questions"],
-    ) -> ComponentInteractionContext:
-        """Derive the interaction picture from the user's answer.
+        Ask the user these three questions in one message:
+        "When I help you create this, what should I always cover? What would
+        you like me to suggest proactively? What usually goes wrong that I
+        should catch?"
 
-        The three questions are what the assistant should always cover, what it should suggest proactively, and what usually
-        goes wrong; the user's answer is in `answer`. Derive all four parts from it, using the domain spec and structure for
-        the artifact. If the answer leaves one part empty, propose the usual answer for this kind of work. Do not ask the user
-        anything. Leave the tone empty unless the user gave one. Return the complete context.
+        Derive all four parts from their answer, using the domain spec and
+        structure for the artifact. If the answer leaves one part empty,
+        propose the usual answer for this kind of work. Do not ask the user to
+        supply the parts; derive them. Leave the tone empty unless the user
+        gave one. Return the complete context after their answer.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
-
-    @atomic_workflow_step
-    @classmethod
-    def _confirm_interaction_context(
-        cls,
-        draft: Annotated[
-            ComponentInteractionContext,
-            "The complete interaction proposal already shown to the user",
-        ],
-    ) -> ComponentInteractionContext:
-        """The proposal was shown with one confirm-or-correct question, and the user is
-        answering it. Do not show it again and do not repeat that question.
-
-        If the user confirms, return the draft. If they correct a point, update it and return the corrected context; the
-        framework shows the change. Ask only about a point they left unanswered. Do not re-present the whole proposal or ask
-        what to call the artifact.
-            
-            
-        """
-        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
-
-
-
-
-

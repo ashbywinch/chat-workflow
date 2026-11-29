@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Sequence
-from typing import Any, Literal, NamedTuple
+from typing import Any, ClassVar, Literal, NamedTuple
 
 from pydantic_ai.messages import (
     ModelMessage,
@@ -47,6 +47,16 @@ __all__ = [
     "render",
     "render_call_trace",
 ]
+
+class FrameworkTurn:
+    """The wire marker for a framework-injected instruction.
+
+    A framework turn is a user-role message the person did not say. The prefix
+    is what the agent sees, and what the projection reads to give it its own
+    kind instead of pretending it was a user turn.
+    """
+
+    PREFIX: ClassVar[str] = "[framework] "
 
 Audience = Literal["all", "user"]
 
@@ -204,7 +214,7 @@ def _user_segment_entries(
         if not chat:
             continue
         for kind, text in entries(messages[start:end], suppress_corrected=True):
-            if kind == "output":
+            if kind in {"output", "framework"}:
                 continue
             if kind == "user" and text.strip() in _INTERNAL_PROMPTS:
                 continue
@@ -482,7 +492,14 @@ def _request_entries(message: ModelRequest) -> Iterable[TranscriptEntry]:
             # of them is the prompt, not a transcript entry.
             continue
         if isinstance(part, UserPromptPart):
-            yield TranscriptEntry(kind="user", text=_text(part.content))
+            text = _text(part.content)
+            if text.startswith(FrameworkTurn.PREFIX):
+                yield TranscriptEntry(
+                    kind="framework",
+                    text=text.removeprefix(FrameworkTurn.PREFIX).strip(),
+                )
+            else:
+                yield TranscriptEntry(kind="user", text=text)
         elif isinstance(part, RetryFeedbackPart):
             yield TranscriptEntry(kind="validation", text=_text(part.content))
         elif isinstance(part, ToolReturnPart):

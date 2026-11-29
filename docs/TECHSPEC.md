@@ -97,16 +97,20 @@ Eight rules shape a conversation, independent of any one step's prompt:
   with `None` for no bound: then the conversation ends only on success or
   failure, with no last turn and no forced final shape.
 - **Changed drafts are shown again; unchanged drafts finish.** A confirmation
-  step returns the draft it was given or a corrected one. The framework shows
-  a changed draft through the same proposal turn and asks once more; an
+  returns the draft it was given or a corrected one. The framework shows a
+  changed draft through the same proposal turn and asks once more; an
   unchanged draft closes, with no second approval.
-- **A proposal is one turn.** `Session.propose` says one lead-in, the rendered
-  body, and one confirm question. The renderer only renders the body, so a
+- **A proposal is one turn.** The proposal says one lead-in, the rendered body,
+  and one confirm question. The renderer only renders the body, so a
   deterministic proposal reads as a proposal rather than a field dump.
-- **The confirmation answers the proposal.** The proposal turn already asked
-  the confirm question, so the confirmation step handles the user's answer —
-  it corrects a value or confirms, and never re-presents the draft or repeats
-  the question the user is answering.
+- **The confirmation is inside the step's turn loop.** A chat-on atomic step's
+  result is shown and read in the conversation that produced it. A typed
+  `Yes` closes without another model turn. A `No(reason)` records the reason as
+  the user's turn and injects one `[framework]` instruction, then the same loop
+  takes the next turn in the same conversation. There is no confirmation step,
+  no second brief, and no re-run of the step: the step's own brief and rules
+  stay in force. The injected turn has its own transcript kind, so a reader and
+  the judge can see it was not the user.
 - **A turn says only what its shape can say.** A success carries the result and
   no prose, so it cannot also ask; a question is a `continue`. A continue says
   what it has to say in that message; the framework cannot complete a promised
