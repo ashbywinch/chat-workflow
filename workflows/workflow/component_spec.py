@@ -37,6 +37,36 @@ _ABSTRACT_ACTIVITY_NAMES = frozenset(
 _ABSTRACT_PROCESS_SUFFIXES = frozenset({"workflow", "process", "system"})
 
 
+def concrete_artifact_name_error(value: str) -> str | None:
+    """The reason a name is a process, not the artifact; None when it is one."""
+    words = value.strip().split()
+    if not words:
+        return None
+    last = words[-1]
+    folded = last.casefold()
+    if folded in _ABSTRACT_ACTIVITY_NAMES:
+        return (
+            f"'{value}' ends with the activity '{folded}'. Name the artifact "
+            "it produces, for example 'Minutes Distribution Record', "
+            "'Approval Record', 'Review Notes'."
+        )
+    for suffix in _ABSTRACT_PROCESS_SUFFIXES:
+        if not folded.endswith(suffix):
+            continue
+        stem = last[: -len(suffix)].rstrip("-_ ")
+        example = " ".join([*words[:-1], stem] if stem else words[:-1]) or None
+        hint = (
+            f"Name the artifact itself, for example '{example}'."
+            if example
+            else "Name the artifact it produces."
+        )
+        return (
+            f"'{value}' names a {suffix}, not the artifact the work produces. "
+            f"{hint}"
+        )
+    return None
+
+
 class ComponentSpec(LLMValidated):
     """A part of the work: what it covers, who owns it, and what it produces."""
 
@@ -182,31 +212,9 @@ class ComponentSpec(LLMValidated):
     @field_validator("name")
     @classmethod
     def _name_is_a_concrete_artifact(cls, value: str) -> str:
-        words = value.strip().split()
-        if not words:
-            return value
-        last = words[-1]
-        folded = last.casefold()
-        if folded in _ABSTRACT_ACTIVITY_NAMES:
-            raise ValueError(
-                f"'{value}' ends with the activity '{folded}'. Name the "
-                "artifact it produces, for example 'Minutes Distribution "
-                "Record', 'Approval Record', 'Review Notes'."
-            )
-        for suffix in _ABSTRACT_PROCESS_SUFFIXES:
-            if not folded.endswith(suffix):
-                continue
-            stem = last[: -len(suffix)].rstrip("-_ ")
-            example = " ".join([*words[:-1], stem] if stem else words[:-1]) or None
-            hint = (
-                f"Name the artifact itself, for example '{example}'."
-                if example
-                else "Name the artifact it produces."
-            )
-            raise ValueError(
-                f"'{value}' names a {suffix}, not the artifact the work "
-                f"produces. {hint}"
-            )
+        error = concrete_artifact_name_error(value)
+        if error:
+            raise ValueError(error)
         return value
 
     @field_validator("owner_role")

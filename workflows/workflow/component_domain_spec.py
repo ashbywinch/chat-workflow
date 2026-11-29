@@ -21,7 +21,7 @@ from chat_workflow.mixins import LLMValidated
 from chat_workflow.rendering import RenderContext
 
 from .component_domain_field import ComponentDomainField
-from .component_spec import ComponentSpec
+from .component_spec import ComponentSpec, concrete_artifact_name_error
 
 
 class ComponentDomainSpec(LLMValidated):
@@ -35,6 +35,10 @@ class ComponentDomainSpec(LLMValidated):
     model_config = ConfigDict(title="the artifact")
 
     _validation_rules: ClassVar[list[str]] = [
+        "The spec describes one artifact — the part this conversation is for — "
+        "not the whole workflow or another part. Its fields are the artifact's "
+        "own parts; a field that is another part's whole artifact belongs to "
+        "that part.",
         "The expert_role is the agent's domain expertise — the role the agent "
         "acts as when helping with this artifact. It may equal the owner_role "
         "or name a specialist helping the owner. It is not a generic label "
@@ -133,8 +137,11 @@ class ComponentDomainSpec(LLMValidated):
         it as the class name.
         """
         parts = [part for part in re.split(r"[^A-Za-z0-9]+", value) if part]
-        cleaned = "".join(part[:1].upper() + part[1:] for part in parts)
-        return cleaned or value
+        cleaned = "".join(part[:1].upper() + part[1:] for part in parts) or value
+        error = concrete_artifact_name_error(cleaned)
+        if error:
+            raise ValueError(error)
+        return cleaned
 
     conversation_design_pattern: str | None = Field(
         default=None,
@@ -188,9 +195,13 @@ class ComponentDomainSpec(LLMValidated):
     ) -> ComponentDomainSpec:
         """Derive the artifact's domain spec from the agreed responsibilities.
 
-        The responsibilities and any deliverables are established. Derive the fields, the quality checks, and the expertise
-        yourself; do not ask the user anything. Keep `responsibilities.name` exactly as given: do not reformat, split, or
-        expand it. Return the complete spec.
+        This step defines the one artifact named in `responsibilities.name`. The
+        other parts of the workflow are separate components with their own
+        conversations; do not describe them here. The responsibilities and any
+        deliverables are established. Derive this artifact's own fields, its
+        quality checks, and its expertise; do not ask the user anything. Keep
+        the name exactly as given: do not reformat, split, or expand it. Return
+        the complete spec for this one artifact.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
