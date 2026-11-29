@@ -304,7 +304,6 @@ class ProcessDefinition(LLMValidated):
         # The proposal is the model's own draft, shown in the user's words before
         # the confirmation turn. A confirmation turn that skips the presentation
         # would leave the user (and the judge) with no proposal at all.
-        session.propose(draft)
         return confirm_draft(
             session=session,
             draft=draft,

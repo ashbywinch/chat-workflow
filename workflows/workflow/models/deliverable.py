@@ -175,7 +175,6 @@ class Deliverable(LLMValidated):
             analysis=analysis,
             session=session,
         )
-        session.propose(draft)
         return confirm_draft(
             session=session,
             draft=draft,

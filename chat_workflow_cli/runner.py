@@ -7,6 +7,7 @@ from typing import override
 
 import typer
 
+from chat_workflow import Confirmation, No, Yes
 from chat_workflow.exceptions import (
     APIKeyError,
     AtomicWorkflowFailedError,
@@ -32,6 +33,15 @@ class TyperUserIO(UserIO):
     @override
     def prompt(label: str) -> str:
         return typer.prompt(label)
+
+    @override
+    def confirm(self, prompt: str) -> Confirmation:
+        if typer.confirm(prompt, default=True):
+            return Yes()
+        reason = ""
+        while not reason.strip():
+            reason = typer.prompt("Why not")
+        return No(reason=reason)
 
 
 def _fail(message: str) -> None:

@@ -9,7 +9,7 @@ from pydantic import ConfigDict, Field, field_validator
 
 from chat_workflow import Session, atomic_workflow_step, composite_workflow_step
 from chat_workflow.annotations import UserLabel
-from chat_workflow.confirmation import confirm_draft
+from chat_workflow.confirmation import ConfirmationOptions, confirm_draft
 from chat_workflow.mixins import LLMValidated
 from chat_workflow.rendering import RenderContext
 
@@ -266,15 +266,15 @@ class ComponentSpec(LLMValidated):
         ]
         # The proposal is one turn, whether it is the whole set or only the
         # parts added to a set the user already confirmed.
-        session.propose(
-            shown or draft,
-            changed=bool(already_shown),
-            note="Everything else stays as we agreed." if already_shown else None,
-        )
         return confirm_draft(
             session=session,
             draft=draft,
             step=cls._confirm_components,
+            options=ConfirmationOptions(
+                proposal=shown or draft,
+                changed=bool(already_shown),
+                note="Everything else stays as we agreed." if already_shown else None,
+            ),
         )
 
     @atomic_workflow_step(chat=False, single_turn=True)

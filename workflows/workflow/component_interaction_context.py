@@ -106,7 +106,6 @@ class ComponentInteractionContext(BaseModel):
             answer=answer,
             session=session,
         )
-        session.propose(draft)
         return confirm_draft(
             session=session,
             draft=draft,

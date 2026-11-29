@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, override
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart
 
 from .atomic_workflow import AtomicWorkflow
-from .models import TurnResult
+from .models import Confirmation, TurnResult, Yes
 from .rendering import RenderContext, render_result
 from .session_log import SessionLog, record_atomic_workflow
 from .turn_budget import TurnBudget
@@ -25,6 +25,8 @@ class UserIO:
 
     def echo(self, message: str) -> None: ...
     def prompt(self, label: str) -> str: ...
+    def confirm(self, prompt: str) -> Confirmation:
+        raise NotImplementedError("UserIO.confirm must be implemented")
 
 
 class _RecordingIO(UserIO):
@@ -52,6 +54,14 @@ class _RecordingIO(UserIO):
         self._log.messages.append(ModelResponse(parts=[TextPart(label)]))
         answer = self._io.prompt(label)
         self._log.messages.append(ModelRequest.user_text_prompt(answer))
+        return answer
+
+    @override
+    def confirm(self, prompt: str) -> Confirmation:
+        self._log.messages.append(ModelResponse(parts=[TextPart(prompt)]))
+        answer = self._io.confirm(prompt)
+        text = "Yes" if isinstance(answer, Yes) else f"No: {answer.reason}"
+        self._log.messages.append(ModelRequest.user_text_prompt(text))
         return answer
 
 
@@ -146,6 +156,7 @@ class Session:
         *,
         changed: bool = False,
         note: str | None = None,
+        ask: bool = True,
     ) -> None:
         """Render a derived result as the proposal turn, if it has anything to say.
 
@@ -173,7 +184,8 @@ class Session:
         parts = [f"{head}:\n\n{text}"]
         if note:
             parts.append(note)
-        parts.append(question)
+        if ask:
+            parts.append(question)
         self.say("\n\n".join(parts))
 
     def say(self, text: str) -> None:

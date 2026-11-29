@@ -47,9 +47,9 @@ class ComponentDomainSpec(LLMValidated):
         # Rules about rules: what_good_looks_like is the standard the component
         # will be judged against, so each entry must be something a reader can
         # evaluate without guessing the author's intent.
-        "Each entry in what_good_looks_like is one requirement. Two attributes "
-        "of the same thing ('an owner and a due date') are one requirement; two "
-        "different outcomes are two entries.",
+        "Each entry in what_good_looks_like is one requirement. A reader must be "
+        "able to check the entry as one pass/fail. If the entry has two parts "
+        "that can fail independently, it is two entries.",
         "A quality word carries its standard. 'Concise', 'readable', 'polite' "
         "are fine: their standard is intrinsic and shared. 'Complete' (with "
         "respect to what?), 'sufficient' (for what?), 'appropriate' (to what?), "
@@ -176,7 +176,6 @@ class ComponentDomainSpec(LLMValidated):
         # The agreed component name is a fact from the spec, not a choice in
         # this conversation; keep it even if the model shortens or renames it.
         draft = draft.model_copy(update={"name": responsibilities.name})
-        session.propose(draft)
         confirmed = confirm_draft(
             session=session,
             draft=draft,

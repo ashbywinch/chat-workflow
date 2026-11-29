@@ -15,10 +15,12 @@ from pydantic_ai.messages import ModelRequest
 
 from chat_workflow import (
     Config,
+    Confirmation,
     Conversation,
     Session,
     SessionComponent,
     SessionLog,
+    Yes,
 )
 from chat_workflow.conversation_rules import NO_REPETITION
 from chat_workflow.transcript import entries, render, render_call_trace
@@ -206,6 +208,34 @@ class AgentIO:
             if len(self._conversation.messages) > 16:
                 self._conversation.messages = self._conversation.messages[-16:]
 
+    def confirm(self, prompt: str) -> Confirmation:
+        """Choose yes, or no with a reason, as a structured answer."""
+        conversation = Conversation(
+            model=self.config.model,
+            provider=self.config.provider,
+            instructions=self.persona_prompt,
+            output_type=Confirmation,
+            messages=list(self._conversation.messages),
+            api_base=self.config.api_base,
+            api_key_env=self.config.api_key_env,
+            output_retries=self.config.max_retries,
+            transport_retries=self.config.max_retries,
+            timeout_seconds=self.config.request_timeout_seconds,
+            extra_headers=self.config.extra_headers,
+            temperature=0.7,
+        )
+        turn = conversation.send(
+            f"{prompt}\nAnswer with the confirmation tool: yes, or no and why."
+        )
+        answer = turn.output
+        self._conversation.messages.append(
+            ModelRequest.user_text_prompt(
+                f"The assistant asked: {prompt}\nYou answered: "
+                + ("Yes" if isinstance(answer, Yes) else f"No: {answer.reason}")
+            )
+        )
+        return answer
+
     def prompt(self, label: str) -> str:
         """Generate the user's reply, resampling a corrupted completion.
 
@@ -231,9 +261,9 @@ class AgentIO:
                 return text
             self._conversation.messages = list(before)
         # Three corrupted completions in a row is a bad route, not a reason to
-        # fail the workflow. A short clarification is still a plausible user
-        # turn and lets the conversation continue.
-        return "Sorry, I'm not sure I followed that. Can you say it in plain words?"
+        # fail the workflow. A neutral turn lets the conversation continue
+        # without inventing a confusion signal the judge would react to.
+        return "Please continue."
 
 
 class JudgeVerdict(BaseModel):

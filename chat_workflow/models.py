@@ -11,13 +11,16 @@ __all__ = [
     "AgentAnswer",
     "AgentIntent",
     "AgentResponse",
+    "Confirmation",
     "Continue",
     "Failure",
     "FinalAnswer",
     "FinalResponse",
+    "No",
     "Success",
     "TextReply",
     "TurnResult",
+    "Yes",
     "as_final",
     "as_turn",
 ]
@@ -92,6 +95,27 @@ class AgentIntent(StrEnum):
     CONTINUE = "continue"
     SUCCESS = "success"
     FAILURE = "failure"
+
+
+class Yes(BaseModel):
+    """The user accepts the draft."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["yes"] = "yes"
+
+
+class No(BaseModel):
+    """The user rejects the draft and says why."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["no"] = "no"
+    reason: str = Field(min_length=1, description="Why the draft is not right.")
+
+
+type Confirmation = Annotated[Yes | No, Field(discriminator="kind")]
+"""The only two answers to a confirmation: yes, or no with a reason."""
 
 
 class Continue(BaseModel):

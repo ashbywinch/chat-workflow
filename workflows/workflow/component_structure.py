@@ -87,7 +87,6 @@ class ComponentStructure(BaseModel):
     ) -> ComponentStructure:
         """Derive the structure from the domain spec, then confirm it."""
         draft = cls._draft_structure(domain_spec=domain_spec, session=session)
-        session.propose(draft)
         return confirm_draft(
             session=session,
             draft=draft,
