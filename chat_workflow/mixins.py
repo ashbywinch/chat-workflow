@@ -164,6 +164,12 @@ class LLMValidated(BaseModel):
     # Set to ``False`` on a model class to exercise real LLM validation.
     _skip_llm_validation: ClassVar[bool] = False
 
+    # A validated instance carries its verdicts. Nesting it in an assembly (a
+    # design spec, a workflow record) reuses them instead of judging the same
+    # data again; a copy carries the state, and a changed model constructed
+    # afresh is validated at its own step.
+    _llm_validated: bool = PrivateAttr(default=False)
+
     @classmethod
     def collect_per_field_rules(cls) -> list[FieldRules]:
         """Collect ``Validation`` rules from field annotations, in field order."""
@@ -275,6 +281,9 @@ class LLMValidated(BaseModel):
         if not rules:
             return self
 
+        if self._llm_validated:
+            return self
+
         if self._skip_llm_validation or os.getenv("CHAT_WORKFLOW_SKIP_LLM_VALIDATION") == "1":
             return self
 
@@ -343,4 +352,5 @@ class LLMValidated(BaseModel):
                 )
             )
 
+        self._llm_validated = True
         return self
