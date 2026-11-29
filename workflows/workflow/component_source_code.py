@@ -1277,8 +1277,8 @@ class ComponentSourceCode(LLMValidated):
         "a single-field check and `@model_validator(mode=\"after\")` for a "
         "check across fields; `@model_validator` never takes a field name. "
         "A field validator is a classmethod: it takes `cls` and the value — "
-        "`def _check(cls, value: str) -> str` — never `self`, and it needs no "
-        "extra `@classmethod`. A model validator takes `self`: use "
+        "`@classmethod` and `def _check(cls, value: str) -> str` — never "
+        "`self`. A model validator takes `self`: use "
         "`@model_validator(mode=\"after\")` and return `self`.",
         min_length=1,
     )
