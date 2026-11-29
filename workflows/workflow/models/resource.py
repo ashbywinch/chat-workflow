@@ -64,12 +64,14 @@ class Resource(LLMValidated):
     )
     format: Annotated[
         str,
-        UserLabel(phrase="what it looks like", aliases="format"),
+        UserLabel(phrase="what it is", aliases="format"),
     ] = Field(
         ...,
         description=(
-            "What it looks like when it exists (e.g. 'handwritten list', 'CSV "
-            "export', 'email thread'), not the action used to gather it"
+            "The material itself, in the user's words (e.g. 'the agenda', "
+            "'the attendee list', 'handwritten notes', 'a recording'), not "
+            "just a medium like 'a document' and not the action used to "
+            "gather it"
         ),
         min_length=1,
     )
@@ -151,7 +153,7 @@ class Resource(LLMValidated):
         anything and do not return
         failure because there is no process description. For each, in the user's words:
         - where it comes from: the person, place, system, or document, not the act of getting it;
-        - what form it takes when it exists: a list, a document, a recording, not the act of gathering it;
+        - what it is: the material itself, named concretely (for example "the agenda", "the attendee list", "handwritten notes", "a recording"), not just "a document";
         - what it needs first, if anything;
         - the check they apply: something true of the finished thing, not an action, an outcome, or a state of mind. Start
           the check with the thing, not with "you".
