@@ -113,7 +113,7 @@ def meal_planning_analysis() -> ProcessDefinition:
             ProcessStage(name="Shopping", steps=["Shop"]),
             ProcessStage(name="Cooking", steps=["Cook", "Review"]),
         ],
-        orchestrating_component="Home Cook",
+        orchestrating_component="Home Cook (You)",
         participants=["Cook", "Family Members"],
     )
 
@@ -146,7 +146,7 @@ def weekly_meal_plan_spec() -> ComponentSpec:
             "grocery list) for one week. Does not include shopping or cooking."
         ),
         component_type="artifact_producing",
-        owner_role="Home Cook",
+        owner_role="Home Cook (You)",
         incidental_notes="",
     )
 
