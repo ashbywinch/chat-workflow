@@ -1305,9 +1305,10 @@ class ComponentSourceCode(LLMValidated):
         Give the class a `create` method, and an `update` method when the
         artifact can change after it is created. Each method's docstring is
         only about its conversation: what to ask, in what order, what to watch
-        for, and when to stop. Do not describe the artifact, enumerate its
-        fields, or repeat the class docstring — the model already defines
-        completeness. Never reuse a field description's phrase in the
+        for, and when to stop. Describe the conversation, not the schema: do
+        not list the model's fields as things to ask for. Do not describe the
+        artifact, enumerate its fields, or repeat the class docstring — the
+        model already defines completeness. Never reuse a field description's phrase in the
         workflow docstring; for example, if `sent_date` means "when the
         distribution email was sent", do not put that phrase in the docstring
         — describe what to ask. The agent acts as the domain_spec's
@@ -1366,7 +1367,9 @@ class ComponentSourceCode(LLMValidated):
         (the user's requirements) and your own domain knowledge — you may know
         more about what makes a good artifact than the user does. Add as many
         rules as the domain genuinely needs. Every rule must be justified from
-        the domain; never invent a rule to satisfy a checker. If the design spec
+        the domain and decidable from the model's own fields; presentation,
+        formatting, font, and layout are not fields, so do not write a rule
+        about them. Never invent a rule to satisfy a checker. If the design spec
         and your domain knowledge do not support a rule, do not fabricate one.
         Every entry in `domain_spec.what_good_looks_like` must be represented by
         a `_validation_rules` entry or a `@model_validator`; do not drop a
