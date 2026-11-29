@@ -1207,9 +1207,8 @@ class ComponentSourceCode(LLMValidated):
                             f"    line {line_number}: {source_lines[line_number - 1]!r}"
                         )
             raise ValidationError(
-                "Generated code must pass `ruff check`. Fix these and resubmit. "
-                "A line that is too long must be wrapped across lines:\n"
-                + "\n".join(details)
+                "Generated code must pass `ruff check`. The remaining "
+                "violations are:\n" + "\n".join(details)
             )
 
     code: SourceLines = Field(
