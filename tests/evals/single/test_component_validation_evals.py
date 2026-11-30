@@ -285,12 +285,11 @@ class TestComponentValidationRulesEval(unittest.TestCase):
 
     @timeout(600)
     def test_generated_component_source_passes_as_generated_code(self):
-        """The generator's own source must satisfy the deterministic rules.
+        """The generator's own source is judged like the code it produces.
 
-        The judged rule that reserves `_validation_rules` for domain-quality
-        criteria applies to a *generated* model. `ComponentSourceCode` is the
-        generator, so its rules describe the code it produces; asking the judge
-        to apply that rule to the generator itself is a category error.
+        Its deterministic requirements are enforced by `validate_content`, and
+        its own `_validation_rules` must be judged rules too — the rule that
+        rejects a deterministic entry applies to this module as well.
         """
         class _GC(ComponentSourceCode):
             _skip_llm_validation = False

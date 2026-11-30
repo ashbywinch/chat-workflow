@@ -576,10 +576,6 @@ class ComponentSourceCode(TextFileArtifact):
     )
 
     _validation_rules: ClassVar[list[str]] = [
-        "The primary model inherits LLMValidated and declares at least one "
-        "_validation_rules entry for a non-deterministic domain business rule "
-        "a domain expert would care about. Mechanical field constraints and "
-        "@model_validator methods alone are not enough.",
         "For a chat-on atomic workflow step (an @atomic_workflow_step without "
         "chat=False), the workflow docstring describes the conversation — "
         "what to ask, in what order, what to watch for, and when to stop — "
@@ -590,16 +586,17 @@ class ComponentSourceCode(TextFileArtifact):
         "class docstring or enumerates the model's fields. A conversation-only "
         "docstring may name the artifact once. A chat-off step's docstring is "
         "prompt instructions and may name fields or list what to produce.",
-        "In the generated model, mechanical constraints (non-empty, numeric "
-        "range, pattern) use Pydantic field constraints or @model_validator. "
-        "Reserve the generated model's _validation_rules for domain-quality "
-        "criteria that cannot be expressed structurally — specificity, domain "
-        "fit, and excellence by the user's standards.",
+        "REJECT an entry in the generated model's _validation_rules or a "
+        "Validation annotation that a deterministic check could decide: a "
+        "field's presence, type, length, range or pattern, or a relation "
+        "between fields. Deterministic rules are encouraged, but they belong "
+        "in a Pydantic constraint, a @model_validator, or deterministic "
+        "validation — not in the LLM-validated rules.",
         "A rule must be satisfiable with what the user can reasonably supply in "
         "the conversation. REJECT a rule that demands an identifier the user "
         "would not have — a last name, an email address, an employee number — "
         "when a name they already gave identifies the person in their context.",
-        "A _validation_rules entry must be decidable from the generated "
+        "A _validation_rules entry must be judgeable from the generated "
         "model's own fields. REJECT a rule that depends on a fact the artifact "
         "does not carry — evidence that a named owner attended, chronological "
         "order when there is no order or timestamp field, a decision matched to "
@@ -624,9 +621,6 @@ class ComponentSourceCode(TextFileArtifact):
         "_validation_rules entry judges quality; it is never a reason to return "
         "failure when the user has nothing more to add. Return failure only "
         "when the user refuses to engage or the input cannot be interpreted.",
-        "REJECT a _validation_rules entry that repeats a field constraint or "
-        "a @model_validator; for example, do not list 'blockers must have an "
-        "unblocker' when the validator already checks it.",
         "REJECT if the model mixes the artifact with cross-cutting concerns "
         "that are not part of it — for example notification, scheduling, "
         "storage, tenancy, audit, or delivery state — or with an unrelated "

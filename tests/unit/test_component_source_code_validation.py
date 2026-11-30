@@ -673,8 +673,12 @@ class TestComponentSourceCodeRulesCollection(unittest.TestCase):
             "Should have High Cohesion rule about cross-cutting concerns",
         )
         self.assertTrue(
-            any("domain-quality" in r for r in rules),
-            "Should reserve generated-model validation rules for domain quality",
+            any("deterministic check could decide" in r for r in rules),
+            "Should reject a judged rule a deterministic check could decide",
+        )
+        self.assertFalse(
+            any("inherits LLMValidated" in r for r in rules),
+            "Inheritance is deterministic, not judged",
         )
 
         self.assertFalse(

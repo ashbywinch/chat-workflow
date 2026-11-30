@@ -25,13 +25,13 @@ class TestComponentRuleCatalogue(unittest.TestCase):
         """ComponentSourceCode judges the judgment calls, not schema mechanics."""
         rules = ComponentSourceCode.collect_all_rules()
         self.assertTrue(len(rules) >= 4)
-        self.assertTrue(
-            any("LLMValidated" in r or "primary model" in r for r in rules),
-            "Should validate the primary model's self-enforced quality rules",
+        self.assertFalse(
+            any("inherits LLMValidated" in r for r in rules),
+            "Inheritance is deterministic and belongs to validate_content",
         )
         self.assertTrue(
-            any("domain-quality" in r for r in rules),
-            "Should reserve generated-model rules for domain quality",
+            any("deterministic check could decide" in r for r in rules),
+            "Should reject a judged rule a deterministic check could decide",
         )
         self.assertFalse(
             any("description=" in r for r in rules),

@@ -157,6 +157,11 @@ class LLMValidated(Renderable):
     Discovers :class:`Validation` annotations on individual fields and
     ``_validation_rules`` class variable for model-level rules.  All
     rules are verified by an LLM call in ``@model_validator(mode="after")``.
+
+    Only judged rules belong in ``_validation_rules`` and ``Validation``. A
+    deterministic rule is encouraged, but it belongs in a field constraint, a
+    model validator, or :meth:`validate_deterministic_rules`; it is not an
+    LLM-validated rule.
     """
 
     _validation_rules: ClassVar[list[str]] = []
