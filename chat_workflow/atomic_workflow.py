@@ -81,6 +81,8 @@ class AtomicWorkflow(Generic[TResult]):
     # A file step may need several content corrections; the session budget
     # still bounds the run.
     _MAX_FILE_ATTEMPTS: ClassVar[int] = 10
+    # View/edit/validate rounds inside one file turn.
+    _MAX_FILE_REQUESTS: ClassVar[int] = 40
 
     # Whether this step had a user of its own. A chat-off step's turns are
     # internal; the transcript projection must not show them as conversation.
@@ -280,6 +282,17 @@ class AtomicWorkflow(Generic[TResult]):
                 f"Invalid intent received: {response.intent}"
             )
 
+    def _file_rejection_message(self, message: str) -> str:
+        """Add the editor hint when the rejected file is editable text."""
+        if self.file_output is None or self.file_output.mode != "text":
+            return message
+        return (
+            message
+            + f"\n\nThe file is at {self.file_output.path}. Use the "
+            "`str_replace_editor` tool to view and edit it, then return "
+            "success with an empty content."
+        )
+
     def _process_file_turn(self, user_input: str | None) -> TurnResult[TResult]:
         """One file attempt: write it, validate it, retry on a content error."""
         assert self.file_output is not None
@@ -288,8 +301,7 @@ class AtomicWorkflow(Generic[TResult]):
                 "The file content was rejected and the file retry budget is spent."
             )
         self.file_attempts += 1
-        if self.file_output.transport == "tool":
-            self.file_output.reset()
+        self.file_output.reset()
         last_turn = self.budget.take()
         self.turn_count += 1
         turn = self._conversation.send(
@@ -300,7 +312,11 @@ class AtomicWorkflow(Generic[TResult]):
             if isinstance(response, Failure):
                 self._conversation.transcript.append(
                     ModelRequest(
-                        parts=[FrameworkMessage(text=response.message).part()]
+                        parts=[
+                            FrameworkMessage(
+                                text=self._file_rejection_message(response.message)
+                            ).part()
+                        ]
                     )
                 )
                 if self.file_attempts >= self.max_file_attempts:
@@ -336,13 +352,24 @@ class AtomicWorkflow(Generic[TResult]):
         else:
             content = getattr(turn.output, "data", turn.output)
         try:
-            artifact = self.file_output.artifact_type.write(
-                content, path=self.file_output.path
-            )
+            if self.file_output.edited:
+                artifact = self.file_output.artifact_type.load(
+                    path=self.file_output.path
+                )
+            else:
+                artifact = self.file_output.artifact_type.write(
+                    content, path=self.file_output.path
+                )
         # lucidlint: ignore broad-except file content validation is the model's correction
         except Exception as exc:
             self._conversation.transcript.append(
-                ModelRequest(parts=[FrameworkMessage(text=str(exc)).part()])
+                ModelRequest(
+                    parts=[
+                        FrameworkMessage(
+                            text=self._file_rejection_message(str(exc))
+                        ).part()
+                    ]
+                )
             )
             if self.file_attempts >= self.max_file_attempts:
                 raise

@@ -403,6 +403,9 @@ class Conversation(Generic[T]):
     # completion.
     OPENING_PROMPT: ClassVar[str] = "Start the conversation."
 
+    # One turn's model steps, tool rounds included.
+    DEFAULT_MAX_REQUESTS: ClassVar[int] = 12
+
     # lucidlint: ignore long-param-list the parameters are independent knobs; one production site names each
     def __init__(
         self,
@@ -419,7 +422,7 @@ class Conversation(Generic[T]):
         output_retries: int = 2,
         transport_retries: int = 2,
         unusable_resends: int = 1,
-        max_requests: int = 12,
+        max_requests: int = DEFAULT_MAX_REQUESTS,
         max_tokens: int | None = None,
         timeout_seconds: float = 30.0,
         temperature: float | None = None,

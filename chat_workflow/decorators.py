@@ -273,8 +273,11 @@ def _setup_atomic_workflow(
         else FinalAnswer[actual_return_type]
     )
     step_tools = list(tools)
-    if file_output is not None and file_output.transport == "tool":
-        step_tools.append(file_output.tool())
+    if file_output is not None:
+        if file_output.transport == "tool":
+            step_tools.append(file_output.tool())
+        if file_output.artifact_type.mode == "text":
+            step_tools.append(file_output.editor_tool())
 
     conversation = Conversation(
         model=session.config.model,
@@ -297,6 +300,11 @@ def _setup_atomic_workflow(
         api_key_env=session.config.api_key_env,
         output_retries=getattr(session.config, "max_retries", 2),
         transport_retries=getattr(session.config, "max_retries", 2),
+        max_requests=(
+            AtomicWorkflow._MAX_FILE_REQUESTS
+            if file_output is not None
+            else Conversation.DEFAULT_MAX_REQUESTS
+        ),
         timeout_seconds=session.config.request_timeout_seconds,
         extra_headers=getattr(session.config, "extra_headers", None),
         temperature=getattr(session.config, "temperature", None),

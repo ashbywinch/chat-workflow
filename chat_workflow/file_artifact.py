@@ -14,13 +14,14 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
-from typing import Any, ClassVar, Self, override
+from typing import Any, ClassVar, Literal, Self, override
 
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
 from pydantic_ai.messages import BinaryImage
 
 from .exceptions import ValidationError
+from .file_editor import StrReplaceEditor
 from .mixins import LLMValidated
 from .models import AgentAnswer, FinalAnswer
 
@@ -122,6 +123,20 @@ class FileArtifact(LLMValidated):
         except PydanticValidationError as exc:
             raise ValidationError(str(exc)) from exc
 
+    @classmethod
+    def load(cls, *, path: Path) -> Self:
+        """Construct the artifact from a file the model edited."""
+        data = Path(path).read_bytes()
+        try:
+            return cls(
+                path=Path(path),
+                size=len(data),
+                sha256=hashlib.sha256(data).hexdigest(),
+                description=(cls.__doc__ or "").strip(),
+            )
+        except PydanticValidationError as exc:
+            raise ValidationError(str(exc)) from exc
+
     @override
     def validate_deterministic_rules(self) -> None:
         """Run the artifact's content check before the LLM judge."""
@@ -198,18 +213,25 @@ class BinaryFileArtifact(FileArtifact):
 class FileContent(BaseModel):
     """The file content as the model's structured answer."""
 
-    content: str = Field(..., description="The complete file content.")
+    content: str = Field(
+        "",
+        description=(
+            "The complete file content. Leave empty when you edited the file "
+            "with str_replace_editor."
+        ),
+    )
 
 
 class FileOutput:
     """The file a file step writes, and the transport that captures it."""
 
-    __slots__ = ("artifact_type", "path", "_parts")
+    __slots__ = ("artifact_type", "path", "_parts", "_editor")
 
     def __init__(self, *, artifact_type: type[FileArtifact], path: Path) -> None:
         self.artifact_type = artifact_type
         self.path = Path(path)
         self._parts: list[str] = []
+        self._editor = StrReplaceEditor(self.path)
 
     @property
     def mode(self) -> str:
@@ -236,6 +258,11 @@ class FileOutput:
 
     def reset(self) -> None:
         self._parts = []
+        self._editor.reset()
+
+    @property
+    def edited(self) -> bool:
+        return self._editor.edited
 
     def append(self, content: str) -> None:
         self._parts.append(content)
@@ -260,11 +287,49 @@ class FileOutput:
 
         return write_file
 
+    def editor_tool(self) -> Any:
+        """The str_replace_editor tool bound to this file."""
+
+        # lucidlint: ignore long-param-list the common str_replace_editor command shape
+        def str_replace_editor(
+            command: Literal[
+                "view", "create", "str_replace", "insert", "undo_edit"
+            ],
+            path: str,
+            file_text: str | None = None,
+            insert_line: int | None = None,
+            new_str: str | None = None,
+            old_str: str | None = None,
+            view_range: list[int] | None = None,
+        ) -> str:
+            """View, create, or edit a text file.
+
+            Commands:
+            - view: show the file with line numbers; optional view_range [start, end].
+            - create: create or replace the file with file_text.
+            - str_replace: replace the unique old_str with new_str.
+            - insert: insert new_str after insert_line (0 is the beginning).
+            - undo_edit: revert the last edit.
+            """
+            return self._editor.run(
+                command=command,
+                path=path,
+                file_text=file_text,
+                insert_line=insert_line,
+                new_str=new_str,
+                old_str=old_str,
+                view_range=view_range,
+            )
+
+        return str_replace_editor
+
     def prompt_instructions(self) -> str:
         if self.transport == "structured":
             return (
                 "Return the complete file content in the `content` field of "
-                "the success result."
+                "the success result. If the file is rejected, use the "
+                "`str_replace_editor` tool to inspect and edit it, then return "
+                "success with an empty content."
             )
         if self.transport == "tool":
             return (
