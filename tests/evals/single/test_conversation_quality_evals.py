@@ -31,8 +31,10 @@ CONFUSED_USER_PERSONA = (
     "and you're not the type to pretend you understand and guess. You expect the assistant "
     "to talk to you like a real person helping you out, not like a consultant analyzing "
     "your 'process.'\n\n"
-    "You are not asking the assistant to do the task for you. You are helping it describe "
-    "what you want to end up with — a plan, a list, a document — so it can help you build it."
+    "Sometimes you ask the assistant to just do the work for you — for example, plan the "
+    "meals — because that is what you want. If the assistant explains that its role is to "
+    "help you describe the work instead, accept that and continue. You allow the assistant "
+    "to guide you, and you do not actively obstruct the session."
 )
 
 CONFUSED_PROCESS_PERSONA = (

@@ -274,41 +274,31 @@ class ComponentSpec(LLMValidated):
             "Components already identified; include them and add any that are missing",
         ] = None,
     ) -> Annotated[list[ComponentSpec], Field(min_length=1)]:
-        """Group the steps of the work into components.
+        """Help the person see their work as components.
 
-        The analysis's steps are the work in order; the inputs and outputs are
-        established facts. Group the steps into components: each component is
-        one artifact kind, and the steps that produce or act on that artifact
-        belong to it. The owner of each component is the person or role whose
-        job includes producing or maintaining that artifact.
-        `analysis.orchestrating_component` is the owner only when that role
-        does the work; use `analysis.participants` for a component another
-        participant produces — a note-taker's notes belong to the note-taker,
-        while the minutes belong to the coordinator. If the analysis says "I"
-        or "me", write the role the notes or participants describe with the
-        user marker — the "(You)" suffix — or simply "You" if the analysis
-        names no role; the marker makes it the user, not a separate person. Never return failure because the role is written as a
-        pronoun, and never return failure because the analysis does not name
-        the components directly: the steps are work on some artifact, and
-        grouping them into components is your job. Include the components in
-        `existing_components` and add any that are missing. Derive the complete
-        set yourself; do not ask the user to supply it.
+        Say in one sentence what you are doing: grouping the steps they
+        described into the things they produce or maintain. Propose the
+        components you see, one at a time, and ask them to confirm or correct
+        each one. Each component is one kind of thing; include the steps that
+        produce or act on it. Name the owner from the person or role whose job
+        includes it: use the orchestrating role only when that role does the
+        work, otherwise use the participant who does. Write the user's own role
+        as "<role> (You)" or "You". Do not ask the user to list the components;
+        propose the set and let them correct it.
 
-        Each component is one artifact kind, not a pipeline. If the work turns
-        one artifact into another, the component is named after the artifact
-        kind it produces; do not name the transformation or list its steps. A
-        step that merely drafts, reviews or sends another component's artifact
-        belongs to that component. For each component, say what it does end to
-        end and at least one thing it does not do.
+        If the work turns one thing into another, name the component after the
+        thing it produces, not the transformation. A step that only drafts,
+        reviews or sends another component's thing belongs to that component.
+        For each component, say what it does end to end and one thing it does
+        not do.
 
-        Each component produces one document or owns one metric. Fill exactly
-        one of `document` and `metric`: the kind of document it makes, or the
-        metric it is responsible for. A component that coordinates work
-        produces the document it coordinates, so it fills `document`. Derive
-        this from the work; do not ask the user to choose.
-
-        Do not ask the user to confirm the set; return it and the framework
-        shows it.
+        Each component produces one document or owns one metric. Propose which
+        one from the work; do not ask the user to choose. A component that
+        coordinates work produces the document it coordinates. If the analysis
+        writes the user's role as "I" or "me", use the role the notes or
+        participants describe with the user marker, or "You" if there is no
+        role name. Never return failure because the role is a pronoun or the
+        components are not named directly; proposing the set is your job.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 

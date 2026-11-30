@@ -107,8 +107,11 @@ class GapAnalysis(LLMValidated):
 
         The components and the picture are already given. Do not introduce
         them, restate them, or read them back — the user gave you that. Compare
-        the steps with the components yourself and report only what is missing. If
-        nothing is missing, return empty lists, including recommendations.
+        the steps with the components yourself, name the first gap, and ask the
+        user to confirm it. If the user starts getting off the topic of the
+        session, gently guide them back to the work you are checking. Report
+        only what is missing. If nothing is missing, return empty lists,
+        including recommendations.
 
         Check every step in the work against the components. A step that acts
         on a thing an existing component already produces — reviewing,

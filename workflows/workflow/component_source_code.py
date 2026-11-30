@@ -26,7 +26,9 @@ from .design_spec import ComponentDesignSpec
 # lucidlint: ignore-file swallow exec of generated code can fail arbitrarily; the AST fallback is the surface
 
 
-_BASE_MODEL_SOURCES = frozenset({"pydantic", "chat_workflow.mixins"})
+_BASE_MODEL_SOURCES = frozenset(
+    {"pydantic", "chat_workflow.mixins", "chat_workflow.file_artifact"}
+)
 
 class SourceRules:
     """The fixed facts a generated module is checked against."""
@@ -234,7 +236,9 @@ def _uses_llm_validated(main_cls: object, tree: ast.AST) -> bool:
     if node is None:
         return False
     return any(
-        isinstance(base, ast.Name) and base.id == "LLMValidated"
+        isinstance(base, ast.Name)
+        and base.id
+        in {"LLMValidated", "FileArtifact", "TextFileArtifact", "BinaryFileArtifact"}
         for base in node.bases
     )
 
@@ -567,13 +571,8 @@ class ComponentSourceCode(TextFileArtifact):
     media_type: ClassVar[str] = "text/x-python"
     transport: ClassVar[str] = "structured"
     content_instructions: ClassVar[str] = (
-        "Start the module with `from __future__ import annotations`. "
-        "Every required `str` field uses `Field(..., min_length=1, "
-        "description=...)`; an optional string uses `min_length=0` or a "
-        "default. Keep every line at most 120 characters; split a long "
-        "`description=` into adjacent string literals. Inside an `except` "
-        "block, raise with `from err` or `from None`. Return plain ASCII "
-        "Python only: no Markdown fence, no prose, no dialogue, no JSON."
+        "Return the complete module as the file content. Do not return JSON, "
+        "prose, dialogue, or a Markdown fence."
     )
 
     _validation_rules: ClassVar[list[str]] = [
@@ -1264,9 +1263,8 @@ class ComponentSourceCode(TextFileArtifact):
         `what_good_looks_like` to decide what to probe
         for, not as text to repeat. Use details the user already gave, never
         ask for them again, confirm the draft once, then finish.
-        The generated docstring describes the conversation only. Do not state
-        the response format — intent, message, result, JSON — or tell the
-        model never to reply with plain text; the schema owns the protocol.
+        The generated docstring describes the conversation only. Do not
+        describe the response protocol; the schema owns it.
         Ask at most two or three questions in the whole conversation. When the
         user gives a block of detail, extract every field you can from it and
         propose the draft; do not walk through the fields one by one.
@@ -1288,7 +1286,7 @@ class ComponentSourceCode(TextFileArtifact):
 
                 @atomic_workflow_step
                 @classmethod
-                def create(cls) -> "MinutesDraft":
+                def create(cls) -> MinutesDraft:
                     \"\"\"You help someone turn sketchy notes into minutes. Start
                     from whatever they already told you; ask only for what is
                     missing. Suggest sensible defaults where the user is unsure,
@@ -1305,7 +1303,7 @@ class ComponentSourceCode(TextFileArtifact):
 
                 @atomic_workflow_step
                 @classmethod
-                def update(cls, draft: "MinutesDraft") -> "MinutesDraft":
+                def update(cls, draft: MinutesDraft) -> MinutesDraft:
                     \"\"\"You help someone correct or extend existing minutes.
                     Ask what should change, show the result once, and finish
                     on confirmation.\"\"\"
@@ -1317,8 +1315,7 @@ class ComponentSourceCode(TextFileArtifact):
         `structure.base_class` is `LLMValidated`: import it from
         `chat_workflow.mixins` and inherit it. Honour `structure.model_validators`
         and `structure.extra_imports` when they are set. Required string fields
-        take min_length=1 unless empty is meaningful, then min_length=0. The
-        primary model's fields pass `description=` to `Field(...)`.
+        The primary model's fields pass `description=` to `Field(...)`.
 
         The primary model must declare `_validation_rules` for the domain's
         non-deterministic quality criteria. Derive rules from the design spec
@@ -1350,16 +1347,14 @@ class ComponentSourceCode(TextFileArtifact):
                 owner: str = Field(..., description="Who owns it", min_length=1)
 
         Then `action_items: list[ActionItem] = Field(...)`. A dataclass or
-        TypedDict is also fine for a nested shape. Declare date
-        fields as `str` in ISO 8601 — never `date`/`datetime`, because the
-        model returns JSON strings. Never use `tuple[...]` for a field; use
-        `list[...]` (a bounded list if the length is fixed). Import only
-        packages available in this
-        environment; do not invent third-party imports. The module must pass
-        `ruff check`: sorted imports with a blank line between third-party and
-        `chat_workflow`, no unused imports, modern type syntax (`str | None`,
-        `list[str]`), and every line at most 120 characters — wrap long
-        docstrings. If the design cannot produce a valid module, return
-        failure with the reason.
+        TypedDict is also fine for a nested shape. Every list of records must
+        define the record's fields: for an action item, the action, the owner,
+        the due date, and the status; for an agenda topic, the topic and its
+        discussion. A list of anonymous objects with no fields cannot be filled
+        by the conversation and is invalid. Import only packages available in
+        this environment; do not invent third-party imports. A code-style or
+        validation error is not a reason to return failure: return the
+        corrected module. Return failure only when the design itself cannot
+        produce a module at all.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

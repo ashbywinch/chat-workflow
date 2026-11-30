@@ -90,7 +90,7 @@ def weekly_menu_deliverable() -> Deliverable:
     """What a restaurant kitchen produces: a menu for one week."""
     return Deliverable(
         name="Weekly Menu",
-        description=None,
+        description="A weekly list of dishes, with the ingredients and station for each dish.",
         consumer="The kitchen team and diners",
         format="A printed menu and a kitchen prep sheet",
         success_criteria=(

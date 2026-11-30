@@ -30,6 +30,7 @@ from .models import (
     Success,
     TurnResult,
 )
+from .rendering import RenderError
 from .transcript import render
 from .turn_budget import TurnBudget
 
@@ -78,6 +79,9 @@ class AtomicWorkflow(Generic[TResult]):
     # A rejection's own words are the rule that was broken, with its evidence
     # and a suggested repair; the turn keeps the rule and drops the bulk.
     _REJECTION_CORRECTION_LIMIT: ClassVar[int] = 2000
+    # A file step may need several content corrections; the session budget
+    # still bounds the run.
+    _MAX_FILE_ATTEMPTS: ClassVar[int] = 10
 
     # Whether this step had a user of its own. A chat-off step's turns are
     # internal; the transcript projection must not show them as conversation.
@@ -99,7 +103,7 @@ class AtomicWorkflow(Generic[TResult]):
         self.step_inputs = config.step_inputs or {}
         self.file_output = config.file_output
         self.file_attempts = 0
-        self.max_file_attempts = config.output_retries + 1
+        self.max_file_attempts = self._MAX_FILE_ATTEMPTS
         # A deterministic check of the result against the step's inputs.
         # It returns the error the model must correct, or None. Set by the
         # decorator from the step's declared validator.
@@ -227,7 +231,19 @@ class AtomicWorkflow(Generic[TResult]):
                         user_input = None
                         continue
                 if self.confirmation is not None:
-                    verdict = self.confirmation.ask(response.result)
+                    try:
+                        verdict = self.confirmation.ask(response.result)
+                    except RenderError as exc:
+                        # The proposal could not be shown. Tell the model why
+                        # and let it correct the same result; the user saw
+                        # nothing, so there is no answer to record.
+                        self._conversation.transcript.append(
+                            ModelRequest(
+                                parts=[FrameworkMessage(text=str(exc)).part()]
+                            )
+                        )
+                        user_input = None
+                        continue
                     if isinstance(verdict, No):
                         # The proposal, the user's answer and the framework
                         # instruction are already in this conversation; the
@@ -281,7 +297,14 @@ class AtomicWorkflow(Generic[TResult]):
         if self.file_output.transport == "structured":
             response = turn.output
             if isinstance(response, Failure):
-                raise self.on_failure(response)
+                self._conversation.transcript.append(
+                    ModelRequest(
+                        parts=[FrameworkMessage(text=response.message).part()]
+                    )
+                )
+                if self.file_attempts >= self.max_file_attempts:
+                    raise self.on_failure(response)
+                return self._process_file_turn(None)
             if not isinstance(response, Success):
                 raise InvalidResponseError(
                     "A file step's structured answer must be success or failure."

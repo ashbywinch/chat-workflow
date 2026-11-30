@@ -37,9 +37,19 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     def _transcript(self, name: str, purpose: str, expert_role: str) -> str:
         """Format Component fields as a transcript for llm_judge."""
         return (
-            f"Component Name: {name}\n"
-            f"Purpose: {purpose}\n"
-            f"Expert Role: {expert_role}"
+            "=== Step: identify_from_chat ===\n"
+            "Input:\n"
+            "  the process description and deliverables\n"
+            "Conversation:\n"
+            "  (none)\n"
+            "Output:\n"
+            f"  Component Name: {name}\n"
+            f"  Purpose: {purpose}\n"
+            f"  Expert Role: {expert_role}\n"
+            "  Owner Role: You\n"
+            "  Document: a report\n"
+            "  Required Inputs: raw notes\n"
+            "  Scope: the artifact described by the purpose."
         )
 
     def _assert_failed(self, result: JudgeResult) -> None:
@@ -129,7 +139,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_SINGLE_ARTIFACT: dict[str, str] = {
-        "Single Artifact Type Rule": Component._validation_rules[3],
+        "Single Artifact Type Rule": Component._validation_rules[4],
     }
 
     @timeout(600)
@@ -150,7 +160,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_SINGLE_RESP: dict[str, str] = {
-        "Single Responsibility": Component._validation_rules[4],
+        "Single Responsibility": Component._validation_rules[5],
     }
 
     @timeout(600)
@@ -171,7 +181,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_NO_MULTI_CREATE: dict[str, str] = {
-        "No Multiple Artifact Creation": Component._validation_rules[5],
+        "No Multiple Artifact Creation": Component._validation_rules[6],
     }
 
     @timeout(600)
@@ -192,7 +202,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_CLEAR_BOUNDARIES: dict[str, str] = {
-        "Clear Boundaries": Component._validation_rules[6],
+        "Clear Boundaries": Component._validation_rules[7],
     }
 
     @timeout(600)
@@ -213,7 +223,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_ENCAPSULATION: dict[str, str] = {
-        "Encapsulation": Component._validation_rules[7],
+        "Encapsulation": Component._validation_rules[8],
     }
 
     @timeout(600)
@@ -234,7 +244,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_COHESION: dict[str, str] = {
-        "Cohesion": Component._validation_rules[8],
+        "Cohesion": Component._validation_rules[9],
     }
 
     @timeout(600)
@@ -283,7 +293,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
         to apply that rule to the generator itself is a category error.
         """
         class _GC(ComponentSourceCode):
-            _skip_llm_validation = True
+            _skip_llm_validation = False
 
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "component_source_code.py").read_text()
         gc = self._source(_GC, code)
@@ -329,7 +339,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
         deterministic checks still run.
         """
         class _GC(ComponentSourceCode):
-            _skip_llm_validation = True
+            _skip_llm_validation = False
 
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "process_definition.py").read_text()
         gc = self._source(_GC, code)

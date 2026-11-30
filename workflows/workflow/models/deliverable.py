@@ -179,16 +179,8 @@ class Deliverable(LLMValidated):
         absent. Use their words for every part they covered. For every part
         they did not cover, propose what people in that domain usually use, and
         make it concrete: this is a proposal they will correct, so an empty or
-        generic value is useless. In the user's words, for each thing:
-        - name: what they call it.
-        - description: what it contains, in one sentence; required unless the
-          name alone is unambiguous.
-        - consumer: the person, role, or team it is for — never the thing
-          itself.
-        - format: its exact layout, naming the parts it holds.
-        - success criteria: a check someone can apply the moment it exists —
-          not an outcome like "everyone is happy", and not just its shape.
-        - integration points: who receives it next and what they do with it.
-        - storage requirements: where it is kept.
+        generic value is useless. Use the schema's field descriptions to shape the proposal; do not read the
+        field names back to the user. Every field is proposed from what they
+        said or from what people in that domain usually use.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

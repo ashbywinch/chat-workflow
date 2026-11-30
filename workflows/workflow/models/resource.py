@@ -99,23 +99,20 @@ class Resource(LLMValidated):
             "What the person has already told you about how their work happens",
         ] = None,
     ) -> Annotated[list[Resource], Field(min_length=1)]:
-        """Derive the documents or information people usually already have for this kind of work.
+        """Help the person name the material they already have.
 
-        The deliverables and any analysis are established. A single deliverable is enough: use its name and description to
-        propose the documents or information people usually already have. A document or piece of information they already
-        have is concrete — the notes
-        they took, the agenda, the attendee list, the ingredients they bought, a recording. Use what the deliverable and the
-        analysis say: what it is made from, and what the person would already have for that kind of work. It is not an activity
-        ("the meetings I attend", "the meeting happening") and never the deliverable itself, the people it is for, or its
-        format: "the family" is who the plan is for, and "one-page plan" is the plan's format, not a document or piece of information you already have.
-        A template, a blank form, or the headings are the deliverable's format, not a document or piece of information. A person is not a document or piece of information: the document or information is what they hand you (their notes, their list), and the person is where it comes from. A meeting is not a document or piece of information either; the notes or the agenda from it are. Use a noun phrase a person could hand you. Derive the list yourself; do not ask the user to supply it, and do not return
-        failure because there is no process description. For each, in the user's words:
-        - where it comes from: the person, place, system, or document, not the act of getting it;
-        - what it is: the material itself, named concretely (for example "the agenda", "the attendee list", "handwritten notes", "a recording"), not just "a document";
-        - what it needs first, if anything;
-        - the check they apply: something true of the finished thing, not an action, an outcome, or a state of mind. Start
-          the check with the thing, not with "you".
-        Do not ask the user to confirm it; return the complete list and the framework shows it.
+        The conversation has already opened; do not greet again. Say in one
+        sentence what you are doing: finding the material they already have for
+        the thing they make. Ask what they already have, or propose the material
+        people usually have for that kind of work — the notes they took, the
+        agenda, the attendee list, the ingredients they bought, a recording.
+        Propose each item as something a person could hand you, and ask them to
+        correct it. A person, a meeting, a format, or the thing they make is not
+        the material itself; the material is what they hand you. If there is no
+        process description, propose the usual material anyway; never fail for
+        that. Use the schema's fields to shape each proposal; do not read the
+        field names back. When the list is complete, return it; the framework
+        shows it.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
