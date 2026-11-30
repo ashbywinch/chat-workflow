@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import types
 import typing
-from typing import TYPE_CHECKING, Any, ClassVar, Generic, Protocol, TypeVar
+from dataclasses import dataclass
+from typing import Any, Generic, Protocol, TypeVar
 
 from pydantic_ai.messages import (
     ModelMessage,
@@ -21,14 +22,16 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
-from .models import Confirmation, Yes
+from .models import Confirmation, FrameworkMessage, Yes
 from .rendering import RenderContext, render_result
-from .transcript import FrameworkTurn
 
-if TYPE_CHECKING:
-    from .session import Session
-
-__all__ = ["ConfirmationPolicy", "confirmation_policy", "confirms"]
+__all__ = [
+    "ConfirmationContext",
+    "ConfirmationIO",
+    "ConfirmationPolicy",
+    "confirmation_policy",
+    "confirms",
+]
 
 T = TypeVar("T")
 
@@ -64,6 +67,28 @@ class ConfirmationPolicy(Protocol):
     def ask(self, result: Any) -> Confirmation: ...
 
 
+class ConfirmationIO(Protocol):
+    """The step's own channel for showing a proposal and reading the answer."""
+
+    def display(self, message: str) -> None: ...
+
+    def confirm(self) -> Confirmation: ...
+
+
+@dataclass(frozen=True)
+class ConfirmationContext:
+    """The step's own confirmation dependencies.
+
+    The step owns this; it is not the session's policy. The channel and the
+    accepted-draft store belong to the step's conversation, not to its caller.
+    """
+
+    io: ConfirmationIO
+    confirmed: dict[str, str]
+    key: str
+    result_type: Any
+
+
 class _ProposeAndConfirm(Generic[T]):
     """Show one result, record the typed answer, and inject the correction.
 
@@ -73,24 +98,17 @@ class _ProposeAndConfirm(Generic[T]):
     when the step ends, so there is still one transcript.
     """
 
-    # The one instruction the framework adds on a rejection. The proposal and
-    # the user's answer are already in the conversation; this says only what
-    # the context does not: the framework wants a correction, not a fresh
-    # derivation.
-    CORRECTION: ClassVar[str] = (
-        "Correct the result with only the changes the user asked for. "
-        "Do not re-derive or re-present it."
-    )
-
     def __init__(
         self,
         *,
-        session: Session,
+        io: ConfirmationIO,
+        confirmed: dict[str, str],
         messages: list[ModelMessage],
         key: str,
         max_changes: int = 2,
     ) -> None:
-        self._session = session
+        self._io = io
+        self._confirmed = confirmed
         self._messages = messages
         self._key = key
         self._max_changes = max_changes
@@ -103,7 +121,7 @@ class _ProposeAndConfirm(Generic[T]):
         text = render_result(result, RenderContext())
         if not text:
             return Yes()
-        confirmed = self._session.state.confirmed.get(self._key)
+        confirmed = self._confirmed.get(self._key)
         if text == self._last_proposal or text == confirmed:
             # The step returned the draft unchanged. The user has already
             # seen it: closing is the PRD's "unchanged draft finishes".
@@ -112,9 +130,9 @@ class _ProposeAndConfirm(Generic[T]):
 
         self._last_proposal = text
         self._messages.append(ModelResponse(parts=[TextPart(text)]))
-        self._session.raw_io.echo(f"\nAssistant: {text}")
+        self._io.display(f"\nAssistant: {text}")
 
-        answer = self._session.raw_io.confirm()
+        answer = self._io.confirm()
         self._messages.append(
             ModelRequest(
                 parts=[
@@ -136,19 +154,29 @@ class _ProposeAndConfirm(Generic[T]):
             return Yes()
 
         self._messages.append(
-            ModelRequest(parts=[UserPromptPart(FrameworkTurn.PREFIX + self.CORRECTION)])
+            ModelRequest(
+                parts=[
+                    FrameworkMessage(text=FrameworkMessage.CORRECTION).part()
+                ]
+            )
         )
         return answer
 
     def _remember(self, text: str) -> None:
-        self._session.state.confirmed[self._key] = text
+        self._confirmed[self._key] = text
 
 
 def confirmation_policy(
     *,
-    session: Session,
+    io: ConfirmationIO,
+    confirmed: dict[str, str],
     messages: list[ModelMessage],
     key: str,
 ) -> ConfirmationPolicy:
-    """The policy a chat-on step uses to show and confirm its result."""
-    return _ProposeAndConfirm(session=session, messages=messages, key=key)
+    """The confirmation part the atomic step owns for its own result."""
+    return _ProposeAndConfirm(
+        io=io,
+        confirmed=confirmed,
+        messages=messages,
+        key=key,
+    )

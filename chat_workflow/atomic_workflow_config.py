@@ -2,8 +2,10 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
+from .confirmation import ConfirmationContext
 from .conversation import Conversation
 from .exceptions import AtomicWorkflowFailedError
+from .file_artifact import FileOutput
 from .model_provider import ProviderType
 from .models import Continue, Failure, Success, TurnResult
 from .streamingdebug import StreamingDebug
@@ -53,8 +55,12 @@ class AtomicWorkflowConfig(Generic[TResult]):
     # The session-wide budget. A direct AtomicWorkflow without one gets a
     # local budget from ``max_turns``.
     budget: TurnBudget | None = None
-    # A one-turn shape: the step has no `continue` and must finish this turn.
-    single_turn: bool = False
+    # The step's own confirmation context. The step constructs and owns the
+    # confirmation part; the caller only supplies the channel, the accepted
+    # draft store, the key and the result type.
+    confirmation: ConfirmationContext | None = None
+    # A file step's target: the artifact type and the path it writes.
+    file_output: FileOutput | None = None
     initial_messages: list[dict[str, str]] | None = None
     debug: StreamingDebug | None = None
     model: str = "default-model"

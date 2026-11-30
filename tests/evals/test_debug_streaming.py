@@ -22,7 +22,7 @@ class MockIO(UserIO):
         self.responses = list(responses)
         self.outputs = []
 
-    def echo(self, message: str) -> None:
+    def display(self, message: str) -> None:
         self.outputs.append(message)
 
     def prompt(self, label: str) -> str:

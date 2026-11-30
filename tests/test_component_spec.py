@@ -22,7 +22,7 @@ class TestComponentSpec(unittest.TestCase):
                 "or inventory management."
             ),
             required_inputs=["Order", "Customer"],
-            component_type="artifact_producing",
+            document="a report",
             owner_role="Owner",
         )
         kwargs.update(overrides)
@@ -36,7 +36,8 @@ class TestComponentSpec(unittest.TestCase):
         self.assertEqual(c.purpose, "Generate and manage invoices for completed orders")
         self.assertIn("invoice lifecycle", c.scope_description)
         self.assertEqual(c.required_inputs, ["Order", "Customer"])
-        self.assertEqual(c.component_type, "artifact_producing")
+        self.assertEqual(c.document, "a report")
+        self.assertEqual(c.metric, "")
         self.assertEqual(c.incidental_notes, "")
 
     def test_incidental_notes_defaults_to_empty_string(self):
@@ -69,30 +70,29 @@ class TestComponentSpec(unittest.TestCase):
         with self.assertRaises(ValidationError):
             self.make_valid(scope_description="")
 
-    def test_missing_component_type_raises(self):
+    def test_missing_document_and_metric_raises(self):
         with self.assertRaises(ValidationError):
-            self.make_valid(component_type="")
+            self.make_valid(document="", metric="")
 
-    # --- component_type validation ---
+    # --- document / metric validation ---
 
-    def test_valid_component_types(self):
-        for ct in ("value_stream", "artifact_producing", "planning_service"):
-            with self.subTest(component_type=ct):
-                c = self.make_valid(component_type=ct)
-                self.assertEqual(c.component_type, ct)
+    def test_a_metric_component_is_valid(self):
+        c = self.make_valid(document="", metric="customer churn rate")
 
-    def test_invalid_component_type_raises(self):
+        self.assertEqual(c.document, "")
+        self.assertEqual(c.metric, "customer churn rate")
+
+    def test_document_and_metric_together_raise(self):
         with self.assertRaises(ValidationError):
-            self.make_valid(component_type="invalid_type")
+            self.make_valid(document="a report", metric="customer churn rate")
 
-    def test_invalid_component_type_message(self):
+    def test_exactly_one_output_message(self):
         with self.assertRaises(ValidationError) as ctx:
-            self.make_valid(component_type="bad_type")
+            self.make_valid(document="", metric="")
         err = str(ctx.exception)
-        self.assertIn("artifact_producing", err)
-        self.assertIn("planning_service", err)
-        self.assertIn("value_stream", err)
-        self.assertIn("bad_type", err)
+        self.assertIn("exactly one", err)
+        self.assertIn("document", err)
+        self.assertIn("metric", err)
 
     # --- Edge cases ---
 

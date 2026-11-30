@@ -65,8 +65,15 @@ class _InteractionFake:
 
 
 class _SourceFake:
-    def __init__(self, result: Any) -> None:
-        self.generate = _StepRecorder(result)
+    def __init__(self, code: str) -> None:
+        self.code = code
+        self.calls: list[dict[str, Any]] = []
+
+    def generate(self, **kwargs: Any) -> ComponentSourceCode:
+        self.calls.append(kwargs)
+        output_path = kwargs["output_path"]
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        return ComponentSourceCode.write(self.code, path=output_path)
 
 
 @dataclass
@@ -118,7 +125,7 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
                 "scheduling or calendar management."
             ),
             required_inputs=["MeetingAgenda", "AttendeeList"],
-            component_type="artifact_producing",
+            document="a report",
             owner_role="Owner",
         )
         kwargs.update(overrides)
@@ -183,8 +190,8 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
             user_pain_points=["Users often forget to list attendees"],
         )
 
-    def _make_generated_component(self) -> ComponentSourceCode:
-        return ComponentSourceCode(code=VALID_COMPONENT_CODE)
+    def _make_generated_component(self) -> str:
+        return VALID_COMPONENT_CODE
 
     def _pipeline(self) -> _Pipeline:
         return _Pipeline(
@@ -221,7 +228,7 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
             "Structured meeting minutes that capture what happened, decisions made, and action items assigned",
         )
         self.assertEqual(result.expert_role, "Meeting Minutes Administrator")
-        self.assertEqual(result.component_type, "artifact_producing")
+        self.assertEqual(result.document, "a report")
         self.assertEqual(result.model_class, "MeetingMinutes")
         self.assertIsInstance(result.code_path, Path)
         self.assertIn("meetingminutes", str(result.code_path).lower())
@@ -280,7 +287,7 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
         """Phase 4: generate() should receive a ComponentDesignSpec."""
         _, _, session, _, pipeline = self._run(self._pipeline())
 
-        call = pipeline.source.generate.calls[0]
+        call = pipeline.source.calls[0]
         design_spec = call["design_spec"]
         self.assertEqual(design_spec.domain_spec, pipeline.domain.explore.result)
         self.assertEqual(design_spec.structure, pipeline.structure.design.result)
@@ -301,7 +308,7 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
         result, _, _, _, pipeline = self._run(self._pipeline())
 
         self.assertTrue(result.code_path.exists())
-        self.assertEqual(result.code_path.read_text(), pipeline.source.generate.result.code)
+        self.assertEqual(result.code_path.read_text(), pipeline.source.code)
 
 
 if __name__ == "__main__":

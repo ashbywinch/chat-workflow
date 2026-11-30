@@ -1,15 +1,9 @@
 #!/usr/bin/env python3
-"""Failing tests for InteractiveEntity validation system.
+"""Tests for the InteractiveEntity validation system.
 
-These tests describe the expected validation behavior BEFORE implementation.
-They will FAIL initially because the validation infrastructure in
-InteractiveEntity has not been built yet.
-
-When the validation system is implemented:
-  - Field constraints on InteractiveEntity subclasses should raise
-    chat_workflow.ValidationError (not pydantic.ValidationError)
-  - _validation_rules should be automatically enforced at runtime
-  - Model-level validators should integrate with the validation system
+Field constraints on subclasses raise chat_workflow.ValidationError rather
+than pydantic.ValidationError, and _validation_rules are enforced at
+instantiation time.
 """
 
 import unittest
@@ -28,7 +22,7 @@ class TestInteractiveEntityFieldValidation(unittest.TestCase):
     """
 
     def test_min_length_constraint_rejects_empty_string(self):
-        """FAILS: Field(min_length=1) raises pydantic.ValidationError,
+        """Field(min_length=1) raises pydantic.ValidationError,
         not chat_workflow.ValidationError (no conversion mechanism yet)."""
 
         class NamedEntity(InteractiveEntity):
@@ -38,7 +32,7 @@ class TestInteractiveEntityFieldValidation(unittest.TestCase):
             NamedEntity(name="")
 
     def test_ge_constraint_rejects_below_minimum(self):
-        """FAILS: Field(ge=0) raises pydantic.ValidationError,
+        """Field(ge=0) raises pydantic.ValidationError,
         not chat_workflow.ValidationError."""
 
         class ScoredEntity(InteractiveEntity):
@@ -48,7 +42,7 @@ class TestInteractiveEntityFieldValidation(unittest.TestCase):
             ScoredEntity(score=-5)
 
     def test_le_constraint_rejects_above_maximum(self):
-        """FAILS: Field(le=100) raises pydantic.ValidationError,
+        """Field(le=100) raises pydantic.ValidationError,
         not chat_workflow.ValidationError."""
 
         class ScoredEntity(InteractiveEntity):
@@ -58,7 +52,7 @@ class TestInteractiveEntityFieldValidation(unittest.TestCase):
             ScoredEntity(score=200)
 
     def test_multiple_constraints_reject_invalid(self):
-        """FAILS: Multiple Field constraints raise pydantic.ValidationError,
+        """Multiple Field constraints raise pydantic.ValidationError,
         not chat_workflow.ValidationError."""
 
         class RangedEntity(InteractiveEntity):
@@ -96,14 +90,7 @@ class TestInteractiveEntityFieldValidation(unittest.TestCase):
 
 
 class TestInteractiveEntityValidationRules(unittest.TestCase):
-    """_validation_rules usage: natural-language rules for prompt injection
-    and runtime validation.
-
-    Expected behavior:
-      - _validation_rules is accessible on the class (already works)
-      - _validation_rules is automatically enforced at instantiation
-        (not yet implemented — will FAIL)
-    """
+    """_validation_rules are class attributes enforced at instantiation."""
 
     def test_validation_rules_accessible_on_class(self):
         """_validation_rules is a class attribute accessible for prompt injection."""
@@ -129,12 +116,7 @@ class TestInteractiveEntityValidationRules(unittest.TestCase):
         self.assertEqual(entity._validation_rules, "")
 
     def test_validation_rules_auto_enforced_on_instantiation(self):
-        """FAILS: _validation_rules should be automatically enforced at
-        instantiation time, but no such mechanism exists yet.
-
-        When implemented, the validation system should read _validation_rules
-        and apply the described constraints at runtime.
-        """
+        """An empty value violates the rule at instantiation time."""
 
         class TaskEntity(InteractiveEntity):
             _validation_rules: str = "title must be non-empty"
@@ -145,11 +127,7 @@ class TestInteractiveEntityValidationRules(unittest.TestCase):
             TaskEntity(title="")
 
     def test_validation_rules_numeric_rules_enforced(self):
-        """FAILS: Numeric _validation_rules should be automatically enforced.
-
-        When implemented, the validation system should parse rules
-        like 'priority must be between 1 and 5' and enforce them.
-        """
+        """Numeric rules such as 'between 1 and 5' are enforced."""
 
         class PriorityEntity(InteractiveEntity):
             _validation_rules: str = "priority must be between 1 and 5 (inclusive)"
@@ -160,11 +138,7 @@ class TestInteractiveEntityValidationRules(unittest.TestCase):
             PriorityEntity(priority=10)
 
     def test_validation_rules_valid_data_passes(self):
-        """Data that satisfies _validation_rules passes without error.
-
-        This will PASS once auto-enforcement is implemented.
-        For now it passes trivially because no enforcement exists.
-        """
+        """Data that satisfies _validation_rules passes without error."""
 
         class TaskEntity(InteractiveEntity):
             _validation_rules: str = "title must be non-empty"
@@ -185,7 +159,7 @@ class TestInteractiveEntityModelValidation(unittest.TestCase):
     """
 
     def test_model_validator_enforces_business_rules(self):
-        """FAILS: Subclass with a @model_validator incorporating
+        """Subclass with a @model_validator incorporating
         _validation_rules should raise chat_workflow.ValidationError.
 
         When implemented, the validation system should enforce rules
@@ -207,7 +181,7 @@ class TestInteractiveEntityModelValidation(unittest.TestCase):
             TaskEntity(title="urgent", priority=8, description="")
 
     def test_model_validator_cross_field_validation(self):
-        """FAILS: Cross-field validation rules enforced via model_validator.
+        """Cross-field validation rules enforced via model_validator.
 
         When implemented, rules like 'end_date must be after start_date'
         should be enforceable via _validation_rules.
@@ -244,7 +218,7 @@ class TestInteractiveEntityValidationSystem(unittest.TestCase):
     """
 
     def test_validation_system_uses_chat_workflow_validation_error(self):
-        """FAILS: The validation system should convert pydantic.ValidationError
+        """The validation system should convert pydantic.ValidationError
         to chat_workflow.ValidationError for consistent error handling.
 
         Currently, Field constraint violations raise pydantic.ValidationError
@@ -264,7 +238,7 @@ class TestInteractiveEntityValidationSystem(unittest.TestCase):
             self.fail(f"Expected chat_workflow.ValidationError, got {type(e).__name__}: {e}")
 
     def test_validation_rules_inherited_by_subclasses(self):
-        """FAILS: _validation_rules should be inherited by subclasses.
+        """_validation_rules should be inherited by subclasses.
 
         When the validation system is implemented, a subclass
         should inherit and enforce its parent's _validation_rules.
@@ -282,7 +256,7 @@ class TestInteractiveEntityValidationSystem(unittest.TestCase):
             ExtendedTask(title="", description="has no title")
 
     def test_validation_error_message_contains_context(self):
-        """FAILS: ValidationError should include context about which rule
+        """ValidationError should include context about which rule
         was violated and which field was involved.
 
         When implemented, error messages from _validation_rules enforcement

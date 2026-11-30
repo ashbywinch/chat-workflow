@@ -35,7 +35,6 @@ class SessionComponent:
 
     @atomic_workflow(
         chat=False,
-        single_turn=True,
         conversation_validation_rules=[WARM_OPEN],
     )
     # lucidlint: ignore detached-method the step decorator injects the session; the method stays on the component
@@ -55,7 +54,7 @@ class SessionComponent:
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
-    @atomic_workflow(chat=False, single_turn=True)
+    @atomic_workflow(chat=False)
     # lucidlint: ignore detached-method the step decorator injects the session; the method stays on the component
     def sign_off(self, *, session: Session) -> TextReply:
         """Close the conversation.

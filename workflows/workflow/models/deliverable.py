@@ -11,7 +11,6 @@ from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.conversation_rules import WARM_OPEN
 from chat_workflow.mixins import LLMValidated
-from chat_workflow.rendering import RenderContext, without_full_stop
 
 from ..conversation_rules import NO_EXECUTOR_MODE
 from .process_definition import ProcessDefinition
@@ -104,26 +103,6 @@ class Deliverable(LLMValidated):
         min_length=1,
     )
 
-    def render(self, context: RenderContext) -> str:
-        """Say one thing the user makes, in the user's words.
-
-        The document's own shape comes first, then its audience and the facts
-        about how it is used, as sentences. Labels ("Complete when", "Where it
-        is kept") read as sections of the document and as process jargon; a
-        confused user does not parse them.
-        """
-        summary = f"{self.name} — {self.description}" if self.description else self.name
-        lines = [
-            summary,
-            f"It looks like: {without_full_stop(self.format)}.",
-            f"It's for {without_full_stop(self.consumer)}.",
-            f"You'll know it's done when {without_full_stop(self.success_criteria)}.",
-        ]
-        if self.integration_points:
-            lines.append(f"{without_full_stop(self.integration_points)}.")
-        if self.storage_requirements:
-            lines.append(f"{without_full_stop(self.storage_requirements)}.")
-        return "\n".join(lines)
 
     @model_validator(mode="after")
     def _parties_are_distinct(self) -> Deliverable:

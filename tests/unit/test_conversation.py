@@ -13,6 +13,7 @@ from typing import Any
 
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import (
+    ModelRequest,
     ModelResponse,
     RetryFeedbackPart,
     RetryPromptPart,
@@ -536,3 +537,38 @@ class TestRequestSettings(unittest.TestCase):
         conversation.send("hello")
 
         self.assertEqual(len(conversation.script.calls), 1)
+
+
+class TestOneTranscript(unittest.TestCase):
+    """A step writes to the session's transcript; there is no second copy."""
+
+    def test_a_step_writes_to_the_session_transcript(self):
+        shared: list[Any] = []
+        conversation = make_conversation([VALID], transcript=shared, start=0)
+
+        conversation.send("hello")
+
+        self.assertIs(conversation.transcript, shared)
+        self.assertGreater(len(shared), 0)
+        self.assertEqual(conversation.messages, shared)
+
+    def test_the_request_history_is_a_projection_plus_the_steps_turns(self):
+        prior = [
+            ModelRequest.user_text_prompt("earlier user"),
+            ModelResponse(parts=[TextPart("earlier assistant")]),
+        ]
+        shared = list(prior)
+        conversation = make_conversation(
+            [VALID], messages=prior, transcript=shared, start=len(shared)
+        )
+
+        self.assertEqual(conversation.messages, prior)
+
+        conversation.send("hello")
+
+        self.assertGreater(len(shared), len(prior))
+        self.assertEqual(conversation.messages[: len(prior)], prior)
+        self.assertEqual(
+            conversation.messages[len(prior) :],
+            shared[len(prior) :],
+        )

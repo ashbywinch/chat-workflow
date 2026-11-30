@@ -29,7 +29,7 @@ COMPONENTS = [
         scope_description="Not the agenda.",
         owner_role="You",
         required_inputs=["Raw notes"],
-        component_type="artifact_producing",
+        document="a report",
         incidental_notes="",
     )
 ]
@@ -54,8 +54,8 @@ INPUTS = [
 ]
 
 VALID = """sequenceDiagram
-    participant Minutes as "Meeting Minutes: Produce"
-    participant Attendees as "Meeting Attendees: Receive"
+    participant Minutes as "Meeting Minutes"
+    participant Attendees as "Meeting Attendees"
     Minutes->>Minutes: Write up the decisions
     Minutes->>Attendees: Send the draft
     Attendees->>Minutes: Return corrections
@@ -97,21 +97,21 @@ class TestDiagramContract(unittest.TestCase):
 
     def test_no_messages(self):
         self._rejects(
-            'sequenceDiagram\n    participant Minutes as "Meeting Minutes: Produce"\n',
+            'sequenceDiagram\n    participant Minutes as "Meeting Minutes"\n',
             "has no messages",
         )
 
     def test_only_self_loops(self):
         self._rejects(
-            'sequenceDiagram\n    participant Minutes as "Meeting Minutes: Produce"\n'
+            'sequenceDiagram\n    participant Minutes as "Meeting Minutes"\n'
             "    Minutes->>Minutes: Work\n",
             "self-loop",
         )
 
     def test_no_decision_point(self):
         self._rejects(
-            'sequenceDiagram\n    participant Minutes as "Meeting Minutes: Produce"\n'
-            '    participant Attendees as "Meeting Attendees: Receive"\n'
+            'sequenceDiagram\n    participant Minutes as "Meeting Minutes"\n'
+            '    participant Attendees as "Meeting Attendees"\n'
             "    Minutes->>Attendees: Send the final Meeting Minutes\n",
             "no decision point",
         )
@@ -148,12 +148,12 @@ class TestRepairs(unittest.TestCase):
 
     def test_a_generic_participant_becomes_the_component(self):
         diagram = (
-            'sequenceDiagram\n    participant You as "You: Note-taker"\n'
+            'sequenceDiagram\n    participant You as "You"\n'
             "    You->>You: Work\n"
         )
         repaired = _repair_generic_participants(diagram, COMPONENTS, OUTPUTS)
 
-        self.assertIn('"Meeting Minutes: Note-taker"', repaired)
+        self.assertIn('"Meeting Minutes"', repaired)
         self.assertNotIn('"You:', repaired)
 
     def test_a_component_label_is_left_alone(self):
@@ -162,8 +162,8 @@ class TestRepairs(unittest.TestCase):
 
     def test_the_outcome_is_appended_after_a_return_flow(self):
         diagram = (
-            'sequenceDiagram\n    participant Minutes as "Meeting Minutes: Produce"\n'
-            '    participant Attendees as "Meeting Attendees: Receive"\n'
+            'sequenceDiagram\n    participant Minutes as "Meeting Minutes"\n'
+            '    participant Attendees as "Meeting Attendees"\n'
             "    Minutes->>Attendees: Send the draft\n"
             "    Attendees->>Minutes: Return corrections\n"
         )

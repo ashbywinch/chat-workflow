@@ -26,7 +26,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any, Protocol, runtime_checkable
+from typing import Any
+
+from pydantic import BaseModel
+
+from .annotations import user_labels
 
 __all__ = [
     "RenderContext",
@@ -64,11 +68,33 @@ class RenderContext:
     max_line: int = 120
 
 
-@runtime_checkable
-class Renderable(Protocol):
-    """A record that can describe itself to a person."""
+class Renderable(BaseModel):
+    """A record that can describe itself to a person.
 
-    def render(self, context: RenderContext) -> str: ...
+    The default is a projection of the record's labeled fields. A record
+    overrides :meth:`render` only to format a nested shape; the override may
+    not add a claim the record does not hold.
+    """
+
+    def render(self, context: RenderContext) -> str:
+        labels = user_labels(self)
+        lines: list[str] = []
+        for name in type(self).model_fields:
+            if name not in labels:
+                continue
+            rendered = _render_value(getattr(self, name), context)
+            if not rendered:
+                continue
+            phrase = labels[name].phrase
+            if "\n" in rendered:
+                lines.append(f"{phrase}:")
+                lines.extend(
+                    f"  {line}" if line else line
+                    for line in rendered.splitlines()
+                )
+            else:
+                lines.append(f"{phrase}: {rendered}")
+        return "\n".join(lines)
 
 
 def without_full_stop(text: str) -> str:
@@ -103,26 +129,67 @@ def plain_type(type_expr: Any) -> str:
 
 
 def render_result(value: Any, context: RenderContext) -> str:
-    """Render a step's typed result, or ``""`` when there is nothing to show."""
+    """Render a step's typed result, or ``""`` when there is nothing to show.
+
+    A record may render itself; otherwise its labeled fields are the
+    rendering. The default is a projection of the object, not a composition:
+    it can only say what the object holds, so it cannot invent a claim.
+    """
     if value is None:
         return ""
     if isinstance(value, (list, tuple)):
-        blocks: list[str] = []
-        for item in value:
-            if not isinstance(item, Renderable):
-                raise RenderError(
-                    f"{type(item).__name__} in a list does not implement "
-                    "Renderable; every item in a user-facing proposal renders "
-                    "itself."
-                )
-            blocks.append(validate_rendering(item.render(context), context))
+        blocks = [render_result(item, context) for item in value]
         return "\n".join(block for block in blocks if block)
     if isinstance(value, Renderable):
         return validate_rendering(value.render(context), context)
     raise RenderError(
-        f"{type(value).__name__} does not implement Renderable; a user-facing "
-        "proposal needs a render() on the record."
+        f"{type(value).__name__} is not a Renderable record; a user-facing "
+        "proposal needs a model with labeled fields or a render()."
     )
+
+
+def _render_value(value: Any, context: RenderContext) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    if isinstance(value, (list, tuple)):
+        return _render_list(value, context)
+    if isinstance(value, BaseModel):
+        return render_result(value, context)
+    return str(value).strip()
+
+
+def _render_list(
+    values: Any,
+    context: RenderContext,
+    # A short list of phrases reads as one sentence; past this it becomes
+    # bullets. The number is a reading limit, not a data limit.
+    inline_limit: int = 80,
+) -> str:
+    items = [_render_value(item, context) for item in values]
+    items = [item for item in items if item]
+    if not items:
+        return ""
+    if len(items) == 1:
+        return items[0]
+    # A list of records is a list of blocks; a list of short phrases is one
+    # sentence. The distinction is the value's kind, not its length alone.
+    records = any(isinstance(item, Renderable) for item in values)
+    if (
+        not records
+        and all("\n" not in item for item in items)
+        and sum(map(len, items)) <= inline_limit
+    ):
+        return "; ".join(items)
+    return "\n".join(_bullet(item) for item in items)
+
+
+def _bullet(item: str) -> str:
+    first, *rest = item.splitlines()
+    return "- " + first + "".join(f"\n  {line}" for line in rest)
 
 
 def _wrap_line(line: str, width: int) -> str:

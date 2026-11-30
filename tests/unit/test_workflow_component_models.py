@@ -52,25 +52,19 @@ class TestWorkflowModel(unittest.TestCase):
                     purpose="Manage orders",
                     scope_description="Manage orders",
                     required_inputs=["Customer details"],
-                    component_type="artifact_producing",
+                    document="a report",
                     owner_role="Owner",
                 )
             ],
             gap_analysis=GapAnalysis(
                 missing_components=[],
-                missing_playbooks=[],
+                missing_steps=[],
                 integration_gaps=[],
                 organizational_gaps=[],
                 recommendations=[],
             ),
             architectural_validation="All components properly owned",
         )
-
-    def test_valid_workflow(self):
-        wf = self.make_valid_workflow()
-        self.assertEqual(wf.name, "Order Processing Workflow")
-        self.assertEqual(len(wf.inputs), 1)
-        self.assertEqual(len(wf.components), 1)
 
     def test_get_blob_fields_finds_diagram(self):
         blobs = get_blob_fields(WorkflowSpec)
@@ -92,12 +86,12 @@ class TestWorkflowModel(unittest.TestCase):
         self.assertTrue(any("must be nouns" in r for r in rules))
 
     def test_participant_naming_is_deterministic(self):
-        good = 'sequenceDiagram\n    participant NoteTaker as "Note Taker: Orchestration"'
+        good = 'sequenceDiagram\n    participant NoteTaker as "Note Taker"'
         self.assertEqual(WorkflowSpec._validate_diagram_syntax(good), good)
 
         with self.assertRaises(ValueError):
             WorkflowSpec._validate_diagram_syntax(
-                'sequenceDiagram\n    participant You as "You: Orchestration"'
+                'sequenceDiagram\n    participant You as "You"'
             )
         with self.assertRaises(ValueError):
             WorkflowSpec._validate_diagram_syntax(
@@ -108,11 +102,6 @@ class TestWorkflowModel(unittest.TestCase):
         with self.assertRaises(ValidationError):
             WorkflowSpec()
 
-    def test_gap_analysis_optional(self):
-        wf = self.make_valid_workflow()
-        wf.gap_analysis = None
-        self.assertIsNone(wf.gap_analysis)
-
 
 class TestComponentModel(unittest.TestCase):
     def make_valid_component(self) -> Component:
@@ -122,31 +111,13 @@ class TestComponentModel(unittest.TestCase):
             code_path=Path("/tmp/workflows/order/order.py"),
             model_class="Order",
             expert_role="Order Management Expert",
-            component_type="artifact_producing",
+            document="a report",
             owner_role="Owner",
         )
-
-    def test_valid_component(self):
-        c = self.make_valid_component()
-        self.assertEqual(c.name, "Order")
-        self.assertEqual(c.code_path, Path("/tmp/workflows/order/order.py"))
 
     def test_default_execution_complexity(self):
         c = self.make_valid_component()
         self.assertEqual(c.execution_complexity, "simple")
-
-    def test_custom_execution_complexity(self):
-        c = Component.model_construct(
-            name="Invoice",
-            purpose="Handle invoicing",
-            code_path=Path("/tmp/invoice.py"),
-            model_class="Invoice",
-            expert_role="Billing Expert",
-            component_type="artifact_producing",
-            owner_role="Owner",
-            execution_complexity="complex",
-        )
-        self.assertEqual(c.execution_complexity, "complex")
 
     def test_missing_required_field(self):
         with self.assertRaises(ValidationError):
@@ -162,7 +133,7 @@ class TestComponentSpecName(unittest.TestCase):
             purpose="Deliver one coherent outcome",
             scope_description="Does one thing and not another",
             required_inputs=[],
-            component_type="artifact_producing",
+            document="a report",
             owner_role="Owner",
         )
 

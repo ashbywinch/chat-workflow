@@ -6,7 +6,12 @@ during model construction.
 These tests call real LLM APIs and require config.json + API key.
 """
 
+# lucidlint: ignore-file fakefs the generated module is written to a temp file for validation
+
+import tempfile
 import unittest
+from pathlib import Path
+from typing import override
 
 from pydantic import ValidationError as PydanticValidationError
 
@@ -26,13 +31,21 @@ class TestComponentSourceCodeLlmValidationEval(unittest.TestCase):
     catch structural and quality issues in generated component code.
     """
 
+    @override
     def setUp(self):
         self.config = make_config()
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+
+    def _source(self, code: str) -> ComponentSourceCode:
+        return ComponentSourceCode.write(
+            code, path=Path(self._tmp.name) / "component.py"
+        )
 
     @timeout(120)
     def test_valid_code_passes_llm_validation(self):
         """Code that satisfies all rules should pass LLM validation."""
-        component = ComponentSourceCode(code=VALID_COMPONENT_CODE)
+        component = self._source(VALID_COMPONENT_CODE)
         self.assertIsInstance(component, ComponentSourceCode)
         self.assertIn("class MinutesDraft", component.code)
 
@@ -42,7 +55,7 @@ class TestComponentSourceCodeLlmValidationEval(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            ComponentSourceCode(code=LOW_COHESION_CODE)
+            self._source(LOW_COHESION_CODE)
 
         self.assertIn("cross-cutting", str(ctx.exception).lower())
 

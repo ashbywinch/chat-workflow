@@ -10,7 +10,6 @@ from workflows.workflow.models import (
     Deliverable,
     GapAnalysis,
     ProcessDefinition,
-    ProcessStage,
     Resource,
 )
 from workflows.workflow.models.gap_analysis import IntegrationGap, OwnershipGap
@@ -19,33 +18,16 @@ from workflows.workflow.models.gap_analysis import IntegrationGap, OwnershipGap
 class TestProcessDefinition(unittest.TestCase):
     def test_valid_instance(self):
         model = ProcessDefinition(
-            stages=[
-                ProcessStage(name="Intake", steps=["Receive request"]),
-                ProcessStage(name="Review", steps=["Check completeness"]),
-            ],
+            steps=["Receive request", "Check completeness"],
             orchestrating_component="Case Management",
             participants=["Case Worker", "Manager"],
         )
-        self.assertEqual(len(model.phases), 2)
+        self.assertEqual(len(model.steps), 2)
         self.assertEqual(model.orchestrating_component, "Case Management")
 
     def test_missing_required_field(self):
         with self.assertRaises(ValidationError):
             ProcessDefinition()
-
-    def test_a_stage_that_repeats_its_step_says_how_to_repair(self):
-        """The rejection is a repair instruction, not just a complaint."""
-        with self.assertRaises(ValueError) as context:
-            ProcessDefinition(
-                stages=[ProcessStage(name="Collect receipts", steps=["collect receipts"])],
-                orchestrating_component="You",
-                participants=["You"],
-            )
-
-        message = str(context.exception)
-        self.assertIn("rename the stage", message)
-        self.assertIn("drop the duplicate step", message)
-
 
 class TestResource(unittest.TestCase):
     def test_valid_instance(self):
@@ -105,7 +87,7 @@ class TestGapAnalysis(unittest.TestCase):
     def test_valid_instance(self):
         model = GapAnalysis(
             missing_components=["Payment Processor"],
-            missing_playbooks=["Create Payment Playbook"],
+            missing_steps=["Create Payment"],
             integration_gaps=[IntegrationGap(
                 between="Billing → Payment",
                 description="Handoff unclear",
@@ -130,11 +112,11 @@ class TestComponentSpec(unittest.TestCase):
             purpose="Manage invoice lifecycle",
             required_inputs=["Order details"],
             scope_description="description", 
-            component_type="artifact_producing",
+            document="a report",
             owner_role="Owner",
         )
         self.assertEqual(model.name, "Invoice")
-        self.assertEqual(model.component_type, "artifact_producing")
+        self.assertEqual(model.document, "a report")
 
     def test_missing_required_field(self):
         with self.assertRaises(ValidationError):
@@ -149,29 +131,13 @@ class TestComponentSpec(unittest.TestCase):
                 scope_description=(
                     "Sends the minutes to attendees. Out of scope: editing them."
                 ),
-                component_type="artifact_producing",
+                document="a report",
                 owner_role="Owner",
             )
         self.assertIn("Minutes Distribution Record", str(ctx.exception))
 
 
 class TestComponentSourceCode(unittest.TestCase):
-    def test_valid_instance(self):
-        code = (
-            "from chat_workflow import atomic_workflow_step\n"
-            "from pydantic import BaseModel, Field\n\n"
-            "class MyModel(BaseModel):\n"
-            '    name: str = Field(..., min_length=1, description="Name")\n'
-            "\n"
-            "    @atomic_workflow_step\n"
-            "    @classmethod\n"
-            "    def create(cls, context: str):\n"
-            '        """Create."""\n'
-            "        ...\n"
-        )
-        model = ComponentSourceCode.model_construct(code=code)
-        self.assertEqual(model.code, code)
-
     def test_missing_code(self):
         with self.assertRaises(ValidationError):
             ComponentSourceCode()

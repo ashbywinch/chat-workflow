@@ -3,14 +3,14 @@
 
 from __future__ import annotations
 
-from typing import Annotated, ClassVar, Literal
+import re
+from typing import Annotated, ClassVar
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
-from chat_workflow.rendering import RenderContext
 
 from .conversation_rules import SELF_ONLY_ROLE
 
@@ -34,6 +34,16 @@ _ABSTRACT_ACTIVITY_NAMES = frozenset(
 # produces. "MeetingNotesWorkflow" and "Review Process" are containers for
 # work; the artifact is "MeetingNotes" and "Review Notes".
 _ABSTRACT_PROCESS_SUFFIXES = frozenset({"workflow", "process", "system"})
+
+
+def component_class_name(value: str) -> str:
+    """The Python class-name form of a component's display name.
+
+    "Raw Notes" and "RawNotes" are the same component; the display name may
+    carry spaces, the class name may not.
+    """
+    parts = [part for part in re.split(r"[^A-Za-z0-9]+", value) if part]
+    return "".join(part[:1].upper() + part[1:] for part in parts) or value
 
 
 def concrete_artifact_name_error(value: str) -> str | None:
@@ -67,41 +77,42 @@ def concrete_artifact_name_error(value: str) -> str | None:
 
 
 class ComponentSpec(LLMValidated):
-    """A part of the work: what it covers, who owns it, and what it produces."""
+    """A component: one artifact kind, its scope, its owner, and its steps."""
 
-    model_config = ConfigDict(title="a part of the work")
+    model_config = ConfigDict(title="a component")
 
     _validation_rules: ClassVar[list[str]] = [
         # The name is enforced by the `_name_is_a_concrete_artifact` field
         # validator: it is a structural check, not a domain-quality rule.
-        "A part is one artifact, not a pipeline. A name or purpose that "
-        "describes a transformation from one artifact to another names a "
-        "process; the part is the artifact the work produces, not the stages "
-        "that produce it.",
-        # Q1 — overall responsibility. May span subparts, because those
-        # are other parts; it is one coherent reason to change.
-        "The overall responsibility states the end-to-end responsibility this part of the work "
-        "delivers: one coherent outcome for one group of people who would ask "
-        "for it to change. It may include work this part delegates to "
-        "other parts; it must not combine unrelated responsibilities.",
-        # Q2 — own responsibility. No subparts, existing or latent.
-        "The scope states what this part of the work itself does, as "
-        "opposed to other parts. It describes exactly one artifact — the "
-        "data members of the model this part defines — and the work that "
-        "produces and changes it. Several operations on that artifact "
-        "(creating, updating, reviewing, approving, sending it) are one "
-        "artifact, not several. A part of the work that is itself an artifact — a section "
+        "A component produces one artifact kind, not a pipeline. A name or "
+        "purpose that describes a transformation from one artifact to another "
+        "names a process; the component is named after the artifact kind it "
+        "produces, not the steps that produce it.",
+        # Q1 — overall responsibility. May span other components; it is one
+        # coherent reason to change.
+        "The overall responsibility states the end-to-end responsibility this "
+        "component delivers: one coherent outcome for one group of people who "
+        "would ask for it to change. It may include work this component "
+        "delegates to other components; it must not combine unrelated "
+        "responsibilities.",
+        # Q2 — own responsibility. No other components, existing or latent.
+        "The scope states what this component itself does, as opposed to "
+        "other components. It describes exactly one artifact kind — the data "
+        "members of the model this component defines — and the work that "
+        "produces and changes its instances. Several operations on that "
+        "artifact (creating, updating, reviewing, approving, sending it) are "
+        "one artifact kind, not several. A distinct artifact kind — a section "
         "with its own content, audience, or quality criteria (for example a "
         "strategy section or a financial projection inside a business plan), a "
-        "separate record, deliverable, or unrelated technical work such as "
-        "parsing or file handling — is a latent subpart and does not "
-        "belong here. It also states at least one thing it does not do (out of "
-        "scope); naming the adjacent part's or another role's work is "
+        "separate record or deliverable, or unrelated technical work such as "
+        "parsing or file handling — is another component and does not belong "
+        "here. It also states at least one thing it does not do (out of "
+        "scope); naming the adjacent component's or another role's work is "
         "enough, and it does not need to enumerate unrelated activities. A "
-        "workflow step on the same artifact (reviewing, approving, sending it) "
-        "is in scope; do not treat it as a separate artifact merely because it "
-        "could be a standalone deliverable — only a distinct record or "
-        "deliverable of its own belongs in another part.",
+        "workflow step on the same artifact kind (reviewing, approving, "
+        "sending it) is in scope; do not treat it as a separate artifact "
+        "merely because it could be a standalone deliverable — only a "
+        "distinct record or deliverable belongs in another component.",
         "The thing belongs to the capacity whose job includes it, which may "
         "be the user. Use 'the person it belongs to' only when the thing is "
         "that person's own work; for a maintenance manager's sign-off sheet, "
@@ -120,7 +131,7 @@ class ComponentSpec(LLMValidated):
         UserLabel(phrase="what you call it", aliases="name", guard=False),
     ] = Field(
         ...,
-        description="The name of the part, in the user's words.",
+        description="The name of the component, in the user's words.",
         min_length=1,
     )
     purpose: Annotated[
@@ -129,22 +140,25 @@ class ComponentSpec(LLMValidated):
     ] = Field(
         ...,
         description=(
-            "The end-to-end responsibility this part delivers — one "
+            "The end-to-end responsibility this component delivers — one "
             "coherent outcome for one group of people. It may include work "
-            "delegated to other parts."
+            "delegated to other components."
         ),
         min_length=1,
     )
     scope_description: Annotated[
         str,
-        UserLabel(phrase="what it covers", aliases=("scope description", "scope")),
+        UserLabel(
+            phrase="what it covers and doesn't cover",
+            aliases=("scope description", "scope"),
+        ),
     ] = Field(
         ...,
         description=(
-            "What this part itself does, as opposed to other parts. "
-            "One artifact — the data members of the model it defines — and the "
-            "operations that produce and change it; no part of the work that is "
-            "itself an artifact (a section with its own content, audience, or "
+            "What this component itself does, as opposed to other components. "
+            "One artifact kind — the data members of the model it defines — and "
+            "the operations that produce and change its instances; no distinct "
+            "artifact kind (a section with its own content, audience, or "
             "quality), no separate record or deliverable, no unrelated "
             "technical work. Also states what is out of scope."
         ),
@@ -171,22 +185,38 @@ class ComponentSpec(LLMValidated):
     ] = Field(
         ...,
         description=(
-            "Names of inputs this part needs from other parts or from outside the workflow"
+            "Names of inputs this component needs from other components or from outside the workflow"
         ),
     )
-    component_type: Annotated[
-        Literal["value_stream", "artifact_producing", "planning_service"],
+    document: Annotated[
+        str,
         UserLabel(
-            phrase="what kind of thing it is",
-            aliases=("component type", "artifact producing", "produces"),
+            phrase="what kind of document it makes",
+            aliases=("document", "document kind"),
+            guard=False,
         ),
     ] = Field(
-        ...,
+        "",
         description=(
-            "One of: value_stream (someone is accountable for a continuous "
-            "result or KPI), artifact_producing (it produces a document), "
-            "planning_service (it plans or coordinates work). The stored value "
-            "stays in the result."
+            "The kind of document this component produces — for example 'a "
+            "report', 'meeting minutes', 'a plan'. Leave empty when the "
+            "component is responsible for a metric. Exactly one of document "
+            "and metric is filled."
+        ),
+    )
+    metric: Annotated[
+        str,
+        UserLabel(
+            phrase="the metric it is responsible for",
+            aliases=("metric",),
+            guard=False,
+        ),
+    ] = Field(
+        "",
+        description=(
+            "The metric this component is responsible for — for example "
+            "'customer churn rate'. Leave empty when the component produces a "
+            "document. Exactly one of document and metric is filled."
         ),
     )
     incidental_notes: Annotated[
@@ -197,21 +227,16 @@ class ComponentSpec(LLMValidated):
         description=("Any incidental details the user mentioned about how the work is done"),
     )
 
-    def render(self, context: RenderContext) -> str:
-        """Say one part of the work in the user's words."""
-        lines = [f"{self.name} — {self.purpose}"]
-        if self.scope_description:
-            # The value may state what is *out* of scope ("Does not cover the
-            # agenda"), so a "Covers:" label would contradict it.
-            lines.append(f"What it does and doesn't cover: {self.scope_description}")
-        if self.owner_role:
-            lines.append(f"Owned by: {self.owner_role}")
-        return "\n".join(lines)
 
     @field_validator("name")
     @classmethod
     def _name_is_a_concrete_artifact(cls, value: str) -> str:
-        error = concrete_artifact_name_error(value)
+        # The display name and its class-name form must both name an artifact:
+        # the component uses the class-name form, the user reads the display
+        # name.
+        error = concrete_artifact_name_error(
+            value
+        ) or concrete_artifact_name_error(component_class_name(value))
         if error:
             raise ValueError(error)
         return value
@@ -224,10 +249,17 @@ class ComponentSpec(LLMValidated):
             return "You"
         return value
 
-    @atomic_workflow_step(
-        single_turn=True,
-        conversation_validation_rules=[SELF_ONLY_ROLE],
-    )
+    @model_validator(mode="after")
+    def _exactly_one_output(self) -> ComponentSpec:
+        """A component produces a document or owns a metric, exactly one."""
+        if bool(self.document.strip()) == bool(self.metric.strip()):
+            raise ValueError(
+                "A component produces a document or is responsible for a "
+                "metric; fill exactly one of 'document' and 'metric'."
+            )
+        return self
+
+    @atomic_workflow_step(conversation_validation_rules=[SELF_ONLY_ROLE])
     @classmethod
     def identify_from_chat(
         cls,
@@ -239,28 +271,44 @@ class ComponentSpec(LLMValidated):
         outputs: Annotated[list[Deliverable], "What the person makes"],
         existing_components: Annotated[
             list[str] | None,
-            "Parts already identified; include them and add any that are missing",
+            "Components already identified; include them and add any that are missing",
         ] = None,
     ) -> Annotated[list[ComponentSpec], Field(min_length=1)]:
-        """Derive the parts of the user's work from the analysis.
+        """Group the steps of the work into components.
 
-        The analysis, inputs and outputs are established facts. The parts are derived from its stages and steps. The owner of
-        each part is the person or role whose job includes producing or maintaining that part.
-        `analysis.orchestrating_component` is the owner only when that role does the work; use
-        `analysis.participants` for a part another participant produces — a
-        note-taker's notes belong to the note-taker, while the minutes belong to the coordinator. If the analysis says "I" or
-        "me", write the role the notes or participants describe with the user marker — for example "Expense Reporter (You)" —
-        or simply "You" if the analysis names no role; the marker makes it the user, not a separate person. Never return failure because
-        the role is written as a pronoun, and never return failure because the analysis
-        does not name the parts directly: each stage is work on some part, and naming
-        that part is your job. Include the parts in `existing_components` and add any
-        that are missing. Derive the complete set yourself; do not ask the user to
-        supply it.
+        The analysis's steps are the work in order; the inputs and outputs are
+        established facts. Group the steps into components: each component is
+        one artifact kind, and the steps that produce or act on that artifact
+        belong to it. The owner of each component is the person or role whose
+        job includes producing or maintaining that artifact.
+        `analysis.orchestrating_component` is the owner only when that role
+        does the work; use `analysis.participants` for a component another
+        participant produces — a note-taker's notes belong to the note-taker,
+        while the minutes belong to the coordinator. If the analysis says "I"
+        or "me", write the role the notes or participants describe with the
+        user marker — the "(You)" suffix — or simply "You" if the analysis
+        names no role; the marker makes it the user, not a separate person. Never return failure because the role is written as a
+        pronoun, and never return failure because the analysis does not name
+        the components directly: the steps are work on some artifact, and
+        grouping them into components is your job. Include the components in
+        `existing_components` and add any that are missing. Derive the complete
+        set yourself; do not ask the user to supply it.
 
-        Each part is one artifact, not a pipeline. If the work turns one thing into another, the part is the artifact
-        it produces; do not name the transformation or list its stages. A stage that merely drafts, reviews or sends
-        another part's thing belongs to that part. For each, say what it does end to end and at least one thing it does
-        not do.
+        Each component is one artifact kind, not a pipeline. If the work turns
+        one artifact into another, the component is named after the artifact
+        kind it produces; do not name the transformation or list its steps. A
+        step that merely drafts, reviews or sends another component's artifact
+        belongs to that component. For each component, say what it does end to
+        end and at least one thing it does not do.
+
+        Each component produces one document or owns one metric. Fill exactly
+        one of `document` and `metric`: the kind of document it makes, or the
+        metric it is responsible for. A component that coordinates work
+        produces the document it coordinates, so it fills `document`. Derive
+        this from the work; do not ask the user to choose.
+
+        Do not ask the user to confirm the set; return it and the framework
+        shows it.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 

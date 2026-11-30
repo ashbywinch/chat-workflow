@@ -104,7 +104,8 @@ class UserLabels(Mapping[str, "UserLabel"]):
 
     def __init__(self, model: object):
         labels: dict[str, UserLabel] = {}
-        for name, field in getattr(model, "model_fields", {}).items():
+        model_type = model if isinstance(model, type) else type(model)
+        for name, field in getattr(model_type, "model_fields", {}).items():
             for metadata in field.metadata:
                 if isinstance(metadata, UserLabel):
                     labels[name] = metadata

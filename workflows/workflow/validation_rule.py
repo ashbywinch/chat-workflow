@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import re
+from typing import override
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import Field, field_validator
+
+from chat_workflow.rendering import Renderable, RenderContext
 
 __all__ = ["ValidationRule"]
 
@@ -15,7 +18,7 @@ _TYPE_IN_RULE = re.compile(
 )
 
 
-class ValidationRule(BaseModel):
+class ValidationRule(Renderable):
     """A validation rule for the generated Pydantic model.
 
     Captures a business rule or quality criterion that should be enforced
@@ -44,3 +47,8 @@ class ValidationRule(BaseModel):
                 "never 'str', 'list[...]', or '| None'."
             )
         return value
+
+    @override
+    def render(self, context: RenderContext) -> str:
+        """Say the rule in the user's words."""
+        return self.rule

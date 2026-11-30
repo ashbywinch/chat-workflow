@@ -2,6 +2,8 @@
 
 ## TL;DR
 
+> The prototype's **playbook** is this library's **brief** (the step's instructions) and **workflow step**. It is not a current domain term; see [domain concepts](../reference/domain-concepts.md).
+
 This document explains how concepts from the `chat-workflow-prototype` repository (an `.md`-based AI-executable operating model) map to the `chat-workflow` Python library. If you worked with the prototype's playbook-driven architecture, this guide shows you the equivalent concepts and helps you understand the shift from markdown-defined processes to Python-defined workflows.
 
 The prototype was a working proof of concept. It proved that an AI agent could execute business processes defined entirely in structured markdown. The `chat-workflow` library takes the same idea and implements it in deterministic Python code: Pydantic models replace Document Quality Standards (DQS), decorated Python functions replace playbooks, and package structure replaces component folders.

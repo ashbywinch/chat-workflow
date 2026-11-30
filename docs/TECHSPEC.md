@@ -16,6 +16,11 @@ No spikes are open. The one deliberate deviation — `unittest` instead of
 `pytest` — is recorded in [coding standards](coding-standards.md): the eval
 harness needs module-level discovery and a timeout wrapper.
 
+## Domain vocabulary
+
+See [domain concepts](reference/domain-concepts.md) for the vocabulary and the
+terms not to use.
+
 ## Architecture
 
 ```mermaid
@@ -106,7 +111,7 @@ Eight rules shape a conversation, independent of any one step's prompt:
 - **The confirmation is inside the step's turn loop.** A chat-on atomic step's
   result is shown and read in the conversation that produced it. A typed
   `Yes` closes without another model turn. A `No(reason)` records the reason as
-  the user's turn and injects one `[framework]` instruction, then the same loop
+  the user's turn and injects one `[framework]` system turn, then the same loop
   takes the next turn in the same conversation. There is no confirmation step,
   no second brief, and no re-run of the step: the step's own brief and rules
   stay in force. The injected turn has its own transcript kind, so a reader and
@@ -206,18 +211,18 @@ meeting spawned inside it are the same class:
   describe the result: a chat-on step returns the object, and the next step or
   the caller presents it. The wrap is explicit in the CLI and the eval
   harness; the decorators never auto-wrap a nested step.
-- A step whose result is a derived artifact has three turns: a chat-off step
-  derives the value from its inputs; the composite renders that value as the
-  proposal turn, ending with one confirm question; a chat-on step reads the
-  reply and returns the value. The result is the answer; the chat-on step does
-  not also narrate it. This keeps the model from asking the user to define what
-  it can derive, and leaves one voice on every turn.
-- `greet` and `sign_off` are one-turn text steps (`chat=False`,
-  `single_turn=True`): a continue message is the text they produce, so they do
-  not ask a user who is not part of that step. They start from an explicit
-  first input ("Start the conversation." / "The conversation is over."), not
-  the generic opening prompt; a closing that asks a question is replaced with
-  a plain statement.
+- A chat-on step's result is confirmed inside its own turn loop: the result
+  is rendered as the proposal turn with one confirm question; a typed `Yes`
+  closes; a `No(reason)` records the answer and one `[framework]` system
+  correction, and the same loop takes the next turn. A chat-off step has no user, so it has
+  no confirmation. The step's own brief and rules stay in force; there is no
+  confirmation step and no second brief.
+- `greet` and `sign_off` are one-turn text steps (`chat=False`): the schema
+  has no continue, so the text they produce is the result; they do not ask a
+  user who is not part of that step. They start from an explicit first input
+  ("Start the conversation." / "The conversation is over."), not the generic
+  opening prompt; a closing that asks a question is replaced with a plain
+  statement.
 
 The prompt and history come from the session:
 
@@ -225,11 +230,14 @@ The prompt and history come from the session:
   by the step's prompt: its docstring (procedure), parameters, the
   `## Conversation checklist`, the result model's class-level rules, and the
   user-facing phrase for each internal name.
-- A chat-on step is seeded with `session.state.messages` (the PydanticAI
-  transcript). A chat-off step starts empty: its parameters are its inputs, and
-  replaying the session would invite it to answer the conversation again.
-  After the step, only the messages it added are folded back; the step's
-  instructions and framework corrections are not session history.
+- A chat-on step's request history is a projection of `session.state.messages`
+  (the one transcript): the visible prior conversation plus the turns this
+  step has already added. A chat-off step starts with an empty request
+  history. The step writes its new messages directly to the transcript; there
+  is no second conversation to fold. The step's own instructions are
+  re-rendered by the next step, so they are not history; a framework
+  correction is a marked system turn and stays in the transcript and in later
+  steps' context, because it explains how the result was corrected.
 - The checklist is declared on the step (`conversation_validation_rules`,
   defaulting to `DEFAULT_RULES`). It is rendered as `## Conversation checklist`
   and is the list the judge applies.
@@ -252,8 +260,8 @@ The prompt and history come from the session:
 1. The CLI discovers workflow entrypoints, constructs a root `Session`, and
    runs the top-level step through `SessionComponent.converse`.
 2. An atomic workflow step assembles `session.instructions` + its own prompt,
-   seeds a `Conversation` with the session transcript, and sends it through
-   PydanticAI.
+   projects the visible conversation from the session transcript, and sends it
+   through PydanticAI. The step appends its new turns to the same transcript.
 3. `model_provider.build_model()` resolves the credential from `api_key_env`
    and points PydanticAI at `api_base` (or `OPENAI_BASE_URL`).
 4. The model returns a call to the `answer` tool; the discriminated

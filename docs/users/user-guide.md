@@ -163,7 +163,7 @@ When you run `chat-workflow evaluation-criteria generate-reviewed-criteria`, her
 - **Configurable**: set a lower guard with `--max-turns`
 
 The limit is one budget for the whole conversation, shared by every step; it is
-there to stop a runaway loop, not to allot turns to each part of the work. If
+there to stop a runaway loop, not to allot turns to each step. If
 it is reached, the run stops with a turn-limit message.
 
 ## Output Files

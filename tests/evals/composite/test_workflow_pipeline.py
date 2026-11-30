@@ -94,7 +94,7 @@ class TestWorkflowPipelineEval(unittest.TestCase):
             # Every component must actually be generated. WorkflowSpec.create
             # logs failures and continues; the test must not pass on a partial
             # build.
-            failed = [line for line in user_bot.outputs if "✗ Failed to create" in line]
+            failed = [line for line in user_bot.outputs if "Failed to create" in line]
             assert not failed, "Component generation failed:\n" + "\n".join(failed)
 
             # Verify all components are ComponentSpec

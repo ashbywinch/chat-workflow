@@ -6,8 +6,10 @@ re-implement:
 
 * **the transcript.** PydanticAI's message list, kept here and returned on
   every turn, is the record of what the model said and was told: thinking,
-  tool calls, tool returns and retry prompts included. There is no second,
-  hand-built history.
+  tool calls, tool returns and retry prompts included. A workflow step writes
+  to the session's one transcript and reads a visible projection of it; a
+  standalone conversation (the judge, an eval's user simulation) owns its own
+  list. There is no second transcript.
 * **the retry policy, one class per failure.** Transport failures are the
   provider SDK's business and are invisible. A response with no usable content
   is resent without a prompt: the model never learns it happened. A rejected
@@ -16,8 +18,8 @@ re-implement:
 * **the budgets.** Each of those channels has its own count; a caller that
   judges model output as content (the review evals) sets them to zero.
 
-A conversation is configured once and sent to repeatedly; its ``messages``
-accumulate across turns.
+A conversation is configured once and sent to repeatedly; its transcript
+accumulates across turns.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from http import HTTPStatus
 from typing import Any, ClassVar, Generic, TypeVar, cast, override
 
 import pydantic_ai
+from pydantic import ValidationError
 from pydantic_ai import Agent, AgentRunResult, RetryModelRequest, ToolFailed, UsageLimits
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
@@ -51,7 +54,7 @@ from pydantic_ai.usage import RunUsage
 
 from .exceptions import MaxRetriesExceededError
 from .model_provider import ProviderType, build_model
-from .models import AgentAnswer, FinalAnswer, as_final, as_turn
+from .models import AgentAnswer, FinalAnswer, FrameworkMessage, as_final, as_turn
 
 T = TypeVar("T")
 
@@ -298,13 +301,77 @@ def _rejection(exc: BaseException) -> str:
 
     ``UnexpectedModelBehavior`` is raised ``from`` the validation error that
     spent the final retry, so its cause names the fields or rules the answer
-    broke. That sentence is what a caller needs to tell the model *why* the
-    sample was refused; the count alone says a retry happened and nothing
-    about what to do next.
+    broke. The rejected value is kept whole: Pydantic's ``str`` truncates it,
+    which hides the exact text the model has to correct.
     """
     cause = exc.__cause__
+    if isinstance(cause, ValidationError):
+        details: list[str] = []
+        for error in cause.errors(include_url=False, include_context=False):
+            location = ".".join(str(part) for part in error["loc"])
+            details.append(f"{location}: {error['msg']}")
+            if "input" in error:
+                rejected = error["input"]
+                text = (
+                    rejected
+                    if isinstance(rejected, str)
+                    else json.dumps(rejected, indent=2, default=str)
+                )
+                details.append(f"Rejected value:\n{text}")
+        if details:
+            return "\n\n".join(details)
     text = str(cause).strip() if cause is not None else ""
     return text or str(exc)
+
+
+class Transcript:
+    """The one transcript a conversation reads from or writes to.
+
+    A workflow step writes to the session's transcript and reads a visible
+    projection of it; a standalone conversation owns its list. There is no
+    second transcript.
+    """
+
+    def __init__(
+        self,
+        context: Sequence[ModelMessage],
+        *,
+        transcript: list[ModelMessage] | None = None,
+        start: int = 0,
+    ) -> None:
+        self._context = list(context)
+        self._target = transcript
+        self._start = start
+        self._own = list(context)
+
+    @property
+    def messages(self) -> list[ModelMessage]:
+        """The request history: the visible context plus this step's turns."""
+        if self._target is None:
+            return self._own
+        return [*self._context, *self._target[self._start :]]
+
+    @messages.setter
+    def messages(self, value: Sequence[ModelMessage]) -> None:
+        if self._target is not None:
+            raise AttributeError(
+                "A step's messages are the session transcript; it has no "
+                "separate list to replace."
+            )
+        self._own = list(value)
+
+    @property
+    def target(self) -> list[ModelMessage]:
+        """The transcript this conversation appends to."""
+        return self._target if self._target is not None else self._own
+
+    @property
+    def start(self) -> int:
+        """Where this step began in the transcript."""
+        return self._start if self._target is not None else 0
+
+    def append(self, messages: Sequence[ModelMessage]) -> None:
+        self.target.extend(messages)
 
 
 class Conversation(Generic[T]):
@@ -347,6 +414,8 @@ class Conversation(Generic[T]):
         api_base: str | None = None,
         api_key_env: str | None = None,
         messages: Sequence[ModelMessage] = (),
+        transcript: list[ModelMessage] | None = None,
+        start: int = 0,
         output_retries: int = 2,
         transport_retries: int = 2,
         unusable_resends: int = 1,
@@ -360,9 +429,13 @@ class Conversation(Generic[T]):
         deps: Any = None,
         thinking: bool = False,
         model_client: Model | None = None,
+        file_mode: bool = False,
     ) -> None:
         self.model = model
-        self.messages: list[ModelMessage] = list(messages)
+        # The one transcript, and the visible projection this conversation
+        # starts from. For a workflow step the transcript is the session's;
+        # for a standalone conversation it is its own list.
+        self._history = Transcript(messages, transcript=transcript, start=start)
         self._provider = provider
         self._api_base = api_base
         self._api_key_env = api_key_env
@@ -381,11 +454,31 @@ class Conversation(Generic[T]):
         self._deps = deps
         self._provider_log = _ProviderLog()
         self._thinking = thinking
+        self._file_mode = file_mode
         # The injection seam for tests: a FunctionModel scripts a whole turn
         # without a network or a provider SDK. Production builds the real one
         # on the first send — constructing a step must not need a key — and
         # keeps it for the conversation's later turns.
         self._model: Model | None = model_client
+
+    @property
+    def messages(self) -> list[ModelMessage]:
+        """The request history: the visible context plus this step's turns."""
+        return self._history.messages
+
+    @messages.setter
+    def messages(self, value: Sequence[ModelMessage]) -> None:
+        self._history.messages = value
+
+    @property
+    def transcript(self) -> list[ModelMessage]:
+        """The one transcript this conversation writes to."""
+        return self._history.target
+
+    @property
+    def transcript_start(self) -> int:
+        """Where this step began in the transcript."""
+        return self._history.start
 
     def send(
         self,
@@ -426,12 +519,16 @@ class Conversation(Generic[T]):
         )
         # A workflow step's answer is a tool call; a plain-text model call (an
         # eval's user simulation) is not a structured answer and must not be
-        # forced through the tool schema.
-        output_spec: Any = (
-            str
-            if output_type is str
-            else ToolOutput(output_type, name=AgentAnswer.TOOL_NAME, strict=True)
-        )
+        # forced through the tool schema. A file step returns the file itself:
+        # text or a binary file part, never a tool envelope.
+        if output_type is str:
+            output_spec: Any = str
+        elif self._file_mode:
+            output_spec = output_type
+        else:
+            output_spec = ToolOutput(
+                output_type, name=AgentAnswer.TOOL_NAME, strict=True
+            )
         agent: Agent[Any, T] = Agent(
             self._model,
             tools=self._tools,
@@ -442,7 +539,7 @@ class Conversation(Generic[T]):
                 "No further turn will be offered. Return intent='success' with "
                 "the complete result and no message, or intent='failure' with "
                 "the reason it cannot be produced."
-                if final_turn
+                if final_turn and not self._file_mode
                 else ""
             ),
             # lucidlint: ignore record-shape this is PydanticAI's retry-budget mapping, a library wire shape
@@ -468,7 +565,7 @@ class Conversation(Generic[T]):
             usage=result.usage,
             resends=tuple(resender.resends),
         )
-        self.messages.extend(turn.messages)
+        self._history.append(turn.messages)
         return turn
 
     def _run_with_transport_retries(
@@ -501,14 +598,24 @@ class Conversation(Generic[T]):
         """
         async with agent:
             history = list(self.messages)
-            if prompt is None and not any(
+            has_instructions = any(
                 isinstance(message, ModelRequest)
-                and any(isinstance(part, SystemPromptPart) for part in message.parts)
+                and any(
+                    isinstance(part, SystemPromptPart)
+                    and FrameworkMessage.parse(
+                        part.content if isinstance(part.content, str) else ""
+                    )
+                    is None
+                    for part in message.parts
+                )
                 for message in history
-            ):
+            )
+            if prompt is None and not has_instructions:
                 # When the model is given a history and no new prompt,
                 # PydanticAI does not add the agent's system prompt. The
                 # instructions are part of the request, not an optional extra.
+                # A framework system turn is not the instructions, so it does
+                # not suppress them.
                 history.insert(
                     0, ModelRequest(parts=[SystemPromptPart(self._instructions)])
                 )

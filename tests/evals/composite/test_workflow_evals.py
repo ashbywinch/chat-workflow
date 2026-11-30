@@ -7,8 +7,12 @@ conversation quality — did the agent synthesize, loop, repeat itself, etc.
 Pydantic validates the structural output. These tests check the conversation.
 """
 
+# lucidlint: ignore-file fakefs the code generator writes a real file for import
+
+import tempfile
 import unittest
 from contextlib import suppress
+from pathlib import Path
 
 from tests.conftest import timeout
 from tests.evals.helpers import DEFAULT_JUDGE_RULES
@@ -28,8 +32,8 @@ META_LEVEL_JUDGE_RULES: dict[str, str] = {
         "shape; it does not need a separate process flow."
     ),
     "Stays at meta-level": (
-        "The assistant works on the SHAPE of the user's work: the process stages "
-        "and steps, the output's name/audience/format/check/destination, or the "
+        "The assistant works on the SHAPE of the user's work: the process steps, "
+        "the output's name/audience/format/check/destination, or the "
         "starting materials. It does not produce the actual content (it does not "
         "write the minutes, invent dishes, or develop a business idea). A closing "
         "sentence that the result is ready is not object-level content."
@@ -375,7 +379,13 @@ class TestComponentSourceCodeEval(unittest.TestCase):
             config=config,
         )
         session = make_tools(user_bot, config=config)
-        result = ComponentSourceCode.generate(design_spec=design_spec, session=session)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        result = ComponentSourceCode.generate(
+            design_spec=design_spec,
+            session=session,
+            output_path=Path(tmp.name) / "generated.py",
+        )
         self.assertIsInstance(result, ComponentSourceCode)
         self.assertGreater(len(result.code), 0)
         self.assertIn("class ", result.code)

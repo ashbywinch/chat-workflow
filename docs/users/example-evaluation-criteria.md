@@ -88,11 +88,15 @@ chat-workflow evaluation-criteria generate-reviewed-criteria --help
 
 ```python
 from workflows.evaluation_criteria.flows import generate_reviewed_criteria
-from chat_workflow import Session, SessionLog, UserIO
+from chat_workflow import Confirmation, No, Session, SessionLog, UserIO, Yes
 
 class MyIO(UserIO):
-    def echo(self, message: str) -> None: print(message)
+    def display(self, message: str) -> None: print(message)
     def prompt(self, label: str) -> str: return input(label + ": ")
+    def confirm(self) -> Confirmation:
+        return Yes() if input("Accept? [y/N] ").lower().startswith("y") else No(
+            reason=input("Why not? ")
+        )
 
 criteria = generate_reviewed_criteria(
     context="evaluating coffee makers",
@@ -160,7 +164,7 @@ def generate_reviewed_criteria(
         print_criteria(
             criteria=criteria,
             title="Current criteria:",
-            echo=session.io.echo,
+            echo=session.say,
         )
 
         refined = refine(

@@ -8,7 +8,6 @@ from pydantic import ConfigDict, Field
 from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
-from chat_workflow.rendering import RenderContext, without_full_stop
 
 from ..conversation_rules import NO_EXECUTOR_MODE
 from .deliverable import Deliverable
@@ -90,18 +89,7 @@ class Resource(LLMValidated):
         min_length=1,
     )
 
-    def render(self, context: RenderContext) -> str:
-        """Say one document or piece of information the person already has, in their words."""
-        lines = [f"{self.source} — {self.format}"]
-        if self.dependencies:
-            lines.append(f"Needs {'; '.join(self.dependencies)} first.")
-        lines.append(f"You have everything when {without_full_stop(self.validation_criteria)}.")
-        return "\n".join(lines)
-
-    @atomic_workflow_step(
-        single_turn=True,
-        conversation_validation_rules=[NO_EXECUTOR_MODE],
-    )
+    @atomic_workflow_step(conversation_validation_rules=[NO_EXECUTOR_MODE])
     @classmethod
     def generate_from_chat(
         cls,
@@ -127,7 +115,7 @@ class Resource(LLMValidated):
         - what it needs first, if anything;
         - the check they apply: something true of the finished thing, not an action, an outcome, or a state of mind. Start
           the check with the thing, not with "you".
-        Return the complete list.
+        Do not ask the user to confirm it; return the complete list and the framework shows it.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 

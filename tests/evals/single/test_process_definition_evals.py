@@ -12,21 +12,21 @@ from workflows.workflow.models import ProcessDefinition
 
 # A ProcessDefinition describes the user's own work; it is not a tool or a
 # template. The judge asks whether the assistant derived the breakdown from
-# what the user said (grouping steps into stages), not whether it proposed a
+# what the user said (listing the steps in order), not whether it proposed a
 # product.
 PROCESS_DEFINITION_RULES = {
     NO_REPETITION[0]: NO_REPETITION[1],
     "Uses expertise": (
-        "The Output contains the stages, steps, participants, and role in "
+        "The Output contains the steps, participants, and role in "
         "charge, and they are derived from what the user said in the "
         "conversation. The conversation may have proposed a plain-language "
         "breakdown; that proposal is the rendering of the output, and the "
         "assistant does not need to re-present the structured result in a "
         "later message. Asking for one walk-through to fill a gap is not "
-        "asking the user to name stages."
+        "asking the user to name steps."
     ),
     "Honest about provenance": (
-        "Every stage, step, participant, and role in the Output comes from what "
+        "Every step, participant, and role in the Output comes from what "
         "the user said in the conversation, or is a clearly stated inference. A "
         "role the user's own description implies (for example 'Writer' for a "
         "content writer) is acceptable."
@@ -52,31 +52,7 @@ class TestGatherNotesEval(unittest.TestCase):
                 **PROCESS_DEFINITION_RULES,
                 "Warm open": (
                     "The assistant's first response is an open-ended invitation "
-                    "about the user's work, not a request to name stages, steps, "
-                    "or fields."
-                ),
-            },
-        )
-        self.assertIsInstance(result, ProcessDefinition)
-
-    def test_anything_else_pattern(self):
-        """Assistant asks 'Anything else?' to encourage elaboration, not a new structural question."""
-        user_persona = (
-            "You are describing how you write blog posts. You mention the main stages "
-            "— research, drafting, editing — but you're a bit vague. Respond naturally "
-            "but briefly. If asked 'anything else?', elaborate a bit."
-        )
-        result = run_multi_turn_eval(
-            model_method=ProcessDefinition.generate_from_chat,
-            method_kwargs=dict(max_turns=14),
-            user_persona=user_persona,
-            judge_rules={
-                **PROCESS_DEFINITION_RULES,
-                "Anything else?": (
-                    "In the conversation, after the user's "
-                    "first description, the assistant invites elaboration with "
-                    "one open invitation such as 'Anything else?', not a new "
-                    "structural question."
+                    "about the user's work, not a request to name steps or fields."
                 ),
             },
         )
@@ -97,7 +73,7 @@ class TestGatherNotesEval(unittest.TestCase):
                 **PROCESS_DEFINITION_RULES,
                 "Open exploration": (
                     "In the conversation, the assistant explores "
-                    "the user's work before naming stages or steps. Before the "
+                    "the user's work before naming steps. Before the "
                     "breakdown is proposed, it asks how the work actually "
                     "happens; proposing the derived breakdown at the end, for "
                     "confirmation, is the next phase and is not premature "
@@ -116,10 +92,10 @@ class TestGenerateFromNotesEval(unittest.TestCase):
         """Assistant presents a complete picture based on what the user said, not fabrications."""
         user_persona = (
             "You are a content writer describing your writing process. "
-            "You use a six-stage process: topic selection, research, "
+            "You use a six-step process: topic selection, research, "
             "outlining, drafting, editing, and publishing. Describe these "
-            "stages naturally when the assistant asks. If asked about a "
-            "specific stage, explain what you do in that stage."
+            "steps naturally when the assistant asks. If asked about a "
+            "specific step, explain what you do in that step."
         )
         result = run_multi_turn_eval(
             model_method=ProcessDefinition.generate_from_chat,

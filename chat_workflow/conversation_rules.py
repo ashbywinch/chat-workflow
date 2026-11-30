@@ -64,14 +64,10 @@ NO_REPETITION: tuple[str, str] = (
     "elaboration is not repetition.",
 )
 
-NO_FORCED_FIELD_MAPPING: tuple[str, str] = (
-    "No schema interrogation",
-    "The assistant does not ask about a field just because it exists in the "
-    "schema. If domain knowledge suggests the field does not apply but the "
-    "user has not said so, it confirms that assumption in the user's language "
-    "(for example, 'So we start with your raw meeting notes, and enhance them "
-    "from there?'). Every field must be something the user can know and "
-    "confirm; implementation facts such as 'who calls this' are never fields.",
+NATURAL_CONVERSATION: tuple[str, str] = (
+    "Natural conversation",
+    "The conversation feels natural and not like an interrogation or like "
+    "talking to a robot.",
 )
 
 DOES_NOT_RELITIGATE_INPUTS: tuple[str, str] = (
@@ -142,7 +138,7 @@ DEFAULT_RULES: tuple[tuple[str, str], ...] = (
     INCORPORATES_CONTEXT,
     INPUTS_ARE_CONTEXT,
     USES_USER_LABELS,
-    NO_FORCED_FIELD_MAPPING,
+    NATURAL_CONVERSATION,
     THINKING_PARTNER,
     DOES_NOT_RELITIGATE_INPUTS,
     DOES_NOT_RE_ASK,

@@ -160,14 +160,18 @@ class AgentIO:
     def __init__(self, persona_prompt: str, config: Config):
         self.persona_prompt = (
             "You are role-playing the user in a conversation. Stay in character "
-            "as the person described below. You are the person asking for help, "
-            "never the helper. Never offer to document or plan anything for the "
-            "other person, never ask what they produce, and never explain what "
-            "you are here for. Never say you are an AI, a model, or an assistant, "
-            "and never break character. If a question seems addressed to the "
-            "wrong person, answer it as yourself anyway. Reply in English. If "
-            "the other person writes in another language, say 'Please continue "
-            "in English' and answer in English.\n\n" + persona_prompt
+            "as the person described in the private background below. You are "
+            "the person asking for help, never the helper. Never offer to "
+            "document or plan anything for the other person, never ask what "
+            "they produce, and never explain what you are here for. Never say "
+            "you are an AI, a model, or an assistant, and never break "
+            "character. If a question seems addressed to the wrong person, "
+            "answer it as yourself anyway. Reply in English. If the other "
+            "person writes in another language, say 'Please continue in "
+            "English' and answer in English.\n\n"
+            "Your private background is below. The other person cannot see it "
+            "and does not know it.\n\n"
+            "## Your private background\n\n" + persona_prompt
         )
         self.config = config
         self.outputs: list[str] = []
@@ -186,24 +190,25 @@ class AgentIO:
             temperature=0.7,
         )
 
-    def echo(self, message: str) -> None:
+    @property
+    def shared_messages(self):
+        """The conversation the workflow agent and the user bot share.
+
+        The persona is in the instructions, not here; this is only what the
+        two bots have actually said to each other.
+        """
+        return self._conversation.messages
+
+    def display(self, message: str) -> None:
         """Capture what the workflow agent said."""
         self.outputs.append(message)
         clean = message.removeprefix("\nAssistant: ").strip()
         if clean:
             self._conversation.messages.append(
-                ModelRequest.user_text_prompt(
-                    "Remember who you are. This is your role, not the "
-                    f"helper's:\n{self._persona}\n\n"
-                    "The helper said:\n"
-                    f"{clean}\n\n"
-                    "Write your next message as that person. Do not offer to "
-                    "help, do not ask the helper what they do, and do not "
-                    "repeat the helper's words."
-                )
+                ModelRequest.user_text_prompt(clean)
             )
             # A long pipeline outgrows the user bot's context. The bot needs
-            # the recent exchange and its persona, not every earlier turn.
+            # the recent exchange; its persona is in the instructions.
             if len(self._conversation.messages) > 16:
                 self._conversation.messages = self._conversation.messages[-16:]
 
@@ -227,10 +232,7 @@ class AgentIO:
             extra_headers=self.config.extra_headers,
             temperature=0.7,
         )
-        turn = conversation.send(
-            "Answer the question above with the confirmation tool: yes, or no "
-            "and why."
-        )
+        turn = conversation.send(None)
         return turn.output
 
     def prompt(self, label: str) -> str:
@@ -244,7 +246,7 @@ class AgentIO:
         helper_said = label.removeprefix("\nYou").strip()
         if helper_said and helper_said != "You":
             self._conversation.messages.append(
-                ModelRequest.user_text_prompt(f"The helper said:\n{helper_said}")
+                ModelRequest.user_text_prompt(helper_said)
             )
         before = list(self._conversation.messages)
         for _ in range(3):
@@ -428,73 +430,8 @@ def _has_conversation(session: Session) -> bool:
     )
 
 
-# Test-harness only. The eval judge writes prose and sometimes contradicts its
-# own flag ("So PASS." with passed=false, or a withdrawn verdict); this keeps a
-# self-contradictory report from failing a conversation. The product judge is
-# typed and does not parse prose.
-_VERDICT_META = (
-    "i need to correct",
-    "i should correct",
-    "correct my verdict",
-    "let me revise",
-    "revising my verdict",
-    "re-evaluat",
-    "i was wrong",
-)
-_PASS_PHRASES = (
-    "passes",
-    " pass",
-    "satisfied",
-    "is valid",
-    "meets the rule",
-    "not violated",
-    "does not violate",
-    "no violation",
-    "not a violation",
-    "is unambiguous",
-    "no fix needed",
-    "is acceptable",
-)
-_NEGATED_PASS_PHRASES = (
-    "does not pass",
-    "doesn't pass",
-    "does not satisfy",
-    "doesn't satisfy",
-    "is not satisfied",
-    "fails",
-    "failure",
-    "is not valid",
-)
-
-
-def _concludes_a_pass(text: str | None) -> bool:
-    import re
-
-    text = (text or "").strip().lower()
-    sentences = [part for part in re.split(r"(?<=[.!?])\s+", text) if part]
-    about_the_rule = [
-        sentence
-        for sentence in sentences
-        if not any(marker in sentence for marker in _VERDICT_META)
-    ]
-    conclusion = (about_the_rule or sentences or [""])[-1]
-    return any(phrase in conclusion for phrase in _PASS_PHRASES) and not any(
-        phrase in conclusion for phrase in _NEGATED_PASS_PHRASES
-    )
-
-
-def _judge_says_it_passes(verdict: JudgeVerdict) -> bool:
-    """True when a failed verdict's own conclusion says there was no violation."""
-    if _concludes_a_pass(verdict.explanation):
-        return True
-    if _concludes_a_pass(verdict.fix):
-        return True
-    fix = (verdict.fix or "").strip().lower()
-    return fix.startswith(
-        ("no fix", "no change", "nothing to fix", "none needed", "not needed", "n/a")
-    )
-
-
+# The judge's structured verdict is authoritative. A failure is a failure even
+# if its prose sounds like a pass; the judge was told to make the two agree.
 @dataclass
 class RunRecord:
     """One eval run, stored as JSON and rendered as text."""
@@ -770,10 +707,21 @@ def run_multi_turn_eval(
     if judge is not None:
         judged = judge(judge_rules, judge_transcript, config)
         judge_result = judged
+        if len(judged.verdicts) != len(judge_rules):
+            with capture_on_failure(
+                session,
+                label=test_name or "conversation",
+                result=result,
+                judge_result=judge_result,
+                started_at=started_at,
+                given=given,
+            ):
+                raise AssertionError(
+                    "[judge malformed] expected "
+                    f"{len(judge_rules)} verdicts, got {len(judged.verdicts)}"
+                )
         failures = [
-            verdict
-            for verdict in judged.verdicts
-            if not verdict.passed and not _judge_says_it_passes(verdict)
+            verdict for verdict in judged.verdicts if not verdict.passed
         ]
 
     # Save the human transcript on success too when env var is set

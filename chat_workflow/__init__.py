@@ -27,6 +27,12 @@ from .exceptions import (
     TurnLimitExceededError,
     ValidationError,
 )
+from .file_artifact import (
+    BinaryFileArtifact,
+    FileArtifact,
+    FileOutput,
+    TextFileArtifact,
+)
 from .interactive_entity import InteractiveEntity
 from .mixins import BlobSyncMixin, LLMValidated
 from .model_provider import build_model, list_available_providers
@@ -39,6 +45,7 @@ from .models import (
     Failure,
     FinalAnswer,
     FinalResponse,
+    FrameworkMessage,
     No,
     Success,
     TextReply,
@@ -59,6 +66,7 @@ __all__ = [
     "AtomicWorkflow",
     "AtomicWorkflowConfig",
     "AtomicWorkflowFailedError",
+    "BinaryFileArtifact",
     "Blob",
     "BlobSyncMixin",
     "ChatWorkflowError",
@@ -69,8 +77,11 @@ __all__ = [
     "Continue",
     "Conversation",
     "Failure",
+    "FileArtifact",
+    "FileOutput",
     "FinalAnswer",
     "FinalResponse",
+    "FrameworkMessage",
     "InteractiveEntity",
     "InvalidResponseError",
     "LLMValidated",
@@ -84,6 +95,7 @@ __all__ = [
     "SessionLog",
     "Success",
     "StreamingDebug",
+    "TextFileArtifact",
     "TextReply",
     "TurnBudget",
     "TurnLimitExceededError",

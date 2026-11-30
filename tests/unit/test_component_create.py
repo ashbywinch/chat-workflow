@@ -6,6 +6,7 @@ checks the wiring: the record, the output file, and the failure path.
 
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from typing import override
 
 from pyfakefs.fake_filesystem_unittest import TestCase
@@ -25,7 +26,7 @@ class _IO(UserIO):
         self.echoes: list[str] = []
 
     @override
-    def echo(self, message: str) -> None:
+    def display(self, message: str) -> None:
         self.echoes.append(message)
 
     @override
@@ -44,7 +45,7 @@ def _requirements() -> ComponentSpec:
         scope_description="Not the agenda.",
         owner_role="You",
         required_inputs=["Raw notes"],
-        component_type="artifact_producing",
+        document="a report",
         incidental_notes="",
     )
 
@@ -93,8 +94,10 @@ class _FakeInteraction:
 
 class _FakeSource:
     @staticmethod
-    def generate(**_kwargs):
-        return _Generated()
+    def generate(*, output_path: Path, **_kwargs):
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(_Generated.code)
+        return SimpleNamespace(path=output_path)
 
 
 class _NoRuleJudge(TestCase):

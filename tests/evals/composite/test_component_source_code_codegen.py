@@ -8,7 +8,7 @@ This test:
 5. Verifies the output Pydantic model validates
 """
 
-import importlib
+import importlib.util
 import os
 import sys
 import tempfile
@@ -120,34 +120,38 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
             config=config,
         )
         session = make_tools(user_bot)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        output_path = Path(tmp.name) / "generated.py"
 
         generated: ComponentSourceCode = ComponentSourceCode.generate(
             design_spec=design_spec,
             session=session,
+            output_path=output_path,
         )
 
         self.assertIsInstance(generated, ComponentSourceCode)
         self.assertGreater(len(generated.code), 0)
         self.assertIn("class ", generated.code)
+        self.assertEqual(generated.path, output_path)
 
-        # --- Step 2: Verify syntax and write code to temp file ---
+        # --- Step 2: Verify syntax ---
         # Verify syntax with compile() — ruff E501 (line too long) is not
         # auto-fixable and LLM-generated docstrings may exceed 120 chars.
         compile(generated.code, "<generated>", "exec")
 
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".py", delete=False, dir=Path(__file__).parent) as f:
-            f.write(generated.code)
-            temp_path = f.name
-
+        temp_path = str(generated.path)
         try:
             # --- Step 3: Dynamically import the generated module ---
             module_name = os.path.splitext(os.path.basename(temp_path))[0]
             spec = importlib.util.spec_from_file_location(module_name, temp_path)
             self.assertIsNotNone(spec, f"Could not create spec for {temp_path}")
+            loader = spec.loader if spec is not None else None
+            self.assertIsNotNone(loader)
             mod = importlib.util.module_from_spec(spec)
             # Add to sys.modules so imports within the module resolve
             sys.modules[module_name] = mod
-            spec.loader.exec_module(mod)
+            loader.exec_module(mod)
 
             # --- Step 4: Find the workflow class and method ---
             # Look for a BaseModel subclass with an @atomic_workflow_step method
@@ -245,10 +249,7 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
             self.assertGreater(len(str(result_dict)), 0)
 
         finally:
-            # Clean up temp file
-            with suppress(OSError):
-                os.unlink(temp_path)
-            # Clean up sys.modules
+            # Clean up sys.modules; the TemporaryDirectory owns the file.
             with suppress(KeyError):
                 del sys.modules[module_name]
 

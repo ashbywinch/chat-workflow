@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import override
+
+from pydantic import Field
+
+from chat_workflow.rendering import Renderable, RenderContext
 
 __all__ = ["ComponentDomainField"]
 
-class ComponentDomainField(BaseModel):
+class ComponentDomainField(Renderable):
     """A single field within a domain artifact.
 
     Describes what this field means in the user's world, using their
@@ -30,3 +34,8 @@ class ComponentDomainField(BaseModel):
         description='Domain type hint (e.g. "person name", "date", "multiple action items")',
         min_length=1,
     )
+
+    @override
+    def render(self, context: RenderContext) -> str:
+        """Say one part of the artifact: its name, meaning, and kind of value."""
+        return f"{self.name} — {self.domain_description} ({self.field_type_hint})"

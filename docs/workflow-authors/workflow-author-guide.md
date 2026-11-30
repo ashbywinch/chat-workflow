@@ -313,9 +313,6 @@ result = my_workflow_step(
 )
 ```
 
-A `single_turn=True` step still returns after one model response because of its
-shape, not because it has a budget of one.
-
 ## Generic Refinement with TypeVar
 
 Use `TypeVar` to create generic chat functions that work with any Pydantic model type:
@@ -345,8 +342,9 @@ All `@atomic_workflow_step` functions require an I/O adapter subclassing `UserIO
 
 ```python
 class UserIO:
-    def echo(self, message: str) -> None: ...   # Display message to user
-    def prompt(self, label: str) -> str: ...     # Get input from user
+    def display(self, message: str) -> None: ...  # Show a turn
+    def prompt(self, label: str) -> str: ...      # Read input
+    def confirm(self) -> Confirmation: ...        # Read the typed yes/no
 ```
 
 The CLI provides `TyperUserIO` (using `typer.echo`/`typer.prompt`). For tests, use `unittest.mock.Mock()`.
@@ -354,14 +352,19 @@ The CLI provides `TyperUserIO` (using `typer.echo`/`typer.prompt`). For tests, u
 ### Custom I/O Implementation
 
 ```python
-from chat_workflow import Session, SessionLog, UserIO
+from chat_workflow import Confirmation, No, Session, SessionLog, UserIO, Yes
 
 class MyIO(UserIO):
-    def echo(self, message: str) -> None:
+    def display(self, message: str) -> None:
         print(f"Assistant: {message}")
     
     def prompt(self, label: str) -> str:
         return input(f"{label}: ")
+
+    def confirm(self) -> Confirmation:
+        return Yes() if input("Accept? [y/N] ").lower().startswith("y") else No(
+            reason=input("Why not? ")
+        )
 
 # Use in workflow
 result = my_workflow_step(
@@ -617,7 +620,6 @@ def create(
     analysis = generate_from_chat(session=session)
 
     # Step 2: Analyze inputs and outputs
-    session.io.echo("Let's analyze the inputs and outputs for this workflow.")
     outputs = Deliverable.generate_from_chat(analysis=analysis, session=session)
     inputs = Resource.generate_from_chat(analysis=analysis, outputs=outputs, session=session)
 
@@ -643,7 +645,6 @@ def create(
 
     # Step 5: Create each identified component
     for req in components:
-        session.io.echo(f"Creating component: {req.name}")
         component = ComponentModel.create(
             requirements=req,
             session=session,
@@ -773,8 +774,7 @@ def generate_reviewed_criteria(
 
     # Step 2: Refinement loop
     for _ in range(max_refinements):
-        session.io.echo("Current criteria:")
-        echo_criteria(criteria, echo=session.io.echo)
+        echo_criteria(criteria, echo=session.say)
 
         refined = refine(
             initial_object=criteria,

@@ -19,7 +19,7 @@ def _make_components() -> list[ComponentSpec]:
             purpose="Manage orders",
             scope_description="Manage orders",
             required_inputs=["Details"],
-            component_type="artifact_producing",
+            document="a report",
             owner_role="Owner",
         ),
         ComponentSpec(
@@ -27,7 +27,7 @@ def _make_components() -> list[ComponentSpec]:
             purpose="Store orders",
             scope_description="Store orders",
             required_inputs=["Items"],
-            component_type="artifact_producing",
+            document="a report",
             owner_role="Owner",
         ),
     ]
@@ -69,8 +69,8 @@ class TestDiagramStructure(unittest.TestCase):
     def test_a_complete_diagram_passes(self):
         self._check(
             "sequenceDiagram\n"
-            'participant Order as "Order: Process"\n'
-            'participant Inventory as "Inventory: Receive"\n'
+            'participant Order as "Order"\n'
+            'participant Inventory as "Inventory"\n'
             "Order->>Inventory: reservation\n"
             "Inventory-->>Order: confirmed\n"
             "alt item unavailable\n"
@@ -85,8 +85,8 @@ class TestDiagramStructure(unittest.TestCase):
         with self.assertRaises(ValidationError) as ctx:
             self._check(
                 "sequenceDiagram\n"
-                'participant Order as "Order: Process"\n'
-                'participant Inventory as "Inventory: Receive"\n'
+                'participant Order as "Order"\n'
+                'participant Inventory as "Inventory"\n'
                 "Order->>Inventory: a message that is clearly far too long to fit on one line of the diagram\n"
                 "Inventory-->>Order: ack\n"
                 "opt may happen\n"
@@ -101,9 +101,9 @@ class TestDiagramStructure(unittest.TestCase):
         with self.assertRaises(ValidationError) as ctx:
             self._check(
                 "sequenceDiagram\n"
-                'participant Order as "Order: Process"\n'
-                'participant Warehouse as "Warehouse: Store"\n'
-                'participant Inventory as "Inventory: Receive"\n'
+                'participant Order as "Order"\n'
+                'participant Warehouse as "Warehouse"\n'
+                'participant Inventory as "Inventory"\n'
                 "alt choice\n"
                 "Order->>Warehouse: one\n"
                 "else other\n"
@@ -118,8 +118,8 @@ class TestDiagramStructure(unittest.TestCase):
         with self.assertRaises(ValidationError) as ctx:
             self._check(
                 "sequenceDiagram\n"
-                'participant Order as "Order: Process"\n'
-                'participant Inventory as "Inventory: Receive"\n'
+                'participant Order as "Order"\n'
+                'participant Inventory as "Inventory"\n'
                 "Order->>Inventory: outcome\n"
                 "Inventory-->>Order: ack\n"
                 "opt may happen\n"
@@ -134,8 +134,8 @@ class TestDiagramStructure(unittest.TestCase):
         with self.assertRaises(ValidationError) as ctx:
             self._check(
                 "sequenceDiagram\n"
-                'participant Order as "Order: Process"\n'
-                'participant Inventory as "Inventory: Receive"\n'
+                'participant Order as "Order"\n'
+                'participant Inventory as "Inventory"\n'
                 "Order->>Inventory: start\n"
                 "Inventory-->>Order: ack\n"
                 "opt may happen\n"
@@ -150,8 +150,8 @@ class TestDiagramStructure(unittest.TestCase):
         with self.assertRaises(ValidationError) as ctx:
             self._check(
                 "sequenceDiagram\n"
-                'participant Order as "Order: Process"\n'
-                'participant Inventory as "Inventory: Receive"\n'
+                'participant Order as "Order"\n'
+                'participant Inventory as "Inventory"\n'
                 "Order->>Inventory: start\n"
                 "Inventory-->>Order: ack\n"
                 "opt may happen\n"
@@ -166,8 +166,8 @@ class TestDiagramStructure(unittest.TestCase):
         with self.assertRaises(ValidationError) as ctx:
             self._check(
                 "sequenceDiagram\n"
-                'participant Order as "Order: Process"\n'
-                'participant Inventory as "Inventory: Receive"\n'
+                'participant Order as "Order"\n'
+                'participant Inventory as "Inventory"\n'
                 "Order->>Inventory: start\n"
                 "Inventory-->>Order: ack"
             )
@@ -178,7 +178,7 @@ class TestDiagramStructure(unittest.TestCase):
         with self.assertRaises(ValidationError) as ctx:
             self._check(
                 "sequenceDiagram\n"
-                'participant Order as "Order: Process"\n'
+                'participant Order as "Order"\n'
                 "opt may happen\n"
                 "Order->>Ghost: start\n"
                 "end"
@@ -194,8 +194,8 @@ class TestDiagramStructure(unittest.TestCase):
         )
         _validate_diagram_structure(
             "sequenceDiagram\n"
-            'participant Order as "Order: Process"\n'
-            'participant Attendees as "Meeting attendees: Receive"\n'
+            'participant Order as "Order"\n'
+            'participant Attendees as "Meeting attendees"\n'
             "Order->>Attendees: start\n"
             "Attendees-->>Order: ack\n"
             "opt may happen\n"
@@ -212,8 +212,8 @@ class TestDiagramStructure(unittest.TestCase):
         outputs[0] = outputs[0].model_copy(update={"consumer": "My team"})
         _validate_diagram_structure(
             "sequenceDiagram\n"
-            'participant Order as "Order: Process"\n'
-            'participant Team as "Team: Receive"\n'
+            'participant Order as "Order"\n'
+            'participant Team as "Team"\n'
             "Order->>Team: start\n"
             "Team-->>Order: ack\n"
             "opt may happen\n"
@@ -232,8 +232,8 @@ class TestDiagramStructure(unittest.TestCase):
         )
         _validate_diagram_structure(
             "sequenceDiagram\n"
-            'participant Order as "Order: Process"\n'
-            'participant Attendees as "Meeting attendees: Deliver"\n'
+            'participant Order as "Order"\n'
+            'participant Attendees as "Meeting attendees"\n'
             "Order->>Attendees: start\n"
             "Attendees-->>Order: ack\n"
             "opt may happen\n"
@@ -252,8 +252,8 @@ class TestDiagramStructure(unittest.TestCase):
         )
         _validate_diagram_structure(
             "sequenceDiagram\n"
-            'participant Order as "Order: Process"\n'
-            'participant AttendeesAndBoss as "Meeting Attendees and Boss: Receive"\n'
+            'participant Order as "Order"\n'
+            'participant AttendeesAndBoss as "Meeting Attendees and Boss"\n'
             "Order->>AttendeesAndBoss: start\n"
             "opt may happen\n"
             "Order->>AttendeesAndBoss: more\n"
@@ -268,8 +268,8 @@ class TestDiagramStructure(unittest.TestCase):
         with self.assertRaises(ValidationError) as ctx:
             self._check(
                 "sequenceDiagram\n"
-                'participant Ghost as "Ghost: Haunt"\n'
-                'participant Order as "Order: Process"\n'
+                'participant Ghost as "Ghost"\n'
+                'participant Order as "Order"\n'
                 "Ghost->>Order: start\n"
                 "Order-->>Ghost: ack\n"
                 "opt may happen\n"
@@ -288,8 +288,8 @@ class TestDiagramRepair(unittest.TestCase):
     def test_a_self_loop_outcome_is_repaired_to_the_consumer(self):
         diagram = (
             "sequenceDiagram\n"
-            'participant Order as "Order: Process"\n'
-            'participant Inventory as "Inventory: Receive"\n'
+            'participant Order as "Order"\n'
+            'participant Inventory as "Inventory"\n'
             "Order->>Order: start\n"
             "Inventory-->>Order: ack\n"
             "opt may happen\n"
@@ -314,8 +314,8 @@ class TestDiagramRepair(unittest.TestCase):
 
         diagram = (
             "sequenceDiagram\n"
-            'participant Order as "Order: Process"\n'
-            'participant Inventory as "Inventory: Receive"\n'
+            'participant Order as "Order"\n'
+            'participant Inventory as "Inventory"\n'
             "Order->>Order: start\n"
             "Inventory-->>Order: ack\n"
             "opt may happen\n"

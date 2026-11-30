@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import override
+
+from pydantic import Field
+
+from chat_workflow.rendering import Renderable, RenderContext, plain_type
 
 __all__ = ["StructField"]
 
-class StructField(BaseModel):
+class StructField(Renderable):
     """A single field in the generated Pydantic model.
 
     Describes the field's name, Python type expression, and any Pydantic
@@ -45,3 +49,12 @@ class StructField(BaseModel):
             "spec's field description."
         ),
     )
+
+    @override
+    def render(self, context: RenderContext) -> str:
+        """Say the field in the domain's words, with its plain-language type."""
+        hint = self.field_type_hint or plain_type(self.type_expr)
+        name = self.name.replace("_", " ")
+        if self.field_description:
+            return f"{name}: {self.field_description} ({hint})"
+        return f"{name}: {hint}"

@@ -22,7 +22,7 @@ def generate_reviewed_criteria(
         echo_criteria(
             criteria,
             title="Current criteria:",
-            echo=session.io.echo,
+            echo=session.say,
         )
 
         refined = refine(

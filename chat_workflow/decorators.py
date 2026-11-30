@@ -4,16 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from functools import wraps
+from pathlib import Path
 from typing import Annotated, Any, get_args, get_origin
 
 from pydantic import BaseModel, TypeAdapter
 
 from .atomic_workflow import AtomicWorkflow
 from .atomic_workflow_config import AtomicWorkflowConfig
-from .confirmation import confirmation_policy, confirms
+from .confirmation import ConfirmationContext
 from .conversation import Conversation
 from .conversation_rules import DEFAULT_RULES as _DEFAULT_CONVERSATION_RULES
 from .exceptions import AtomicWorkflowFailedError
+from .file_artifact import FileArtifact, FileOutput
 from .models import AgentAnswer, FinalAnswer, Success, TurnResult
 from .prompt_builder import build_params_section, format_docstring
 from .streamingdebug import StreamingDebug
@@ -40,6 +42,12 @@ def _is_result_model(return_type: Any) -> bool:
         return True
     inner = _inner_model(return_type)
     return isinstance(inner, type) and issubclass(inner, BaseModel)
+
+
+def _is_file_artifact(return_type: Any) -> bool:
+    """True when the step returns a file rather than a JSON result."""
+    inner = _inner_model(return_type)
+    return isinstance(inner, type) and issubclass(inner, FileArtifact)
 
 
 def _build_checklist_section(rules: dict[str, str]) -> str:
@@ -81,6 +89,31 @@ def _output_defs(return_type: Any) -> frozenset[str]:
     return frozenset(schema.get("$defs", {}))
 
 
+# lucidlint: ignore long-param-list,record-shape the file step setup is one helper; its inputs are per-step
+def _file_output_for(
+    function_name: str,
+    return_type: Any,
+    kwargs: dict[str, Any],
+    output_path: Any,
+    chat: bool,
+) -> FileOutput | None:
+    """The file sink when the step returns a file artifact."""
+    if not _is_file_artifact(return_type):
+        return None
+    if chat:
+        raise TypeError(
+            f"File step '{function_name}' must be chat=False: a file step "
+            "writes one content, it does not hold a conversation."
+        )
+    artifact_type = _inner_model(return_type)
+    path = (
+        Path(output_path)
+        if output_path is not None
+        else artifact_type.default_path(kwargs)
+    )
+    return FileOutput(artifact_type=artifact_type, path=path)
+
+
 # lucidlint: ignore long-param-list the prompt sections are independent inputs; one call site names each
 def _build_system_prompt(
     raw_func: Callable[..., Any],
@@ -90,6 +123,7 @@ def _build_system_prompt(
     conversation_rules: dict[str, str],
     chat: bool,
     instructions: str | None = None,
+    file_output: FileOutput | None = None,
 ) -> str:
     """Build the system prompt from the session, the step and its rules.
 
@@ -107,10 +141,21 @@ def _build_system_prompt(
     if docstring:
         sections.append(docstring)
 
+    if file_output is not None:
+        instructions = file_output.artifact_type.content_instructions
+        sections.append(
+            "## File output\n"
+            + file_output.prompt_instructions()
+            + f" The file is {file_output.artifact_type.media_type}."
+            + (f"\n{instructions}" if instructions else "")
+        )
+
     params_section = build_params_section(
         raw_func,
         kwargs,
-        skip_shapes=_output_defs(return_type),
+        skip_shapes=(
+            frozenset() if file_output is not None else _output_defs(return_type)
+        ),
     )
     if params_section:
         sections.append(params_section.strip())
@@ -125,7 +170,8 @@ def _build_system_prompt(
     if validation_section:
         sections.append(validation_section)
 
-    sections.extend(_turn_policy_sections(chat, return_type))
+    if file_output is None:
+        sections.extend(_turn_policy_sections(chat, return_type))
 
     return "\n\n".join(sections)
 
@@ -201,9 +247,10 @@ def _setup_atomic_workflow(
     chat: bool,
     tools: Any = (),
     deps: Any = None,
-    single_turn: bool = False,
     step_name: str = "step",
     step_inputs: dict[str, Any] | None = None,  # lucidlint: ignore record-shape the step's inputs are its parameters
+    confirmation: ConfirmationContext | None = None,
+    file_output: FileOutput | None = None,
 ) -> AtomicWorkflow:
     """Create and configure an AtomicWorkflow on the session's transcript.
 
@@ -214,13 +261,38 @@ def _setup_atomic_workflow(
     conversation again.
     """
     budget = getattr(session, "budget", None) or TurnBudget(DEFAULT_SESSION_MAX_TURNS)
+    start = len(session.state.messages)
+    output_type = (
+        file_output.output_type
+        if file_output is not None
+        else AgentAnswer[actual_return_type]
+    )
+    final_output_type = (
+        file_output.final_output_type
+        if file_output is not None
+        else FinalAnswer[actual_return_type]
+    )
+    step_tools = list(tools)
+    if file_output is not None and file_output.transport == "tool":
+        step_tools.append(file_output.tool())
+
     conversation = Conversation(
         model=session.config.model,
         provider=session.config.provider,
         instructions=system_prompt,
-        output_type=AgentAnswer[actual_return_type],
-        final_output_type=FinalAnswer[actual_return_type],
-        messages=conversation_messages(session.state.messages) if chat else [],
+        output_type=output_type,
+        final_output_type=final_output_type,
+        messages=(
+            conversation_messages(
+                session.state.messages,
+                segments=session.state.segments,
+                level_only=True,
+            )
+            if chat
+            else []
+        ),
+        transcript=session.state.messages,
+        start=start,
         api_base=session.config.api_base,
         api_key_env=session.config.api_key_env,
         output_retries=getattr(session.config, "max_retries", 2),
@@ -233,8 +305,11 @@ def _setup_atomic_workflow(
         # A scripted model for tests; production leaves this None and builds
         # the real one from the provider fields above.
         model_client=getattr(session.config, "model_client", None),
-        tools=tools,
+        tools=step_tools,
         deps=deps,
+        file_mode=(
+            file_output is not None and file_output.transport != "structured"
+        ),
     )
 
     def _on_success(response: Success[Any]) -> TurnResult[Any]:
@@ -243,11 +318,10 @@ def _setup_atomic_workflow(
     return AtomicWorkflow(
         config=AtomicWorkflowConfig(
             system_prompt=system_prompt,
-            response_model=AgentAnswer[actual_return_type],
-            final_response_model=FinalAnswer[actual_return_type],
+            response_model=output_type,
+            final_response_model=final_output_type,
             max_turns=budget.max_turns,
             budget=budget,
-            single_turn=single_turn,
             step_name=step_name,
             step_inputs=step_inputs,
             initial_messages=None,
@@ -266,39 +340,31 @@ def _setup_atomic_workflow(
             extra_headers=getattr(session.config, "extra_headers", None),
             temperature=getattr(session.config, "temperature", None),
             conversation=conversation,
+            confirmation=confirmation,
+            file_output=file_output,
         ),
         chat=chat,
     )
 
 
-def _attach_result_behaviour(
+def _attach_result_validator(
     workflow: AtomicWorkflow,
     *,
-    session: Any,
-    result_type: Any,
-    result_transform: Callable[[Any, dict[str, Any]], Any] | None,
-    key: str,
+    result_validator: Callable[[Any, dict[str, Any]], str | None] | None,
 ) -> None:
-    """Give a step the result handling its shape earns: transform, confirm."""
-    if result_transform is not None:
-        workflow.result_transform = result_transform
-    if workflow.chat and confirms(result_type):
-        workflow.confirmation = confirmation_policy(
-            session=session,
-            messages=workflow.messages,
-            key=key,
-        )
+    """Attach the deterministic result check the step declares."""
+    if result_validator is not None:
+        workflow.result_validator = result_validator
 
 
-# lucidlint: ignore closures,long-param-list the closures capture one step's config; a class adds no state
+# lucidlint: ignore closures,long-param-list,large-function the helpers name the phases
 def atomic_workflow(
     func: Callable[..., Any] | None = None,
     *,
     # lucidlint: ignore record-shape the pairs come from the shared rule catalogue
     conversation_validation_rules: list[tuple[str, str]] | None = None,
     chat: bool = True,
-    single_turn: bool = False,
-    result_transform: Callable[[Any, dict[str, Any]], Any] | None = None,
+    result_validator: Callable[[Any, dict[str, Any]], str | None] | None = None,
 ) -> Callable[..., Any]:
     """Auto-orchestrates an LLM atomic workflow using its docstring as system prompt.
 
@@ -307,19 +373,16 @@ def atomic_workflow(
     section is built, so a step cannot also name one of them.
 
     Return type must be a Pydantic model. Docstring supports {param} interpolation.
-    Accepts a ``session`` parameter (:class:`~chat_workflow.session.Session`).
 
     ``chat=False`` means the workflow has no user conversation: a ``continue``
     is fed back as an in-context correction and retried within the turn budget.
     A chat-on step's result is shown and confirmed in its own conversation.
 
-    ``single_turn=True`` is a one-turn text step: a ``continue`` is not
-    offered, so it completes without asking the user. The opening turn is the
-    one-turn turn; a correction after a rejection may continue.
 
-    ``result_transform`` normalises the model's result before it is shown or
-    returned. Use it for a value the inputs already fixed — an agreed name —
-    not for a second model turn.
+    ``result_validator`` checks the model's result against the step's inputs
+    and returns the error the model must correct, or None. The error is fed
+    back as a framework turn; the wrong draft is never shown.
+
     """
     author_rules = conversation_validation_rules or []
     merged_rules: dict[str, str] = dict(_DEFAULT_CONVERSATION_RULES)
@@ -337,6 +400,7 @@ def atomic_workflow(
             # the params section.
             tools = kwargs.pop("tools", ())
             deps = kwargs.pop("deps", None)
+            output_path = kwargs.pop("output_path", None)
 
             if session is None:
                 raise TypeError(
@@ -353,6 +417,10 @@ def atomic_workflow(
                     "a list of one"
                 )
 
+            file_output = _file_output_for(
+                f.__name__, actual_return_type, kwargs, output_path, chat
+            )
+
             system_prompt = _build_system_prompt(
                 raw_func,
                 kwargs,
@@ -360,6 +428,7 @@ def atomic_workflow(
                 conversation_rules=merged_rules,
                 chat=chat,
                 instructions=session.instructions,
+                file_output=file_output,
             )
             if getattr(session, "budget", None) is None:
                 # A step called directly, outside SessionComponent, owns the
@@ -379,13 +448,17 @@ def atomic_workflow(
                 deps=deps,
                 step_name=f.__name__,
                 step_inputs=dict(kwargs),
+                confirmation=ConfirmationContext(
+                    io=session.device,
+                    confirmed=session.state.confirmed,
+                    key=raw_func.__qualname__,
+                    result_type=actual_return_type,
+                ),
+                file_output=file_output,
             )
-            _attach_result_behaviour(
+            _attach_result_validator(
                 workflow,
-                session=session,
-                result_type=actual_return_type,
-                result_transform=result_transform,
-                key=raw_func.__qualname__,
+                result_validator=result_validator,
             )
             result = session.run(workflow=workflow, chat=chat)
             state.initial_result = result
@@ -401,7 +474,6 @@ def atomic_workflow(
         for marker in ("_is_workflow", "_is_workflow_step"):
             setattr(wrapper, marker, attached)
         wrapper._chat = chat  # type: ignore[attr-defined]  # the step decorator attaches this metadata
-        wrapper._single_turn = single_turn  # type: ignore[attr-defined]  # the step decorator attaches this metadata
         wrapper.__conversation_rules__ = merged_rules  # type: ignore[attr-defined]  # the step decorator attaches this metadata
         return wrapper
 

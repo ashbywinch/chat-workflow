@@ -17,7 +17,7 @@ from tests.conftest import FakeConfig
 
 
 class _FakeIO:
-    def echo(self, message: str) -> None:
+    def display(self, message: str) -> None:
         pass
 
     def prompt(self, label: str) -> str:

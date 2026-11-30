@@ -1,13 +1,20 @@
-"""Tests for Component and ComponentSourceCode LLMValidated validation rules."""
+"""Tests for Component and ComponentSourceCode validation.
+
+The LLM-judged rules are exercised by the eval suite. Here we test the
+deterministic validators and the rule catalogue they are drawn from.
+"""
 
 import unittest
 from pathlib import Path
+from typing import override
+
+from pydantic import ValidationError
 
 from workflows.workflow import ComponentSourceCode
 from workflows.workflow.component import Component
 
 
-class TestComponentValidation(unittest.TestCase):
+class TestComponentRuleCatalogue(unittest.TestCase):
     def test_component_collects_metadata_rules(self):
         """Component validates its own metadata (name, purpose, expert_role)."""
         rules = Component.collect_all_rules()
@@ -39,55 +46,46 @@ class TestComponentValidation(unittest.TestCase):
             "Should validate the @atomic_workflow_step method's docstring quality",
         )
 
-    def test_valid_component_passes_validation(self):
-        """A properly constructed Component should not raise."""
-        c = Component.model_construct(
-            name="Test",
-            purpose="Test",
-            code_path=Path("test.py"),
-            model_class="TestModel",
-            expert_role="Test Expert",
-            component_type="artifact_producing",
-            owner_role="Owner",
+
+class TestComponentSingleResponsibility(unittest.TestCase):
+    """The deterministic 'also' guard runs even when the LLM judge is off."""
+
+    @override
+    def setUp(self) -> None:
+        self._saved_skip = Component._skip_llm_validation
+        Component._skip_llm_validation = True
+        self.addCleanup(
+            setattr, Component, "_skip_llm_validation", self._saved_skip
         )
-        self.assertEqual(c.name, "Test")
 
-    # --- Programmatic validation rules ---
-
-    def _make_component(self, purpose: str) -> Component:
-        """Helper to construct a Component with a given purpose."""
-        return Component.model_construct(
+    def _component(self, purpose: str) -> Component:
+        return Component(
             name="TestComponent",
             purpose=purpose,
             code_path=Path("test.py"),
             model_class="TestModel",
             expert_role="Domain Expert",
-            component_type="artifact_producing",
+            document="a report",
             owner_role="Owner",
         )
 
-    def test_purpose_with_and_has_a_single_responsibility_rule(self):
-        """Purpose containing 'and' should be rejected (single responsibility)."""
-        self._make_component(
-            purpose="Manages user authentication and handles profile management",
-        )
-        rules = Component.collect_all_rules()
-        purpose_rule = [r for r in rules if "single responsibility" in r.lower() or "one sentence" in r.lower()]
-        self.assertTrue(len(purpose_rule) > 0, "Should have a single responsibility rule")
+    def test_a_valid_component_is_accepted(self):
+        component = self._component("Processes customer invoices end to end")
 
-    def test_purpose_with_also_has_a_single_responsibility_rule(self):
-        """Purpose containing 'also' should be rejected (single responsibility)."""
-        self._make_component(
-            purpose="Manages user authentication also handles profile management",
-        )
-        rules = Component.collect_all_rules()
-        purpose_rule = [r for r in rules if "single responsibility" in r.lower() or "one sentence" in r.lower()]
-        self.assertTrue(len(purpose_rule) > 0, "Should have a single responsibility rule")
+        self.assertEqual(component.purpose, "Processes customer invoices end to end")
 
-    def test_purpose_without_and_or_also_passes(self):
-        """Purpose without 'and' or 'also' should pass validation."""
-        c = self._make_component(purpose="Manages user authentication")
-        self.assertEqual(c.purpose, "Manages user authentication")
+    def test_a_purpose_with_also_is_rejected(self):
+        with self.assertRaises(ValidationError):
+            self._component(
+                "Manages user authentication also handles profile management"
+            )
+
+    def test_a_purpose_with_and_is_accepted(self):
+        """'and' joins one responsibility's parts; only 'also' adds another."""
+        purpose = "Manages user authentication and profile settings"
+        component = self._component(purpose)
+
+        self.assertEqual(component.purpose, purpose)
 
 
 if __name__ == "__main__":

@@ -67,6 +67,12 @@ Chat Workflow is a Python library that can be used to write workflows. Workflows
 
 ## Critical Agent Information
 
+### Domain vocabulary
+
+Read [domain concepts](docs/reference/domain-concepts.md) before naming
+anything in code, prompts or documentation. Do not use **part**, **stage**,
+**phase** or **playbook** as domain terms.
+
 ### Before Starting Work
 
 The decision tree above routes by your primary goal. But subtasks within a
@@ -175,6 +181,7 @@ Do not re-run the eval suite just to see something you already captured. Before 
 | [Example: Evaluation Criteria](docs/users/example-evaluation-criteria.md) | Complete sample workflow walkthrough | Learning by example |
 | [Workflow Author Guide](docs/workflow-authors/workflow-author-guide.md) | Building new conversation flows | Developers creating workflows |
 | [Contributor Guide](docs/contributors/contributor-guide.md) | Developing the framework itself | Library contributors |
+| [Domain Concepts](docs/reference/domain-concepts.md) | The domain vocabulary: component, step, artifact (kind/instance), brief | All contributors |
 | [Writing Documentation Guide](docs/writing-documentation.md) | Principles for creating and updating docs | Documentation authors |
 | [Documentation Structure](docs/documentation-structure.md) | The required doc set and folder layout | Documentation authors |
 | [Testing Guide](docs/contributors/testing.md) | Testing strategy and patterns | Quality assurance |

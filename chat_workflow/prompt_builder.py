@@ -37,7 +37,7 @@ __all__ = [
 # appear in the auto-generated parameters section of the system prompt.
 # ``max_turns`` is an orchestration knob, not content; the model cannot use it.
 _INTERNAL_PARAMS: frozenset[str] = frozenset(
-    {"session", "debug", "self", "cls", "max_turns", "tools", "deps"}
+    {"session", "debug", "self", "cls", "max_turns", "tools", "deps", "output_path"}
 )
 
 

@@ -26,7 +26,7 @@ __all__ = ["TyperUserIO", "handle_error"]
 
 class TyperUserIO(UserIO):
     @override
-    def echo(self, message: str) -> None:
+    def display(self, message: str) -> None:
         typer.echo(message)
 
     @staticmethod

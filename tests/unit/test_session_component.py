@@ -29,7 +29,7 @@ class _IO(UserIO):
         self.prompts: list[str] = []
 
     @override
-    def echo(self, message: str) -> None:
+    def display(self, message: str) -> None:
         self.echoes.append(message)
 
     @override
@@ -40,16 +40,6 @@ class _IO(UserIO):
 
 def _session() -> Session:
     return Session(io=_IO(), state=SessionLog(), config=FakeConfig())
-
-
-class _Draft:
-    """A minimal Renderable: what the user sees is its text."""
-
-    def __init__(self, text: str) -> None:
-        self.text = text
-
-    def render(self, context) -> str:
-        return self.text
 
 
 class TestRecursiveSession(unittest.TestCase):
@@ -63,7 +53,7 @@ class TestRecursiveSession(unittest.TestCase):
         self.assertEqual(root.children, [child])
         self.assertEqual(child.state.messages, [])
         self.assertEqual(child.instructions, "the brief")
-        self.assertIs(child.raw_io, root.raw_io)
+        self.assertIs(child.device, root.device)
         self.assertIs(child.config, root.config)
         self.assertEqual(child.title, "Meeting")
         self.assertIsNot(child.state, root.state)
@@ -80,6 +70,17 @@ class TestRecursiveSession(unittest.TestCase):
         )
         self.assertIs(root.child(grandchild.id), grandchild)
 
+    def test_the_device_is_read_only_and_not_a_step_api(self):
+        io = _IO()
+        session = Session(io=io, state=SessionLog(), config=FakeConfig())
+
+        self.assertIs(session.device, io)
+        self.assertFalse(hasattr(session, "io"))
+        self.assertFalse(hasattr(session, "raw_io"))
+        descriptor = type(session).device
+        self.assertIsInstance(descriptor, property)
+        self.assertIsNone(descriptor.fset)
+
     def test_say_appends_an_assistant_turn_and_echoes(self):
         io = _IO()
         session = Session(io=io, state=SessionLog(), config=FakeConfig())
@@ -88,55 +89,6 @@ class TestRecursiveSession(unittest.TestCase):
 
         self.assertEqual(len(session.state.messages), 1)
         self.assertTrue(any("Hi there!" in echo for echo in io.echoes))
-
-    def test_propose_renders_and_says_a_non_empty_result(self):
-        session = _session()
-
-        from workflows.workflow.models.process_definition import (
-            ProcessDefinition,
-            ProcessStage,
-        )
-
-        session.propose(
-            ProcessDefinition(
-                stages=[ProcessStage(name="Capture", steps=["Scribble"])],
-                participants=["You"],
-                orchestrating_component="You",
-            )
-        )
-
-        self.assertTrue(
-            any("1 — Capture" in str(m) for m in session.state.messages)
-        )
-
-    def test_propose_says_nothing_for_an_empty_list(self):
-        session = _session()
-
-        session.propose([])
-
-        self.assertEqual(session.state.messages, [])
-
-    def test_a_proposal_is_one_turn_with_one_question(self):
-        session = _session()
-
-        session.propose([_Draft("first"), _Draft("second")], note="The rest stays as we agreed.")
-
-        text = str(session.state.messages[-1])
-        self.assertEqual(len(session.state.messages), 1)
-        self.assertIn("Here's what I've got so far", text)
-        self.assertIn("first", text)
-        self.assertIn("The rest stays as we agreed.", text)
-        self.assertEqual(text.count("?"), 1)
-
-    def test_a_changed_proposal_asks_about_the_change(self):
-        session = _session()
-
-        session.propose([_Draft("first")], changed=True)
-
-        text = str(session.state.messages[-1])
-        self.assertIn("Here's what I've changed", text)
-        self.assertIn("Is that the change you meant?", text)
-
 
 class TestCompletion(unittest.TestCase):
     """A success carries the result; there is no success message to read."""

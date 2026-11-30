@@ -26,7 +26,7 @@ from chat_workflow.transcript import conversation_messages, render_call_trace
 
 class _IO(UserIO):
     @override
-    def echo(self, message: str) -> None:
+    def display(self, message: str) -> None:
         pass
 
     @override
@@ -53,7 +53,7 @@ class TestCallTrace(unittest.TestCase):
             TranscriptSegment(
                 0,
                 2,
-                step="_gather_notes",
+                step="a_step",
                 inputs={"process_description": ""},
                 output={"notes": "Team events are chaos"},
             ),
@@ -69,7 +69,7 @@ class TestCallTrace(unittest.TestCase):
 
         trace = render_call_trace(
             _session(log),
-            result={"stages": ["Find a time"]},
+            result={"steps": ["Find a time"]},
             given={"context": "team events"},
             title="generate_from_chat",
         )
@@ -77,11 +77,11 @@ class TestCallTrace(unittest.TestCase):
         self.assertIn("Call trace: generate_from_chat", trace)
         self.assertIn("Input:\n  {\n    \"context\": \"team events\"", trace)
 
-        self.assertIn("→ _gather_notes (chat)", trace)
+        self.assertIn("→ a_step (chat)", trace)
         self.assertIn('"process_description": ""', trace)
         self.assertIn("[user]\n    Team events are chaos", trace)
         self.assertIn('"notes": "Team events are chaos"', trace)
-        self.assertIn("← _gather_notes", trace)
+        self.assertIn("← a_step", trace)
 
         # The composite's own proposal and the user's reply sit at the caller
         # level, not inside either step.
@@ -92,7 +92,7 @@ class TestCallTrace(unittest.TestCase):
         self.assertIn("Conversation:\n    (chat-off; no user turns)", trace)
         self.assertIn('"text": "I have what I need."', trace)
 
-        self.assertIn("Result:\n  {\n    \"stages\": [", trace)
+        self.assertIn("Result:\n  {\n    \"steps\": [", trace)
 
     def test_inherited_history_is_only_the_visible_conversation(self):
         """The next step gets user text, assistant text and continue questions.
@@ -159,6 +159,28 @@ class TestCallTrace(unittest.TestCase):
         self.assertIn("Conversation:\n    (no turns)", trace)
         self.assertIn("Output:\n    (none)", trace)
 
+
+class TestLevelOnlyContext(unittest.TestCase):
+    def test_a_nested_step_conversation_is_not_replayed_to_its_sibling(self):
+        messages = [
+            ModelResponse(parts=[TextPart("greeting")]),
+            ModelRequest.user_text_prompt("hello"),
+            ModelResponse(parts=[TextPart("child question")]),
+            ModelRequest.user_text_prompt("child answer"),
+            ModelResponse(parts=[TextPart("summary")]),
+        ]
+        segments = [TranscriptSegment(start=2, end=4, step="child")]
+
+        visible = conversation_messages(
+            messages, segments=segments, level_only=True
+        )
+
+        text = " ".join(str(message) for message in visible)
+        self.assertIn("greeting", text)
+        self.assertIn("hello", text)
+        self.assertIn("summary", text)
+        self.assertNotIn("child question", text)
+        self.assertNotIn("child answer", text)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

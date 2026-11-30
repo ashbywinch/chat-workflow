@@ -17,7 +17,6 @@ from workflows.workflow.component_spec import ComponentSpec
 from workflows.workflow.models import (
     Deliverable,
     ProcessDefinition,
-    ProcessStage,
     Resource,
 )
 
@@ -108,11 +107,7 @@ def weekly_menu_deliverable() -> Deliverable:
 
 def meal_planning_analysis() -> ProcessDefinition:
     return ProcessDefinition(
-        stages=[
-            ProcessStage(name="Planning", steps=["Plan meals"]),
-            ProcessStage(name="Shopping", steps=["Shop"]),
-            ProcessStage(name="Cooking", steps=["Cook", "Review"]),
-        ],
+        steps=["Plan meals", "Shop", "Cook", "Review"],
         orchestrating_component="Home Cook (You)",
         participants=["Cook", "Family Members"],
     )
@@ -120,13 +115,11 @@ def meal_planning_analysis() -> ProcessDefinition:
 
 def meeting_analysis() -> ProcessDefinition:
     return ProcessDefinition(
-        stages=[
-            ProcessStage(name="Note-taking", steps=["Take meeting notes"]),
-            ProcessStage(
-                name="Review & Clarify",
-                steps=["Review notes for clarity", "Identify action items"],
-            ),
-            ProcessStage(name="Draft Minutes", steps=["Write minutes draft"]),
+        steps=[
+            "Take meeting notes",
+            "Review notes for clarity",
+            "Identify action items",
+            "Write minutes draft",
         ],
         orchestrating_component="Meeting Minutes Coordinator",
         participants=["Meeting Attendees", "Note Taker", "Reviewers"],
@@ -145,7 +138,7 @@ def weekly_meal_plan_spec() -> ComponentSpec:
             "Creates and updates the weekly meal plan (including the associated "
             "grocery list) for one week. Does not include shopping or cooking."
         ),
-        component_type="artifact_producing",
+        document="a report",
         owner_role="Home Cook (You)",
         incidental_notes="",
     )
@@ -167,7 +160,7 @@ def minutes_draft_spec() -> ComponentSpec:
             "follow-up communications."
         ),
         required_inputs=["meeting_notes", "attendee_list"],
-        component_type="artifact_producing",
+        document="a report",
         owner_role="Note Taker",
         incidental_notes=(
             "The user typically takes sketchy notes during meetings and needs "
@@ -190,7 +183,7 @@ def meeting_minutes_spec() -> ComponentSpec:
             "preparation or post-meeting follow-up tracking."
         ),
         required_inputs=["Raw meeting notes", "Attendee list"],
-        component_type="artifact_producing",
+        document="a report",
         owner_role="Note Taker",
         incidental_notes="",
     )

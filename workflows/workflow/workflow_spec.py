@@ -103,14 +103,14 @@ def _validate_diagram_structure(
     if not participants:
         raise ValidationError(
             'The diagram declares no participants. Declare each one as '
-            '`participant <Path> as "<Component Path>: <Playbook>"`.'
+            '`participant <Path> as "<Component Path>"`.'
         )
     undeclared = sorted({name for source, target, _ in arrows for name in (source, target)} - set(participants))
     if undeclared:
         raise ValidationError(
             "The diagram uses participant(s) that are not declared: "
             + ", ".join(undeclared)
-            + '. Declare each as `participant <Path> as "<Component Path>: <Playbook>"`.'
+            + '. Declare each as `participant <Path> as "<Component Path>"`.'
         )
     if not arrows:
         raise ValidationError(
@@ -144,7 +144,7 @@ def _validate_diagram_structure(
         | {_normalise_name(resource.source) for resource in inputs}
     )
     for label in participants.values():
-        path = label.split(":", 1)[0].strip()
+        path = label.strip()
         if not _matches_known(path, known):
             raise ValidationError(
                 f"The participant '{path}' is not a component, a component's "
@@ -159,7 +159,7 @@ def _validate_diagram_structure(
         alias
         for alias, label in participants.items()
         if any(
-            _matches_known(label.split(":", 1)[0].strip(), {consumer})
+            _matches_known(label.strip(), {consumer})
             for consumer in consumers
         )
     }
@@ -180,7 +180,7 @@ def _validate_diagram_structure(
             "The last message is a self-loop. Send the outcome to the "
             "participant who receives the work, not back to the same one."
         )
-    target_path = participants[target].split(":", 1)[0].strip()
+    target_path = participants[target].strip()
     if consumers and any(
         _matches_known(target_path, {consumer}) for consumer in consumers
     ):
@@ -265,9 +265,9 @@ _GENERIC_PARTICIPANTS = frozenset(
 def _repair_generic_participants(diagram: str, components: Any, outputs: Any) -> str:
     """Give a participant that is a pronoun a real component or consumer name.
 
-    The model sometimes writes `participant You as "You: Note-taker"`. The
-    contract requires a component or artifact path; the alias can stay, so
-    only the label's path is replaced.
+    The model sometimes writes `participant You as "You"`. The contract
+    requires a component or artifact path; the alias can stay, so only the
+    label's path is replaced.
     """
     component_names = [
         name
@@ -282,16 +282,13 @@ def _repair_generic_participants(diagram: str, components: Any, outputs: Any) ->
             lines.append(line)
             continue
         alias, label = match.group("alias"), match.group("label")
-        path, _, playbook = label.partition(":")
-        if path.strip().casefold() not in _GENERIC_PARTICIPANTS:
+        path = label.strip()
+        if path.casefold() not in _GENERIC_PARTICIPANTS:
             lines.append(line)
             continue
         # A component or artifact path is always safe. The consumer can be
         # the user ("I", "You"), which would still fail the contract.
-        replacement = component
-        lines.append(
-            f'    participant {alias} as "{replacement}: {playbook.strip() or "Receive"}"'
-        )
+        lines.append(f'    participant {alias} as "{component}"')
     return "\n".join(lines)
 
 
@@ -319,7 +316,7 @@ def _repair_diagram_outcome(diagram: str, outputs: Any, components: Any = None) 
         (
             alias
             for alias, label in participants.items()
-            if _matches_known(label.split(":", 1)[0].strip(), {consumer_norm})
+            if _matches_known(label.strip(), {consumer_norm})
         ),
         None,
     )
@@ -327,7 +324,7 @@ def _repair_diagram_outcome(diagram: str, outputs: Any, components: Any = None) 
         consumer_alias = "Consumer"
         while consumer_alias in participants:
             consumer_alias += "X"
-        lines.append(f'    participant {consumer_alias} as "{consumer}: Receive"')
+        lines.append(f'    participant {consumer_alias} as "{consumer}"')
 
     arrows = [
         (match.group("source"), match.group("target"))
@@ -381,8 +378,8 @@ def _fallback_diagram(components: Any, outputs: Any) -> str:
     return "\n".join(
         [
             "sequenceDiagram",
-            f'    participant {component_alias} as "{component}: Produce"',
-            f'    participant {consumer_alias} as "{consumer}: Receive"',
+            f'    participant {component_alias} as "{component}"',
+            f'    participant {consumer_alias} as "{consumer}"',
             f"    {component_alias}->>{component_alias}: {work}",
             "    opt Review needed",
             f"        {component_alias}->>{consumer_alias}: Send the draft",
@@ -420,10 +417,10 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         ...,
         description=(
             "Mermaid sequence diagram as text (sequenceDiagram format). "
-            "Participants are declared as `ComponentPath as \"Component Path: "
-            "Playbook Name\"`: the component or artifact path, then a short "
-            "label for the playbook it acts in (for example `participant "
-            "MinutesDraft as \"Minutes Draft: Draft\"`)."
+            "Participants are declared as `ComponentPath as \"Component Path\"`: "
+            "the path is one word; the quoted display name carries the spaces "
+            "(for example `participant MinutesDraft as \"Minutes Draft\"`). "
+            "A step is an arrow, not a participant."
         ),
         min_length=1,
     )
@@ -472,7 +469,7 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
             raise ValueError("diagram must not include classDef or styling directives")
 
         # The participant naming contract is mechanical, so it is checked here
-        # rather than by the LLM judge: `<Path> as "<Component Path>: <Playbook>"`.
+        # rather than by the LLM judge: `<Path> as "<Component Path>"`.
         participant = re.compile(r'^\s*participant\s+\w+\s+as\s+"([^"]+)"\s*$')
         generic = {"you", "i", "we", "they", "user", "system", "actor"}
         for line in value.splitlines():
@@ -481,27 +478,22 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
             match = participant.match(line)
             if not match:
                 raise ValueError(
-                    'participant must use `<Path> as "<Component Path>: <Playbook>"`'
+                    'participant must use `<Path> as "<Component Path>"`'
                 )
-            label = match.group(1)
-            if ":" not in label:
+            component_path = match.group(1).strip()
+            if not component_path:
                 raise ValueError(
-                    'participant label must be "<Component Path>: <Playbook>"'
+                    'participant label must name a component or consumer'
                 )
-            component_path, playbook = (part.strip() for part in label.split(":", 1))
-            if not component_path or not playbook:
+            if ":" in component_path:
                 raise ValueError(
-                    'participant label must name both a component and a playbook'
+                    "participant label is the component or consumer, not a "
+                    "playbook; remove the `: <playbook>` part"
                 )
             if component_path.casefold() in generic:
                 raise ValueError(
                     "component path must name a component or artifact, not a "
                     "pronoun or generic label"
-                )
-            if len(playbook.split()) > 3:
-                raise ValueError(
-                    "playbook name must be a short label (one to three words), "
-                    "not an action sentence"
                 )
         return value
 
@@ -552,9 +544,9 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
 
     _validation_rules: ClassVar[list[str]] = [
         "All component names in `components` must be nouns",
-        "A diagram participant label is `path: playbook`; the playbook "
-        "(Produce, Receive) is not part of the component name and does not "
-        "make the name a verb",
+        "A diagram participant is a component, a component's owner, an input "
+        "source, or an output's consumer; the arrows are the steps. A step is "
+        "not a participant.",
         "All component names must be concepts from the user's domain",
         "Every input must be consumed by a component that needs it to make decisions",
     ]
@@ -577,8 +569,8 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         - Start with `sequenceDiagram`.
         - Shape (replace the names with the record's own):
           sequenceDiagram
-              participant Minutes as "Meeting Minutes: Draft"
-              participant Attendees as "Meeting attendees: Receive"
+              participant Minutes as "Meeting Minutes"
+              participant Attendees as "Meeting attendees"
               Minutes->>Minutes: Draft the minutes
               opt Review needed
                   Minutes->>Attendees: Send the draft
@@ -588,11 +580,11 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
           Use only a component, a component's owner, an input's source, an
           output's name, or an output's consumer as a participant. A step is
           an arrow, not a participant.
-        - Declare every participant as `<Path> as "<Component Path>: <Playbook
-          Name>"`: the path is one word with no spaces (`MeetingMinutes`, not
-          `Meeting Minutes`); the quoted display name carries the spaces. Then a
-          short label for the playbook it acts in (for example `participant
-          MinutesDraft as "Minutes Draft: Draft"`).
+        - Declare every participant as `<Path> as "<Component Path>"`: the
+          path is one word with no spaces (`MeetingMinutes`, not `Meeting
+          Minutes`); the quoted display name carries the spaces (for example
+          `participant MinutesDraft as "Minutes Draft"`). The participant is
+          the component or the consumer; a step is an arrow.
         - Show direct handoffs between components when the work simply passes
           from one to the next. Every participant must exchange at least one
           message with another participant: show the hand-off, and end with
@@ -699,9 +691,6 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         workflow = _ensure_inputs_consumed(workflow, inputs)
 
         workflow.materialize_blobs(Path(tmp_dir))
-        diagram_path = workflow.get_blob_path("diagram")
-        if diagram_path:
-            session.io.echo(f"Diagram saved to: {diagram_path}")
 
         for _ in range(max_refinements):
             # A rejected diagram costs turns: the model has to explain what it
@@ -718,8 +707,6 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
 
             workflow = refined
             workflow.materialize_blobs(Path(tmp_dir))
-            if diagram_path:
-                session.io.echo(f"Updated diagram saved to: {diagram_path}")
 
         return workflow
 
@@ -743,20 +730,13 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         ``output_dir`` is the parent directory for generated component files;
         defaults to ``workflows/<component name>/`` under the current directory.
         """
-        session.io.echo("\nLet me understand how it all fits together.")
         analysis = ProcessDefinition.generate_from_chat(
             session=session,
             process_description=process_description,
         )
 
-        manager = analysis.orchestrating_component
-        manages = "manage" if manager.strip().casefold() in {"you", "i", "me"} else "manages"
-        session.io.echo(
-            f"\nGreat — {manager} {manages} this process. Now, what does it produce?"
-        )
         outputs = Deliverable.generate_from_chat(analysis=analysis, session=session)
 
-        session.io.echo("\nNow let's figure out what you have to work with.")
         inputs = Resource.generate_from_chat(deliverables=outputs, session=session)
 
         components, gap_analysis = _resolve_gaps(
@@ -777,23 +757,20 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
             max_refinements=max_refinements,
         )
 
-        session.io.echo(f"\nCreating {len(components)} component(s)...")
         for req in components:
-            session.io.echo(f"  Creating component: {req.name}")
             try:
                 # lucidlint: ignore inline-import component imports this module; deferring breaks the cycle
                 from .component import Component as ComponentModel
 
-                component = ComponentModel.create(
+                ComponentModel.create(
                     requirements=req,
                     session=session,
                     output_dir=output_dir,
                     deliverables=outputs,
                 )
-                session.io.echo(f"  ✓ {req.name} created at {component.code_path}")
             # lucidlint: ignore swallow one component failing is reported and the run continues
             except Exception as e:
-                session.io.echo(f"  ✗ Failed to create {req.name}: {e}")
+                session.say(f"Failed to create {req.name}: {e}")
 
         return workflow
 
@@ -822,11 +799,11 @@ def _capture_incidental_notes(
     """
     result: list[ComponentSpec] = []
     for comp in components:
-        session.io.echo(f"\nAny incidental notes about the '{comp.name}' component?")
-        session.io.echo(
-            "(e.g., internal details, implementation preferences, or constraints the component should follow)"
+        notes = session.prompt(
+            f"Any incidental notes about the '{comp.name}' component? "
+            "(e.g., internal details, implementation preferences, or constraints "
+            "the component should follow)"
         )
-        notes = session.io.prompt(f"Incidental notes for {comp.name}")
         result.append(comp.model_copy(update={"incidental_notes": notes}))
     return result
 
@@ -900,8 +877,8 @@ def _ensure_inputs_consumed(
 
     The diagram model is told to do this, but the invariant is mechanical:
     an unconsumed input belongs to the component that first works on it. Use
-    the first artifact-producing component, or the first component when none
-    is artifact-producing.
+    the first component that produces a document, or the first component when
+    none does.
     """
     if not inputs or not workflow.components:
         return workflow
@@ -914,7 +891,7 @@ def _ensure_inputs_consumed(
         (
             component
             for component in workflow.components
-            if component.component_type == "artifact_producing"
+            if component.document.strip()
         ),
         workflow.components[0],
     )

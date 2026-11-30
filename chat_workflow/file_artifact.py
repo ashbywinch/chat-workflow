@@ -1,0 +1,278 @@
+"""File artifacts: results that are files, not fields in a JSON result.
+
+A structured step returns a Pydantic model and the model fills its fields. A
+file step returns a file: the model writes the file content (text or image
+bytes), the framework writes it to disk, and the step returns a Pydantic
+reference to it. The content never travels as a JSON field, so there is no
+escaping and no array framing.
+"""
+
+# lucidlint: ignore-file class-module the file-artifact family is one cohesive module
+
+from __future__ import annotations
+
+import hashlib
+import re
+from pathlib import Path
+from typing import Any, ClassVar, Self, override
+
+from pydantic import BaseModel, Field
+from pydantic import ValidationError as PydanticValidationError
+from pydantic_ai.messages import BinaryImage
+
+from .exceptions import ValidationError
+from .mixins import LLMValidated
+from .models import AgentAnswer, FinalAnswer
+
+__all__ = [
+    "BinaryFileArtifact",
+    "FileArtifact",
+    "FileOutput",
+    "TextFileArtifact",
+]
+
+
+class _JudgePayload(BaseModel):
+    """The content and metadata the rule judge reads."""
+
+    path: str
+    media_type: str
+    description: str
+    content: str | None = None
+
+
+class FileArtifact(LLMValidated):
+    """A result whose artifact is a file on disk.
+
+    The file content is the model's whole response. The artifact carries the
+    path and metadata; the content is read from disk. A subclass declares the
+    file's extension and media type, its filename convention, and any content
+    validation. ``_validation_rules`` on the subclass judge the file content,
+    not the metadata.
+    """
+
+    path: Path
+    size: int = 0
+    sha256: str = ""
+    description: str = ""
+
+    extension: ClassVar[str] = ""
+    media_type: ClassVar[str] = "application/octet-stream"
+    mode: ClassVar[str] = "text"
+    transport: ClassVar[str] = "text"
+    # Format-specific instructions appended to the file-output prompt.
+    content_instructions: ClassVar[str] = ""
+    _validation_rules_heading: ClassVar[str] = "File content rules"
+
+    @property
+    def content(self) -> str | bytes:
+        """The file content."""
+        return self.path.read_bytes()
+
+    @classmethod
+    # lucidlint: ignore record-shape the step inputs are arbitrary per function
+    def filename(cls, inputs: dict[str, Any]) -> str:
+        """The filename this artifact gets from the step's inputs."""
+        return f"{cls.__name__.lower()}{cls.extension}"
+    @classmethod
+    # lucidlint: ignore record-shape the step inputs are arbitrary per function
+    def default_path(
+        cls, inputs: dict[str, Any], directory: Path | None = None
+    ) -> Path:
+        return (directory or Path.cwd()) / cls.filename(inputs)
+
+    @classmethod
+    def clean_content(cls, content: str) -> str:
+        """The content as stored: the model's response, cleaned of transport."""
+        return content
+
+    @classmethod
+    def validate_content(cls, content: str | bytes) -> str | None:
+        """A deterministic content check; return the error, or None."""
+        return None
+
+    @classmethod
+    def write(
+        cls,
+        content: str | bytes,
+        *,
+        path: Path,
+        description: str = "",
+    ) -> Self:
+        """Write the content and return the artifact.
+
+        The constructor runs the artifact's deterministic and judged rules, so
+        a rejected file raises before the caller sees the artifact.
+        """
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(content, str):
+            content = cls.clean_content(content)
+            path.write_text(content, encoding="utf-8")
+        else:
+            path.write_bytes(content)
+        data = path.read_bytes()
+        try:
+            return cls(
+                path=path,
+                size=len(data),
+                sha256=hashlib.sha256(data).hexdigest(),
+                description=description or (cls.__doc__ or "").strip(),
+            )
+        except PydanticValidationError as exc:
+            raise ValidationError(str(exc)) from exc
+
+    @override
+    def validate_deterministic_rules(self) -> None:
+        """Run the artifact's content check before the LLM judge."""
+        error = self.validate_content(self.content)
+        if error:
+            raise ValidationError(error)
+
+    @override
+    def _judge_payload(self) -> str:
+        """The artifact's content for the rule judge."""
+        return _JudgePayload(
+            path=str(self.path),
+            media_type=self.media_type,
+            description=self.description,
+        ).model_dump_json(indent=2)
+
+
+class TextFileArtifact(FileArtifact):
+    """A file artifact whose content is text."""
+
+    mode: ClassVar[str] = "text"
+
+    @property
+    def text(self) -> str:
+        return self.path.read_text(encoding="utf-8")
+
+    @property
+    @override
+    def content(self) -> str:
+        return self.text
+
+    @classmethod
+    @override
+    def clean_content(cls, content: str) -> str:
+        """Take the file content out of a Markdown fence, if the model added one."""
+        text = content.strip()
+        fenced = re.search(r"```[^\n]*\n(.*?)\n```", text, re.DOTALL)
+        if fenced:
+            text = fenced.group(1).strip("\n")
+        elif text.startswith("```"):
+            lines = text.splitlines()
+            if lines and lines[0].startswith("```"):
+                lines = lines[1:]
+            if lines and lines[-1].strip() == "```":
+                lines = lines[:-1]
+            text = "\n".join(lines).strip("\n")
+        return text + "\n" if text and not text.endswith("\n") else text
+
+    @override
+    def _judge_payload(self) -> str:
+        return _JudgePayload(
+            path=str(self.path),
+            media_type=self.media_type,
+            description=self.description,
+            content=self.text,
+        ).model_dump_json(indent=2)
+
+
+class BinaryFileArtifact(FileArtifact):
+    """A file artifact whose content is bytes (an image, a workbook, a PDF)."""
+
+    mode: ClassVar[str] = "binary"
+
+    @property
+    def data(self) -> bytes:
+        return self.path.read_bytes()
+
+    @property
+    @override
+    def content(self) -> bytes:
+        return self.data
+
+
+class FileContent(BaseModel):
+    """The file content as the model's structured answer."""
+
+    content: str = Field(..., description="The complete file content.")
+
+
+class FileOutput:
+    """The file a file step writes, and the transport that captures it."""
+
+    __slots__ = ("artifact_type", "path", "_parts")
+
+    def __init__(self, *, artifact_type: type[FileArtifact], path: Path) -> None:
+        self.artifact_type = artifact_type
+        self.path = Path(path)
+        self._parts: list[str] = []
+
+    @property
+    def mode(self) -> str:
+        return self.artifact_type.mode
+
+    @property
+    def transport(self) -> str:
+        return self.artifact_type.transport
+
+    @property
+    def output_type(self) -> type:
+        """The model output this file step captures."""
+        if self.transport == "structured":
+            return AgentAnswer[FileContent]
+        if self.mode == "binary":
+            return BinaryImage
+        return str
+
+    @property
+    def final_output_type(self) -> type:
+        if self.transport == "structured":
+            return FinalAnswer[FileContent]
+        return self.output_type
+
+    def reset(self) -> None:
+        self._parts = []
+
+    def append(self, content: str) -> None:
+        self._parts.append(content)
+
+    @property
+    def received(self) -> bool:
+        return bool(self._parts)
+
+    def content(self) -> str:
+        return "".join(self._parts)
+
+    def tool(self) -> Any:
+        """The write tool the model calls with the file content."""
+
+        def write_file(content: str) -> str:
+            """Write the complete file content.
+
+            Call once with the whole file; include every line and its newline.
+            """
+            self._parts = [content]
+            return f"wrote {len(content)} characters"
+
+        return write_file
+
+    def prompt_instructions(self) -> str:
+        if self.transport == "structured":
+            return (
+                "Return the complete file content in the `content` field of "
+                "the success result."
+            )
+        if self.transport == "tool":
+            return (
+                "Call the `write_file` tool once with the complete file "
+                "content. Include every line and its newline; do not split "
+                "the file or put it in a message."
+            )
+        return (
+            "Return the complete contents of the file and nothing else. "
+            "Do not return JSON, an intent, a message, or a Markdown fence."
+        )

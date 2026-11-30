@@ -5,17 +5,17 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
-from chat_workflow.rendering import RenderContext
+from chat_workflow.rendering import Renderable
 
 from .component_domain_spec import ComponentDomainSpec
 from .component_structure import ComponentStructure
 
 
-class ComponentInteractionContext(BaseModel):
+class ComponentInteractionContext(Renderable):
     """What the assistant should prioritize, suggest, and watch for.
 
     This is preference data from the user. The questions are fixed by this
@@ -63,18 +63,6 @@ class ComponentInteractionContext(BaseModel):
         description=("Common pitfalls the assistant should watch for, e.g. 'Users often forget to list attendees'"),
     )
 
-    def render(self, context: RenderContext) -> str:
-        """Say how the assistant proposes to work with the user."""
-        lines: list[str] = []
-        if self.must_prioritize:
-            lines.append("Always cover: " + "; ".join(self.must_prioritize))
-        if self.auto_suggest:
-            lines.append("Suggest: " + "; ".join(self.auto_suggest))
-        if self.tone_preference:
-            lines.append(f"Tone: {self.tone_preference}")
-        if self.user_pain_points:
-            lines.append("Watch for: " + "; ".join(self.user_pain_points))
-        return "\n".join(lines)
 
     @atomic_workflow_step
     @classmethod

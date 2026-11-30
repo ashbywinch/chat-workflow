@@ -11,7 +11,6 @@ from workflows.workflow.component_spec import ComponentSpec
 from workflows.workflow.models import (
     Deliverable,
     ProcessDefinition,
-    ProcessStage,
     Resource,
 )
 from workflows.workflow.models.gap_analysis import GapAnalysis
@@ -165,12 +164,7 @@ class TestJargonFreeEval(unittest.TestCase):
     def test_component_requirement_jargon_free(self):
         """ComponentSpec conversation uses plain language, not field names."""
         analysis = ProcessDefinition(
-            stages=[
-                ProcessStage(
-                    name="Plan the meals",
-                    steps=["Plan the week's meals"],
-                )
-            ],
+            steps=["Plan the week's meals"],
             orchestrating_component="You",
             participants=["You"],
         )

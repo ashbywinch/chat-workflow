@@ -11,11 +11,11 @@ in [PLAN](PLAN.md).
 | Layer | Who | What they do | What they see |
 |---|---|---|---|
 | **Process owner** | Non-technical expert or business owner | Creates, runs and improves a process in their own language | The conversation and the resulting process; never object models, prompts, checklists or package trees |
-| **Workflow author** | Developer using the library | Defines a component: a Pydantic model for the artifact and its workflow steps — object invariants, conversation checklist, and optional brief | The full library surface: Pydantic models, decorators, checklists, evals |
+| **Workflow author** | Developer using the library | Defines a component: a Pydantic model for the artifact kind and its workflow steps — object invariants, conversation checklist, and optional brief | The full library surface: Pydantic models, decorators, checklists, evals |
 | **Framework contributor** | Maintainer of the core | Keeps the conversation loop, judge, configuration and evals honest | The core code, tests and eval harness |
 
 Vocabulary: [domain concepts](reference/domain-concepts.md) defines component,
-workflow step, workflow spec, and component spec.
+step, artifact (kind and instance), brief, workflow spec, and component spec.
 
 The process owner's experience is the product. The author layer exists to make
 that experience good and repeatable. The framework layer exists to make the
@@ -133,7 +133,7 @@ every method; a method can add its own rules with
 
 ### Three separate things
 
-| Artifact | What it is | Where it lives | Enforced by |
+| Kind | What it is | Where it lives | Enforced by |
 |---|---|---|---|
 | **Object invariants** | Object quality. Must be true after construction and after a workflow step modifies the object. | Pydantic fields, `Validation(...)`, model validators | Pydantic validation |
 | **Brief** | How the conversation should proceed. A skill or business-process description. | Method docstring. Optional; a good default is the goal. | Prompt construction |
@@ -146,8 +146,9 @@ the conversation should proceed, the checklist evaluates whether it did.
 A rule's home is its kind. A deterministic object rule is a field constraint or
 validator; a judged field rule is a `Validation`; a judged whole-object rule is
 a model `_validation_rules` entry; a conversation rule is on the step's
-`conversation_validation_rules`. The construct names the artifact, so the judge
-receives the matching evidence rather than a blob it has to interpret.
+`conversation_validation_rules`. The construct names the object or step it
+judges, so the judge receives the matching evidence rather than a blob it has
+to interpret.
 
 ### Rules about rules
 
@@ -191,10 +192,11 @@ are:
 4. **Mechanical rules are code.** If a machine can decide it exactly, it is a
    field constraint or validator, not a judged rule. A deterministic rule
    written as a judged rule is a defect too.
-5. **A rule is decidable from the artifact it judges.** If the artifact does
-   not carry the fact the rule needs, add the field or drop the rule.
+5. **A rule is decidable from the artifact instance it judges.** If the
+   instance does not carry the fact the rule needs, add the field or drop the
+   rule.
 6. **A rule does not repeat a field constraint or validator.**
-7. **A rule names the artifact it judges.** A judged object rule is decidable
+7. **A rule names the artifact instance it judges.** A judged object rule is decidable
    from the object alone; a derivation or provenance eval rule names the step's
    Input and Output; a conversation rule names that step's Conversation. The
    rule's home and wording name the evidence; the judge is not asked to infer
@@ -348,12 +350,8 @@ declaring nothing gives the default.
    restarting or ignoring it.
 5. **Uses user labels.** It calls a thing by its user-facing label unless
    the user has their own words for it; then it uses the user's words.
-6. **No schema interrogation.** It does not ask about a field just because it
-   exists in the schema. If domain knowledge suggests the field does not apply
-   but the user has not said so, it confirms that assumption in the user's
-   language — for example, *“So we start with your raw meeting notes, and
-   enhance them from there?”* Every field must be something the user can know
-   and confirm; implementation facts such as “who calls this” are never fields.
+6. **Natural conversation.** The conversation feels natural and not like an
+   interrogation or like talking to a robot.
 7. **Thinking partner, not a form.** It proposes concrete ideas grounded in
    what the user said and asks for a reaction, rather than interrogating the
    user field by field. A follow-up question on the point under discussion is

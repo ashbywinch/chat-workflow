@@ -9,7 +9,6 @@ Python or Pydantic implementation details.
 
 from __future__ import annotations
 
-import re
 from typing import Annotated, ClassVar
 
 from pydantic import ConfigDict, Field, field_validator
@@ -17,20 +16,29 @@ from pydantic import ConfigDict, Field, field_validator
 from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
-from chat_workflow.rendering import RenderContext
 
 from .component_domain_field import ComponentDomainField
-from .component_spec import ComponentSpec, concrete_artifact_name_error
+from .component_spec import (
+    ComponentSpec,
+    component_class_name,
+    concrete_artifact_name_error,
+)
 
 
-def _keep_agreed_name(
+def _name_must_be_agreed(
     spec: ComponentDomainSpec,
     inputs: dict[str, object],  # lucidlint: ignore record-shape the step's inputs are its parameters
-) -> ComponentDomainSpec:
+) -> str | None:
     """The agreed component name is a fact, not a choice in this conversation."""
     responsibilities = inputs["responsibilities"]
     assert isinstance(responsibilities, ComponentSpec)
-    return spec.model_copy(update={"name": responsibilities.name})
+    agreed = component_class_name(responsibilities.name)
+    if spec.name == agreed:
+        return None
+    return (
+        f"The name must be exactly '{agreed}', the agreed component name. "
+        "Return the same spec with that name."
+    )
 
 
 class ComponentDomainSpec(LLMValidated):
@@ -44,10 +52,10 @@ class ComponentDomainSpec(LLMValidated):
     model_config = ConfigDict(title="the artifact")
 
     _validation_rules: ClassVar[list[str]] = [
-        "The spec describes one artifact — the part this conversation is for — "
-        "not the whole workflow or another part. Its fields are the artifact's "
-        "own parts; a field that is another part's whole artifact belongs to "
-        "that part.",
+        "The spec describes one artifact kind — the component this conversation "
+        "is for — not the whole workflow or another component. Its fields are "
+        "the artifact's own fields; a field that is another component's whole "
+        "artifact belongs to that component.",
         "The expert_role is the agent's domain expertise — the role the agent "
         "acts as when helping with this artifact. It may equal the owner_role "
         "or name a specialist helping the owner. It is not a generic label "
@@ -92,7 +100,7 @@ class ComponentDomainSpec(LLMValidated):
 
     fields: Annotated[
         list[ComponentDomainField],
-        UserLabel(phrase="the parts of it", aliases="fields"),
+        UserLabel(phrase="what it contains", aliases="fields"),
     ] = Field(
         ...,
         description="Fields that make up this artifact, described in domain terms",
@@ -122,19 +130,6 @@ class ComponentDomainSpec(LLMValidated):
         min_length=1,
     )
 
-    def render(self, context: RenderContext) -> str:
-        """Say what the artifact is and what makes it good."""
-        fields = "; ".join(
-            f"{field.name} — {field.domain_description}" for field in self.fields
-        )
-        lines = [
-            f"{self.name} — {self.description}",
-            f"Fields: {fields}",
-            "What makes it good: " + "; ".join(self.what_good_looks_like),
-            f"The role is {self.expert_role}.",
-        ]
-        return "\n".join(lines)
-
     @field_validator("name")
     @classmethod
     def _name_is_a_component_name(cls, value: str) -> str:
@@ -145,8 +140,7 @@ class ComponentDomainSpec(LLMValidated):
         holds: the name is the one ComponentSpec carries, and Component uses
         it as the class name.
         """
-        parts = [part for part in re.split(r"[^A-Za-z0-9]+", value) if part]
-        cleaned = "".join(part[:1].upper() + part[1:] for part in parts) or value
+        cleaned = component_class_name(value)
         error = concrete_artifact_name_error(cleaned)
         if error:
             raise ValueError(error)
@@ -162,13 +156,13 @@ class ComponentDomainSpec(LLMValidated):
         ),
     )
 
-    @atomic_workflow_step(single_turn=True, result_transform=_keep_agreed_name)
+    @atomic_workflow_step(result_validator=_name_must_be_agreed)
     @classmethod
     def explore(
         cls,
         responsibilities: Annotated[
             ComponentSpec,
-            "What this part of the work is responsible for, in the user's words",
+            "What this component is responsible for, in the user's words",
         ],
         deliverables: Annotated[
             list[Deliverable] | None,
@@ -178,12 +172,13 @@ class ComponentDomainSpec(LLMValidated):
         """Derive the artifact's domain spec from the agreed responsibilities.
 
         This step defines the one artifact named in `responsibilities.name`. The
-        other parts of the workflow are separate components with their own
-        conversations; do not describe them here. The responsibilities and any
+        the other components of the workflow have their own conversations;
+        do not describe them here. The responsibilities and any
         deliverables are established. Derive this artifact's own fields, its
         quality checks, and its expertise; do not ask the user to supply them.
         Keep the name exactly as given: do not reformat, split, or expand it.
-        Return the complete spec for this one artifact.
+        Do not ask the user to confirm it; return the complete spec for this
+        one artifact and the framework shows it.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 

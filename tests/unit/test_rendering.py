@@ -33,7 +33,6 @@ from workflows.workflow.component_structure import (
 from workflows.workflow.models.deliverable import Deliverable
 from workflows.workflow.models.process_definition import (
     ProcessDefinition,
-    ProcessStage,
 )
 from workflows.workflow.models.resource import Resource
 
@@ -57,7 +56,7 @@ def _component() -> ComponentSpec:
         scope_description="Does not cover the agenda.",
         owner_role="You",
         required_inputs=["Raw notes"],
-        component_type="artifact_producing",
+        document="a report",
         incidental_notes="",
     )
 
@@ -109,22 +108,17 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
     def test_a_process(self):
         text = render_result(
             ProcessDefinition(
-                stages=[
-                    ProcessStage(name="Capture", steps=["Scribble notes"]),
-                    ProcessStage(name="Write", steps=["Type them up"]),
-                ],
+                steps=["Scribble notes", "Type them up"],
                 orchestrating_component="You",
                 participants=["You"],
             ),
             RenderContext(),
         )
 
-        flat = " ".join(text.split())
-        self.assertIn("The work has 2 parts", flat)
-        self.assertIn("1 — Capture: Scribble notes", flat)
-        self.assertIn("2 — Write: Type them up", flat)
-        self.assertIn("You are the only person involved", flat)
-        self.assertIn("You keep it moving", flat)
+        self.assertIn("the steps: Scribble notes; Type them up", text)
+        self.assertIn("who is in charge: You", text)
+        self.assertIn("everyone involved: You", text)
+        self.assertNotIn("only person involved", text)
 
     def test_a_resource(self):
         text = render_result(
@@ -137,21 +131,21 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
             RenderContext(),
         )
 
-        self.assertIn("Raw notes — Bullet points", text)
-        self.assertIn("Needs The agenda first", text)
+        self.assertIn("where it comes from: Raw notes", text)
+        self.assertIn("what it is: Bullet points", text)
+        self.assertIn("what it needs first: The agenda", text)
+        self.assertIn("how you know you have everything: Every decision is captured.", text)
 
     def test_a_deliverable(self):
         text = render_result(_deliverable(), RenderContext())
 
-        self.assertIn("Meeting Minutes — The written record", text)
-        # The handling is said in sentences: labels read as more sections.
-        self.assertIn("It looks like: A shared document.", text)
-        self.assertIn("It's for Meeting attendees.", text)
-        self.assertIn("You'll know it's done when Every decision has an owner.", text)
-        self.assertIn("Attendees receive it by email.", text)
-        self.assertIn("Shared drive.", text)
-        self.assertNotIn("Who gets it", text)
-        self.assertNotIn("Where it is kept", text)
+        self.assertIn("what you call it: Meeting Minutes", text)
+        self.assertIn("what it is: The written record", text)
+        self.assertIn("who it is for: Meeting attendees", text)
+        self.assertIn("what it looks like: A shared document", text)
+        self.assertIn("how you know it is good: Every decision has an owner.", text)
+        self.assertIn("who gets it next: Attendees receive it by email.", text)
+        self.assertIn("where it is kept: Shared drive", text)
 
     def test_a_full_stop_is_not_doubled(self):
         deliverable = _deliverable().model_copy(
@@ -166,16 +160,33 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
     def test_a_component(self):
         text = render_result(_component(), RenderContext())
 
-        self.assertIn("Meeting Minutes — Write up", text)
-        self.assertIn("What it does and doesn't cover: Does not cover the agenda", text)
-        self.assertIn("Owned by: You", text)
+        self.assertIn("what you call it: Meeting Minutes", text)
+        self.assertIn("what it is for: Write up", text)
+        self.assertIn("what it covers and doesn't cover: Does not cover the agenda", text)
+        self.assertIn("what kind of document it makes: a report", text)
+        self.assertIn("who it belongs to: You", text)
+        self.assertIn("what it needs to start: Raw notes", text)
+        self.assertNotIn("the metric it is responsible for", text)
         self.assertNotIn("component owns", text)
+
+    def test_a_metric_component_shows_only_its_metric(self):
+        component = _component().model_copy(
+            update={"document": "", "metric": "customer churn rate"}
+        )
+
+        text = render_result(component, RenderContext())
+
+        self.assertIn("the metric it is responsible for: customer churn rate", text)
+        self.assertNotIn("what kind of document it makes", text)
 
     def test_a_domain_spec(self):
         text = render_result(_domain(), RenderContext())
 
-        self.assertIn("Fields: meeting_date — When it happened", text)
-        self.assertIn("The role is Note Taker", text)
+        self.assertIn("what you call it: MeetingMinutes", text)
+        self.assertIn("what it is: The record of a meeting.", text)
+        self.assertIn("what it contains: meeting_date — When it happened (date)", text)
+        self.assertIn("what makes it good: A non-attendee can catch up", text)
+        self.assertIn("the expertise I should bring: Note Taker", text)
 
     def test_a_structure_uses_the_domain_hints(self):
         text = render_result(
@@ -204,9 +215,11 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
             RenderContext(),
         )
 
+        self.assertIn("what it is: The artifact", text)
+        self.assertIn("the fields:", text)
         self.assertIn("meeting date: When it happened (date)", text)
         self.assertIn("attendees: list of person names", text)
-        self.assertIn("Rule: Every action item has an owner", text)
+        self.assertIn("the rules: Every action item has an owner.", text)
 
     def test_a_list_and_an_empty_list(self):
         text = render_result(

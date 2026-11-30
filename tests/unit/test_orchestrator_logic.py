@@ -4,6 +4,7 @@ import unittest
 from typing import override
 from unittest.mock import Mock
 
+from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.usage import RunUsage
 
@@ -59,7 +60,7 @@ class _RecordingIO(UserIO):
         self.echoes: list[str] = []
 
     @override
-    def echo(self, message: str) -> None:
+    def display(self, message: str) -> None:
         self.echoes.append(message)
 
     @override
@@ -77,6 +78,10 @@ class _CapturingSession:
         self.io = _RecordingIO()
         self.workflows = []
         self._result = result
+
+    @property
+    def device(self):
+        return self.io
 
     def run(self, *, workflow, chat):
         self.workflows.append(workflow)
@@ -300,18 +305,6 @@ class TestAtomicWorkflow(unittest.TestCase):
 
 
 class TestWorkflowIntegration(unittest.TestCase):
-    def test_leaf_accepts_tools_parameter(self):
-        session = _integration_session(
-            [_success_payload(make_valid_criteria())], io=_RecordingIO("test response")
-        )
-
-        result = EvaluationCriteria.generate_from_chat(
-            context="test", session=session
-        )
-
-        self.assertIsInstance(result, EvaluationCriteria)
-        self.assertEqual(len(result.criteria), 2)
-
     def test_the_step_frame_records_its_name_inputs_and_output(self):
         session = _integration_session(
             [_success_payload(make_valid_criteria())], io=_RecordingIO("test response")
@@ -324,8 +317,8 @@ class TestWorkflowIntegration(unittest.TestCase):
         self.assertEqual(segment.inputs, {"context": "test"})
         self.assertEqual(segment.output, make_valid_criteria())
 
-    def test_leaf_accepts_tools_via_io(self):
-        """Caller can pass io+state+config to build session themselves."""
+    def test_a_caller_can_build_the_session(self):
+        """Caller can pass io+state+config to build the session themselves."""
         session = _integration_session(
             [_success_payload(make_valid_criteria())], io=_RecordingIO("test response")
         )
@@ -336,7 +329,30 @@ class TestWorkflowIntegration(unittest.TestCase):
 
         self.assertIsInstance(result, EvaluationCriteria)
 
-    def test_workflow_passes_tools_to_leaf(self):
+    def test_the_step_passes_tools_to_the_model(self):
+        seen: list[str] = []
+
+        def lookup(q: str) -> str:
+            """Look a thing up."""
+            seen.append(q)
+            return "found"
+
+        session = _integration_session(
+            [
+                ModelResponse(parts=[ToolCallPart("lookup", {"q": "budget"})]),
+                _success_payload(make_valid_criteria()),
+            ],
+            io=_RecordingIO("test response"),
+        )
+
+        result = EvaluationCriteria.generate_from_chat(
+            context="test", session=session, tools=[lookup]
+        )
+
+        self.assertIsInstance(result, EvaluationCriteria)
+        self.assertEqual(seen, ["budget"])
+
+    def test_the_reviewed_workflow_runs_against_a_scripted_model(self):
         from workflows.evaluation_criteria import generate_reviewed_criteria
 
         session = _integration_session(
@@ -394,55 +410,6 @@ class TestChatDecoratorTypeVarResolution(unittest.TestCase):
     typing.get_type_hints() instead of inspect.signature() to correctly
     match parameter annotations to return type TypeVars.
     """
-
-    def test_inspect_signature_returns_strings_with_future_annotations(self):
-        """Verify that inspect.signature gives string annotations for functions
-        with 'from __future__ import annotations', proving the bug mechanism."""
-        import inspect
-        import typing
-
-        from workflows.evaluation_criteria.refine import refine
-
-        hints = typing.get_type_hints(refine)
-        return_type = hints.get("return")
-
-        from typing import TypeVar
-
-        self.assertIsInstance(return_type, TypeVar)
-
-        # inspect.signature() returns strings due to from __future__ import annotations
-        sig = inspect.signature(refine)
-        param_annotation = sig.parameters["initial_object"].annotation
-
-        self.assertIsInstance(param_annotation, str)
-        self.assertIn("ModelType", param_annotation)
-        self.assertIn("Annotated", param_annotation)
-
-        # String != TypeVar -> the bug: resolution fails
-        self.assertNotEqual(param_annotation, return_type)
-
-        # typing.get_type_hints() resolves correctly
-        self.assertIn("initial_object", hints)
-        self.assertEqual(hints["initial_object"], return_type)
-
-    def test_get_type_hints_resolves_typevar(self):
-        """typing.get_type_hints() properly resolves parameter annotations
-        even with from __future__ import annotations - the fix must use this."""
-        import typing
-
-        from workflows.evaluation_criteria.refine import refine
-
-        hints = typing.get_type_hints(refine)
-        return_type = hints.get("return")
-
-        # Find params that share the return TypeVar using get_type_hints
-        typevar_params = [name for name, annotation in hints.items() if name != "return" and annotation == return_type]
-
-        self.assertEqual(
-            typevar_params,
-            ["initial_object"],
-            "get_type_hints correctly identifies 'initial_object' as the TypeVar-matching param",
-        )
 
     def test_refine_decorator_resolves_typevar_to_concrete_type(self):
         """The @chat decorator on refine() resolves the TypeVar to the concrete type."""
@@ -615,11 +582,15 @@ class TestTheStepOnTheTranscript(unittest.TestCase):
     def test_the_session_log_receives_the_transcript_and_usage(self):
         from tests.conftest import make_conversation
 
-        conversation = make_conversation([{"intent": "success", "result": make_valid_criteria().model_dump()}])
+        state = SessionLog()
+        conversation = make_conversation(
+            [{"intent": "success", "result": make_valid_criteria().model_dump()}],
+            transcript=state.messages,
+            start=0,
+        )
         orchestrator = AtomicWorkflow(config=make_atomic_workflow_config(conversation=conversation))
         mock_io = Mock()
-        mock_io.echo = Mock()
-        state = SessionLog()
+        mock_io.display = Mock()
         session = Session(io=mock_io, state=state, config=FakeConfig())
 
         session.run(workflow=orchestrator)

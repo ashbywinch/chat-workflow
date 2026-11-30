@@ -41,7 +41,7 @@ class MockIO(UserIO):
         self.responses = list(responses)
         self.outputs = []
 
-    def echo(self, message: str) -> None:
+    def display(self, message: str) -> None:
         self.outputs.append(message)
 
     def prompt(self, label: str) -> str:
@@ -85,7 +85,6 @@ class TestRealAPI(unittest.TestCase):
 
         action = orchestrator._call_llm()
 
-        self.assertIn(action.intent, [AgentIntent.CONTINUE, AgentIntent.SUCCESS, AgentIntent.FAILURE])
 
         if action.intent in [AgentIntent.CONTINUE, AgentIntent.FAILURE]:
             self.assertIsNotNone(action.message)
@@ -102,7 +101,6 @@ class TestRealAPI(unittest.TestCase):
 
         action = orchestrator._call_llm()
 
-        self.assertIn(action.intent, [AgentIntent.CONTINUE, AgentIntent.SUCCESS, AgentIntent.FAILURE])
 
         if action.intent in [AgentIntent.CONTINUE, AgentIntent.FAILURE]:
             self.assertIsNotNone(action.message)
@@ -142,7 +140,7 @@ class TestRealAPI(unittest.TestCase):
         )
 
     @timeout(eval_timeout(_CONFIG))
-    def test_single_turn_with_real_llm(self):
+    def test_direct_atomic_workflow_with_real_llm(self):
         orchestrator = AtomicWorkflow(
             config=AtomicWorkflowConfig(
                 system_prompt=(

@@ -7,13 +7,13 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Annotated, Any, ClassVar, override
+from typing import Annotated, ClassVar, override
 
-from pydantic import BaseModel, Field
-from pydantic_core import core_schema
+from pydantic import BaseModel
 
 from chat_workflow import atomic_workflow_step
 from chat_workflow.exceptions import ValidationError
+from chat_workflow.file_artifact import TextFileArtifact
 from chat_workflow.mixins import LLMValidated
 
 from .design_spec import ComponentDesignSpec
@@ -24,7 +24,6 @@ from .design_spec import ComponentDesignSpec
 # lucidlint: ignore-file large-function the deterministic validator is the ordered repair chain; splitting scatters it
 # lucidlint: ignore-file duplicate-block the repair branches repeat apply-reparse-keep, which is the loop
 # lucidlint: ignore-file swallow exec of generated code can fail arbitrarily; the AST fallback is the surface
-# lucidlint: ignore-file closure-cluster the validator's repair closures are its ordered steps over code/tree
 
 
 _BASE_MODEL_SOURCES = frozenset({"pydantic", "chat_workflow.mixins"})
@@ -73,40 +72,6 @@ def _strip_markdown_fences(code: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def _join_source_lines(value: Any) -> Any:
-    """Accept the module as lines or as one string.
-
-    A model occasionally puts several lines into one array element as
-    newline escapes. The contract is one string per line, so split them
-    mechanically instead of spending a retry on the escape.
-    """
-    if isinstance(value, list):
-        return "\n".join(
-            line for item in value for line in str(item).split("\n")
-        )
-    return value
-
-
-class SourceLines(str):
-    """A module stored as text but exchanged with the model as lines.
-
-    A long module full of escaped newlines is where the provider's escape
-    corruption bites: a dropped character after a backslash silently merges
-    two lines. Asking for one string per line removes the escapes entirely,
-    while every consumer still sees ordinary source text.
-    """
-
-    @classmethod
-    def __get_pydantic_core_schema__(cls, source_type: Any, handler: Any) -> Any:
-        return core_schema.no_info_before_validator_function(
-            _join_source_lines, core_schema.str_schema()
-        )
-
-    @classmethod
-    def __get_pydantic_json_schema__(cls, schema: Any, handler: Any) -> Any:
-        return {"type": "array", "items": {"type": "string"}}
-
-
 def _ruff_executable() -> str | None:
     """Return the ruff binary for this environment, if present."""
     venv_ruff = Path(sys.executable).with_name("ruff")
@@ -152,6 +117,41 @@ def _ruff_violations(code: str) -> list[str]:
     if proc.returncode == 0:
         return []
     return [line for line in proc.stdout.splitlines() if line.strip()]
+
+
+def _ruff_import_sort(code: str) -> str:
+    """Sort the import block with ruff, mechanically.
+
+    Import order is not a semantic decision; a model should not spend an
+    output retry on it. Returns the original code when ruff is unavailable or
+    the module does not parse.
+    """
+    ruff = _ruff_executable()
+    if ruff is None:
+        return code
+    try:
+        proc = subprocess.run(
+            [
+                ruff,
+                "check",
+                "--fix",
+                "--select",
+                "I",
+                "--stdin-filename",
+                "generated_component.py",
+                "-",
+            ],
+            input=code,
+            text=True,
+            capture_output=True,
+            cwd=Path.cwd(),
+            timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return code
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return code
+    return proc.stdout
 
 
 def _ruff_format(code: str) -> str:
@@ -560,8 +560,21 @@ def _unresolvable_imports(tree: ast.AST) -> list[str]:
     return unresolved
 
 
-class ComponentSourceCode(LLMValidated):
+class ComponentSourceCode(TextFileArtifact):
     """Python source code for one chat-workflow business component."""
+
+    extension: ClassVar[str] = ".py"
+    media_type: ClassVar[str] = "text/x-python"
+    transport: ClassVar[str] = "structured"
+    content_instructions: ClassVar[str] = (
+        "Start the module with `from __future__ import annotations`. "
+        "Every required `str` field uses `Field(..., min_length=1, "
+        "description=...)`; an optional string uses `min_length=0` or a "
+        "default. Keep every line at most 120 characters; split a long "
+        "`description=` into adjacent string literals. Inside an `except` "
+        "block, raise with `from err` or `from None`. Return plain ASCII "
+        "Python only: no Markdown fence, no prose, no dialogue, no JSON."
+    )
 
     _validation_rules: ClassVar[list[str]] = [
         "The primary model inherits LLMValidated and declares at least one "
@@ -637,17 +650,31 @@ class ComponentSourceCode(LLMValidated):
     ]
     _validation_rules_heading: ClassVar[str] = "Generated code validation rules"
 
+    @classmethod
     @override
-    def validate_deterministic_rules(self) -> None:
+    def clean_content(cls, content: str) -> str:
+        """Strip a fence, sort imports, and format the module."""
+        code = _strip_markdown_fences(content)
+        code = _ruff_import_sort(code)
+        formatted = _ruff_format(code)
+        if formatted != code and not _ruff_violations(formatted):
+            code = formatted
+        return code if code.endswith("\n") else code + "\n"
+
+    @classmethod
+    @override
+    def validate_content(cls, content: str | bytes) -> str | None:
         """Programmatic validation before LLM-judged rules.
 
         Syntax check, runtime BaseModel subclass check (resolves indirect
         inheritance like LLMValidated → BaseModel), public workflow step,
         return type check, and business validation presence check.
         """
-        code = _strip_markdown_fences(self.code)
-        if code != self.code:
-            self.code = SourceLines(code)
+        code = (
+            content
+            if isinstance(content, str)
+            else content.decode("utf-8", "replace")
+        )
 
         try:
             tree = ast.parse(code)
@@ -662,20 +689,6 @@ class ComponentSourceCode(LLMValidated):
                 "Write plain ASCII Python: no Markdown fences, full-width "
                 "characters, or non-ASCII punctuation."
             ) from e
-
-        # Formatting is deterministic and semantics-preserving; it is not a
-        # lint repair. Format once, but never let formatting create a
-        # violation the authored code did not have: a formatted module that
-        # fails ruff is rejected in favour of the authored source, and the
-        # final check reports the authored violations instead.
-        formatted = _ruff_format(code)
-        if formatted != code:
-            if _ruff_violations(formatted):
-                formatted = code
-            else:
-                self.code = SourceLines(formatted)
-                code = formatted
-                tree = ast.parse(code)
 
         unknown = _unresolvable_imports(tree)
         if unknown:
@@ -1211,77 +1224,10 @@ class ComponentSourceCode(LLMValidated):
                 "violations are:\n" + "\n".join(details)
             )
 
-    code: SourceLines = Field(
-        ...,
-        description="The complete module as a JSON array of lines — one string "
-        "per line, in order, with no newline escapes inside a line. "
-        "It is Python source code defining the component: "
-        "an LLMValidated class with one or more @atomic_workflow_step classmethods "
-        "whose docstrings are good system prompts (proposes and synthesizes, "
-        "includes a dialogue example), field definitions with clear business "
-        "descriptions, and validation rules encoding real business semantics. "
-        "The class typically has a `create` method and, when the artifact can "
-        "change, an `update` method; every method works on the same artifact. "
-        "The `create` conversation asks at most two or three questions and "
-        "synthesizes a draft from a block of user detail rather than walking "
-        "through the fields one by one. Its docstring describes the "
-        "conversation only; it does not state the response format — intent, "
-        "message, result, JSON — because the schema owns the protocol. "
-        "The primary model inherits LLMValidated and declares _validation_rules "
-        "for the domain's non-deterministic quality criteria. Derive them from "
-        "the design spec and domain knowledge; add as many as the domain "
-        "needs, and never invent a rule to satisfy a checker. Cover every "
-        "`what_good_looks_like` criterion with a rule or a validator. A rule "
-        "is checked against the field values you define: do not write a rule "
-        "that requires a field the model does not have — add the field, or "
-        "leave the rule out. A rule must be decidable from the artifact "
-        "itself: if it needs a fact the artifact does not carry (whether an "
-        "owner attended, whether a list is chronological without an order "
-        "field, whether a covered topic has a matching decision when nothing "
-        "links them), add the field or drop the rule. A rule does not rest on "
-        "an unstated reference: 'specific enough' says for whom, or it is not a "
-        "rule. "
-        "A _validation_rules entry is a rule the judge checks against the "
-        "artifact's content, not a structural condition: a rule code can "
-        "check ('notes are required when conditions were discussed') belongs "
-        "in a @model_validator instead. Never write a @model_validator that "
-        "only does `pass`. Declare `_validation_rules` as "
-        "`ClassVar[list[str]]` (import `ClassVar`) or as a bare "
-        "`_validation_rules = [...]`; never annotate it as `list[str]` — "
-        "Pydantic treats that as a private attribute. "
-        "The module defines one artifact — the primary BaseModel subclass its "
-        "workflow steps return. Auxiliary BaseModels are allowed as nested "
-        "value objects used as fields of the artifact, or as types its methods "
-        "use or return; do not define a second independent artifact. "
-        "The primary model's fields pass `description=` to `Field(...)`; "
-        "nested models do not need descriptions. "
-        "Declare date fields as `str` in ISO 8601 — never `date`/`datetime`, "
-        "because the model returns JSON strings. Validate an ISO date with "
-        "`datetime.date.fromisoformat(value)`, not a regex; backslashes in a "
-        "regex are the most common source of invalid JSON escapes. Never use "
-        "`tuple[...]` for a field; use `list[...]` (a bounded list if the "
-        "length is fixed). "
-        "Every @atomic_workflow_step method has a return type annotation and a body "
-        "of exactly `...` (Ellipsis). Import only "
-        "packages available in this environment; do not invent third-party "
-        "imports. The code is valid Python and passes `ruff check`: sorted "
-        "imports (a blank line between third-party and chat_workflow), no "
-        "unused imports, modern type syntax (`str | None`, `list[str]`), and "
-        "plain ASCII Python. Each array element is one line; do not put a "
-        "newline inside an element. Escape a literal backslash as `\\\\`, use "
-        "English identifiers, and never wrap the code in Markdown fences. "
-        "Keep every line at most 120 characters — wrap long docstrings. "
-        "Start the module with `from __future__ import annotations` so type "
-        "annotations never need quotes; write `draft: MinutesDraft`, never "
-        "`draft: \"MinutesDraft\"`. Use `@field_validator(\"field_name\")` for "
-        "a single-field check and `@model_validator(mode=\"after\")` for a "
-        "check across fields; `@model_validator` never takes a field name. "
-        "A field validator is a classmethod: it takes `cls` and the value — "
-        "`@classmethod` and `def _check(cls, value: str) -> str` — never "
-        "`self`. A model validator takes `self`: use "
-        "`@model_validator(mode=\"after\")` and return `self`.",
-        min_length=1,
-    )
+    @property
+    def code(self) -> str:
+        """The module text. The artifact is the file; this is its content."""
+        return self.text
 
     @atomic_workflow_step(chat=False)
     @classmethod
@@ -1293,6 +1239,8 @@ class ComponentSourceCode(LLMValidated):
             "Pydantic structure, and interaction context. The design is fully "
             "assembled; no further user input is needed.",
         ],
+        *,
+        output_path: Path,
     ) -> ComponentSourceCode:
         """Generate the module from the design spec: one LLMValidated class
         for the artifact, and one or more @atomic_workflow_step classmethods for
@@ -1326,32 +1274,42 @@ class ComponentSourceCode(LLMValidated):
 
             from __future__ import annotations
 
+            from pydantic import Field
+
             from chat_workflow import atomic_workflow_step
+            from chat_workflow.mixins import LLMValidated
 
-            @atomic_workflow_step
-            @classmethod
-            def create(cls) -> MinutesDraft:
-                \"\"\"You help someone turn sketchy notes into minutes. Start
-                from whatever they already told you; ask only for what is
-                missing. Suggest sensible defaults where the user is unsure,
-                and draw out details they only implied.
+            class MinutesDraft(LLMValidated):
+                \"\"\"Structured meeting minutes.\"\"\"
 
-                When you have enough, show the draft once and ask if it is
-                right. On confirmation, finish.
+                meeting_date: str = Field(
+                    ..., min_length=1, description="When the meeting took place"
+                )
 
-                Example:
-                User: We reviewed the Q3 plan with Sarah and Mike.
-                Assistant: Happy to turn that into minutes. What was decided?
-                \"\"\"
-                ...
+                @atomic_workflow_step
+                @classmethod
+                def create(cls) -> "MinutesDraft":
+                    \"\"\"You help someone turn sketchy notes into minutes. Start
+                    from whatever they already told you; ask only for what is
+                    missing. Suggest sensible defaults where the user is unsure,
+                    and draw out details they only implied.
 
-            @atomic_workflow_step
-            @classmethod
-            def update(cls, draft: MinutesDraft) -> MinutesDraft:
-                \"\"\"You help someone correct or extend existing minutes.
-                Ask what should change, show the result once, and finish
-                on confirmation.\"\"\"
-                ...
+                    When you have enough, show the draft once and ask if it is
+                    right. On confirmation, finish.
+
+                    Example:
+                    User: We reviewed the Q3 plan with Sarah and Mike.
+                    Assistant: Happy to turn that into minutes. What was decided?
+                    \"\"\"
+                    ...
+
+                @atomic_workflow_step
+                @classmethod
+                def update(cls, draft: "MinutesDraft") -> "MinutesDraft":
+                    \"\"\"You help someone correct or extend existing minutes.
+                    Ask what should change, show the result once, and finish
+                    on confirmation.\"\"\"
+                    ...
 
         The design spec's domain_spec.fields and structure together define the
         model; if structure.fields is empty, derive the fields from

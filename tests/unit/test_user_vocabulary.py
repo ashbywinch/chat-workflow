@@ -19,9 +19,9 @@ class LabelledInput(LLMValidated):
         str,
         UserLabel(phrase="who keeps things moving", aliases=("orchestrating component", "orchestrating")),
     ]
-    phases: Annotated[
+    steps: Annotated[
         list[str],
-        UserLabel(phrase="the main stages", aliases="phases", guard=False),
+        UserLabel(phrase="the steps", aliases="steps", guard=False),
     ]
 
 
@@ -44,7 +44,7 @@ class TestVocabularyPrompt(unittest.TestCase):
         titles = LabelledInput.model_json_schema()["properties"]
 
         self.assertEqual(titles["orchestrating_component"]["title"], "who keeps things moving")
-        self.assertEqual(titles["phases"]["title"], "the main stages")
+        self.assertEqual(titles["steps"]["title"], "the steps")
 
     def test_the_description_calls_the_title_a_user_facing_label(self):
         """A model reading the schema sees that the title is for the user."""

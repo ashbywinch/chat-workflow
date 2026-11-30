@@ -19,6 +19,7 @@ from .annotations import Blob, Validation, user_labels
 from .config import Config
 from .conversation import Conversation
 from .exceptions import ValidationError
+from .rendering import Renderable
 
 
 def get_blob_fields(model: type[BaseModel]) -> dict[str, str]:
@@ -150,7 +151,7 @@ class FieldRules(NamedTuple):
     rules: list[str]
 
 
-class LLMValidated(BaseModel):
+class LLMValidated(Renderable):
     """Mixin that validates natural-language rules via LLM during validation.
 
     Discovers :class:`Validation` annotations on individual fields and
@@ -262,6 +263,14 @@ class LLMValidated(BaseModel):
                 )
         return self
 
+    def _judge_payload(self) -> str:
+        """The content the rule judge reads.
+
+        A structured record is its JSON. A file artifact overrides this to
+        include the file content the rules are about.
+        """
+        return self.model_dump_json(indent=2)
+
     @model_validator(mode="after")
     def validate_llm_rules(self) -> Self:
         """Call the model to check all rules against the current instance.
@@ -290,7 +299,7 @@ class LLMValidated(BaseModel):
         if self._skip_llm_validation or os.getenv("CHAT_WORKFLOW_SKIP_LLM_VALIDATION") == "1":
             return self
 
-        verdicts = self._judge_rules(self.model_dump_json(indent=2), rules)
+        verdicts = self._judge_rules(self._judge_payload(), rules)
 
         failures = [
             verdict

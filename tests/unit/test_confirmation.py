@@ -4,7 +4,7 @@ import unittest
 from typing import override
 
 from pydantic import BaseModel
-from pydantic_ai.messages import ModelRequest
+from pydantic_ai.messages import ModelRequest, SystemPromptPart
 from pydantic_ai.usage import RunUsage
 
 from chat_workflow import (
@@ -12,6 +12,7 @@ from chat_workflow import (
     AgentIntent,
     AtomicWorkflow,
     Confirmation,
+    FrameworkMessage,
     ModelTurn,
     No,
     SessionLog,
@@ -20,20 +21,22 @@ from chat_workflow import (
     Yes,
 )
 from chat_workflow.confirmation import (
+    ConfirmationContext,
     confirmation_policy,
     confirms,
 )
-from chat_workflow.rendering import RenderContext
+from chat_workflow.rendering import Renderable, RenderContext
 from chat_workflow.session import UserIO
-from chat_workflow.transcript import FrameworkTurn, entries, render
+from chat_workflow.transcript import conversation_messages, entries, render
 from tests.conftest import make_atomic_workflow_config
 
 
-class _Artifact(BaseModel):
+class _Artifact(Renderable):
     """A record that renders itself: the thing a user can be shown."""
 
     text: str
 
+    @override
     def render(self, context: RenderContext) -> str:
         return self.text
 
@@ -51,7 +54,7 @@ class _IO(UserIO):
         self.confirmations = 0
 
     @override
-    def echo(self, message: str) -> None:
+    def display(self, message: str) -> None:
         self.echoes.append(message)
 
     @override
@@ -67,7 +70,6 @@ class _IO(UserIO):
 class _Session:
     def __init__(self, answers: list[Confirmation]) -> None:
         self._io = _IO(answers)
-        self.raw_io = self._io
         self.state = SessionLog()
 
     @property
@@ -89,7 +91,8 @@ class TestProposeAndConfirm(unittest.TestCase):
     def _policy(self, session: _Session, key: str = "step"):
         self.messages = []
         return confirmation_policy(
-            session=session,  # type: ignore[arg-type]  # the fake provides the policy's two fields
+            io=session.fake_io,
+            confirmed=session.state.confirmed,
             messages=self.messages,
             key=key,
         )
@@ -124,6 +127,21 @@ class TestProposeAndConfirm(unittest.TestCase):
             "Do not re-derive or re-present it.",
         )
         self.assertEqual(entries(messages)[-1].kind, "framework")
+        # The framework turn is a system instruction, and a later step keeps
+        # it: the correction is part of the conversation's context.
+        visible = conversation_messages(messages)
+        self.assertTrue(any("No: make it shorter" in str(m) for m in visible))
+        framework_parts = [
+            part
+            for message in visible
+            for part in message.parts
+            if isinstance(part, SystemPromptPart)
+        ]
+        self.assertEqual(len(framework_parts), 1)
+        self.assertEqual(
+            framework_parts[0].content,
+            FrameworkMessage(text=FrameworkMessage.CORRECTION).wire(),
+        )
 
     def test_an_unchanged_draft_closes_after_a_rejection(self):
         session = _Session([No(reason="change it"), Yes()])
@@ -163,7 +181,7 @@ class TestProposeAndConfirm(unittest.TestCase):
         last = self.messages[-1]
         self.assertIsInstance(last, ModelRequest)
         text = str(last)
-        self.assertIn(FrameworkTurn.PREFIX, text)
+        self.assertIn(FrameworkMessage.PREFIX, text)
 
 
 class _Conversation:
@@ -196,12 +214,13 @@ class TestTheTurnLoop(unittest.TestCase):
                 on_success=lambda response: TurnResult[_Artifact].success(
                     response.result
                 ),
+                confirmation=ConfirmationContext(
+                    io=session.fake_io,
+                    confirmed=session.state.confirmed,
+                    key="step",
+                    result_type=_Artifact,
+                ),
             )
-        )
-        workflow.confirmation = confirmation_policy(
-            session=session,  # type: ignore[arg-type]  # the fake provides the policy's fields
-            messages=workflow.messages,
-            key="step",
         )
 
         result = workflow.process_turn("start")

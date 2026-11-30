@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Sequence
-from typing import Any, ClassVar, Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from pydantic_ai.messages import (
     ModelMessage,
@@ -34,7 +34,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
-from .models import AgentAnswer, AgentIntent
+from .models import AgentAnswer, AgentIntent, FrameworkMessage
 from .session_log import TranscriptSegment
 
 __all__ = [
@@ -48,15 +48,6 @@ __all__ = [
     "render_call_trace",
 ]
 
-class FrameworkTurn:
-    """The wire marker for a framework-injected instruction.
-
-    A framework turn is a user-role message the person did not say. The prefix
-    is what the agent sees, and what the projection reads to give it its own
-    kind instead of pretending it was a user turn.
-    """
-
-    PREFIX: ClassVar[str] = "[framework] "
 
 Audience = Literal["all", "user"]
 
@@ -259,6 +250,9 @@ def _structured_result_entry(result: Any, audience: Audience) -> TranscriptEntry
 
 def conversation_messages(
     messages: Sequence[ModelMessage],
+    *,
+    segments: Sequence[TranscriptSegment] | None = None,
+    level_only: bool = False,
 ) -> list[ModelMessage]:
     """Project a session log to the user-visible conversation as messages.
 
@@ -268,7 +262,27 @@ def conversation_messages(
     assistant's continue questions — not the previous step's protocol. The
     previous step's result reaches it as an input parameter, not as an old
     tool call under a different schema.
+
+    With ``level_only`` and the session's segments, the projection keeps only
+    the conversation at this session's level: the gaps between step segments.
+    A nested step's own conversation is not replayed into its siblings; its
+    result reaches them as a parameter. This is the context a composite passes
+    on: its own turns and its children's outputs, not the children's turns.
     """
+    if level_only and segments:
+        visible: list[ModelMessage] = []
+        cursor = 0
+        for segment in segments:
+            if segment.start > cursor:
+                visible.extend(_visible_slice(messages[cursor : segment.start]))
+            cursor = segment.end
+        if cursor < len(messages):
+            visible.extend(_visible_slice(messages[cursor:]))
+        return visible
+    return _visible_slice(messages)
+
+
+def _visible_slice(messages: Sequence[ModelMessage]) -> list[ModelMessage]:
     visible: list[ModelMessage] = []
     for message in messages:
         projected = _visible_message(message)
@@ -282,8 +296,15 @@ def _visible_message(message: ModelMessage) -> ModelMessage | None:
         parts = [
             part
             for part in message.parts
-            if isinstance(part, UserPromptPart)
-            and _text(part.content).strip() not in _INTERNAL_PROMPTS
+            if (
+                isinstance(part, UserPromptPart)
+                and _text(part.content).strip() not in _INTERNAL_PROMPTS
+                and FrameworkMessage.parse(_text(part.content)) is None
+            )
+            or (
+                isinstance(part, SystemPromptPart)
+                and FrameworkMessage.parse(_text(part.content)) is not None
+            )
         ]
         return ModelRequest(parts=parts) if parts else None
     if not isinstance(message, ModelResponse):
@@ -488,16 +509,17 @@ def _last_answer_index(messages: Sequence[ModelMessage]) -> int | None:
 def _request_entries(message: ModelRequest) -> Iterable[TranscriptEntry]:
     for part in message.parts:
         if isinstance(part, SystemPromptPart):
-            # The instructions are the same every turn; the step's own record
-            # of them is the prompt, not a transcript entry.
+            framework = FrameworkMessage.parse(_text(part.content))
+            if framework is not None:
+                yield TranscriptEntry(kind="framework", text=framework.text)
+            # Otherwise these are the agent's instructions: the step's own
+            # record of them is the prompt, not a transcript entry.
             continue
         if isinstance(part, UserPromptPart):
             text = _text(part.content)
-            if text.startswith(FrameworkTurn.PREFIX):
-                yield TranscriptEntry(
-                    kind="framework",
-                    text=text.removeprefix(FrameworkTurn.PREFIX).strip(),
-                )
+            framework = FrameworkMessage.parse(text)
+            if framework is not None:
+                yield TranscriptEntry(kind="framework", text=framework.text)
             else:
                 yield TranscriptEntry(kind="user", text=text)
         elif isinstance(part, RetryFeedbackPart):

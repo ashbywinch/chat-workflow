@@ -11,6 +11,7 @@ classes satisfy the rules they impose on generated code.
 
 from __future__ import annotations
 
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from tests.evals.helpers import (
     llm_judge,
     make_config,
 )
+from workflows.workflow.component import Component
 from workflows.workflow.component_source_code import ComponentSourceCode
 
 _PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
@@ -40,17 +42,27 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             f"Expert Role: {expert_role}"
         )
 
+    def _assert_failed(self, result: JudgeResult) -> None:
+        """The judge returned one verdict for the one rule, and it failed."""
+        self.assertEqual(len(result.verdicts), 1)
+        verdict = result.verdicts[0]
+        self.assertFalse(
+            verdict.passed,
+            f"Rule '{verdict.rule}' should have failed: {verdict.explanation}",
+        )
+
+    def _source(self, cls, code: str) -> ComponentSourceCode:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return cls.write(code, path=Path(tmp.name) / "generated.py")
+
     # ==================================================================
     # Rule 1: Purpose describes domain concept (not just storage)
     #   _validation_rules[0]
     # ==================================================================
 
     _RULE_PURPOSE_DOMAIN: dict[str, str] = {
-        "Purpose describes domain concept": (
-            "The purpose field clearly describes the domain concept the component "
-            "represents, in a way that an LLM could use to understand what instances "
-            "of this component mean (not just what they store)."
-        ),
+        "Purpose describes domain concept": Component._validation_rules[0],
     }
 
     @timeout(600)
@@ -67,10 +79,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             expert_role="Invoice Processing Clerk",
         )
         result: JudgeResult = llm_judge(self._RULE_PURPOSE_DOMAIN, transcript, config)
-        for v in result.verdicts:
-            self.assertFalse(
-                v.passed, f"Rule '{v.rule}' should have failed: {v.explanation}"
-            )
+        self._assert_failed(result)
 
     # ==================================================================
     # Rule 2: Name is a noun
@@ -78,10 +87,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_NAME_NOUN: dict[str, str] = {
-        "Name is a noun": (
-            "The name is a noun \u2014 it names an artifact (e.g. 'Invoice', "
-            "'MeetingMinutes'), not an action (e.g. 'GenerateInvoice')."
-        ),
+        "Name is a noun": Component._validation_rules[1],
     }
 
     @timeout(600)
@@ -94,10 +100,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             expert_role="Invoice Processing Clerk",
         )
         result: JudgeResult = llm_judge(self._RULE_NAME_NOUN, transcript, config)
-        for v in result.verdicts:
-            self.assertFalse(
-                v.passed, f"Rule '{v.rule}' should have failed: {v.explanation}"
-            )
+        self._assert_failed(result)
 
     # ==================================================================
     # Rule 3: Expert role is specific (not generic)
@@ -105,11 +108,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_EXPERT_SPECIFIC: dict[str, str] = {
-        "Expert role is specific": (
-            "The expert_role describes a real, specific domain expertise the component "
-            "embodies, not a generic role ('MinutesDraft Expert' is vague; "
-            "'Meeting Minutes Administrator' is better)."
-        ),
+        "Expert role is specific": Component._validation_rules[2],
     }
 
     @timeout(600)
@@ -122,10 +121,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             expert_role="Expert",
         )
         result: JudgeResult = llm_judge(self._RULE_EXPERT_SPECIFIC, transcript, config)
-        for v in result.verdicts:
-            self.assertFalse(
-                v.passed, f"Rule '{v.rule}' should have failed: {v.explanation}"
-            )
+        self._assert_failed(result)
 
     # ==================================================================
     # Rule 4: Single Artifact Type Rule
@@ -133,13 +129,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_SINGLE_ARTIFACT: dict[str, str] = {
-        "Single Artifact Type Rule": (
-            "The component defines exactly one business artifact type. "
-            "The purpose must describe a single artifact concept. "
-            "BAD: 'Invoice processing pipeline with integrated timesheet management' "
-            "(two artifact types: invoices and timesheets). "
-            "GOOD: 'Processes customer invoices through their complete lifecycle'."
-        ),
+        "Single Artifact Type Rule": Component._validation_rules[3],
     }
 
     @timeout(600)
@@ -152,10 +142,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             expert_role="Invoice Processing Specialist",
         )
         result: JudgeResult = llm_judge(self._RULE_SINGLE_ARTIFACT, transcript, config)
-        for v in result.verdicts:
-            self.assertFalse(
-                v.passed, f"Rule '{v.rule}' should have failed: {v.explanation}"
-            )
+        self._assert_failed(result)
 
     # ==================================================================
     # Rule 5: Single Responsibility
@@ -163,14 +150,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_SINGLE_RESP: dict[str, str] = {
-        "Single Responsibility": (
-            "The component's responsibility must be stateable in one sentence "
-            "describing exactly one domain concept. The purpose must not describe "
-            "multiple distinct responsibilities. "
-            "BAD: 'Oversees customer onboarding handles billing inquiries manages "
-            "support tickets' (three distinct responsibilities). "
-            "GOOD: 'Processes customer invoices through their complete lifecycle'."
-        ),
+        "Single Responsibility": Component._validation_rules[4],
     }
 
     @timeout(600)
@@ -183,10 +163,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             expert_role="Invoice Processing Specialist",
         )
         result: JudgeResult = llm_judge(self._RULE_SINGLE_RESP, transcript, config)
-        for v in result.verdicts:
-            self.assertFalse(
-                v.passed, f"Rule '{v.rule}' should have failed: {v.explanation}"
-            )
+        self._assert_failed(result)
 
     # ==================================================================
     # Rule 6: No Multiple Artifact Creation
@@ -194,13 +171,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_NO_MULTI_CREATE: dict[str, str] = {
-        "No Multiple Artifact Creation": (
-            "The component creates exactly one primary artifact type. "
-            "The purpose must not imply creation of multiple distinct business artifacts. "
-            "BAD: 'Creates customer invoices generates monthly reports produces "
-            "analytics dashboards' (three distinct artifacts). "
-            "GOOD: 'Creates customer invoices from start to finish'."
-        ),
+        "No Multiple Artifact Creation": Component._validation_rules[5],
     }
 
     @timeout(600)
@@ -213,10 +184,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             expert_role="Data Management Specialist",
         )
         result: JudgeResult = llm_judge(self._RULE_NO_MULTI_CREATE, transcript, config)
-        for v in result.verdicts:
-            self.assertFalse(
-                v.passed, f"Rule '{v.rule}' should have failed: {v.explanation}"
-            )
+        self._assert_failed(result)
 
     # ==================================================================
     # Rule 7: Clear Boundaries
@@ -224,15 +192,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_CLEAR_BOUNDARIES: dict[str, str] = {
-        "Clear Boundaries": (
-            "The purpose must clearly define what is inside and outside the "
-            "component's responsibility. Another LLM should be able to use the "
-            "purpose to decide if a given concern belongs here. "
-            "BAD: 'Handles everything related to the business operations of the "
-            "company' (no clear boundary). "
-            "GOOD: 'Creates customer invoices from submission through final "
-            "distribution' (clear start and end)."
-        ),
+        "Clear Boundaries": Component._validation_rules[6],
     }
 
     @timeout(600)
@@ -245,10 +205,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             expert_role="System Administrator",
         )
         result: JudgeResult = llm_judge(self._RULE_CLEAR_BOUNDARIES, transcript, config)
-        for v in result.verdicts:
-            self.assertFalse(
-                v.passed, f"Rule '{v.rule}' should have failed: {v.explanation}"
-            )
+        self._assert_failed(result)
 
     # ==================================================================
     # Rule 8: Encapsulation
@@ -256,14 +213,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_ENCAPSULATION: dict[str, str] = {
-        "Encapsulation": (
-            "The component's fields and methods must all relate to the same "
-            "domain concept. The purpose must not mix unrelated concerns. "
-            "BAD: 'Manages user authentication database backups email notifications' "
-            "(three unrelated domains). "
-            "GOOD: 'Creates customer invoices from submission through final "
-            "distribution' (single domain)."
-        ),
+        "Encapsulation": Component._validation_rules[7],
     }
 
     @timeout(600)
@@ -276,10 +226,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             expert_role="Data Hub Administrator",
         )
         result: JudgeResult = llm_judge(self._RULE_ENCAPSULATION, transcript, config)
-        for v in result.verdicts:
-            self.assertFalse(
-                v.passed, f"Rule '{v.rule}' should have failed: {v.explanation}"
-            )
+        self._assert_failed(result)
 
     # ==================================================================
     # Rule 9: Cohesion
@@ -287,15 +234,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     # ==================================================================
 
     _RULE_COHESION: dict[str, str] = {
-        "Cohesion": (
-            "All functionality described in the purpose must serve the same "
-            "primary artifact. The purpose must not describe orphaned functionality "
-            "that belongs to a different domain. "
-            "BAD: 'Handles email notifications performs database maintenance' "
-            "(functionality serves no common artifact). "
-            "GOOD: 'Creates customer invoices from submission through final "
-            "distribution' (all serves invoice artifact)."
-        ),
+        "Cohesion": Component._validation_rules[8],
     }
 
     @timeout(600)
@@ -308,10 +247,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             expert_role="Task Master Administrator",
         )
         result: JudgeResult = llm_judge(self._RULE_COHESION, transcript, config)
-        for v in result.verdicts:
-            self.assertFalse(
-                v.passed, f"Rule '{v.rule}' should have failed: {v.explanation}"
-            )
+        self._assert_failed(result)
 
     # ==================================================================
     # Self-validation: each framework class's source validated as code
@@ -324,7 +260,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             _skip_llm_validation = False
 
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "component.py").read_text()
-        gc = _GC(code=code)
+        gc = self._source(_GC, code)
         self.assertIn("class Component", gc.code)
 
     @timeout(600)
@@ -334,7 +270,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             _skip_llm_validation = False
 
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "workflow_spec.py").read_text()
-        gc = _GC(code=code)
+        gc = self._source(_GC, code)
         self.assertIn("class WorkflowSpec", gc.code)
 
     @timeout(600)
@@ -350,7 +286,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             _skip_llm_validation = True
 
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "component_source_code.py").read_text()
-        gc = _GC(code=code)
+        gc = self._source(_GC, code)
         self.assertIn("class ComponentSourceCode", gc.code)
 
     @timeout(600)
@@ -360,7 +296,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             _skip_llm_validation = False
 
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "resource.py").read_text()
-        gc = _GC(code=code)
+        gc = self._source(_GC, code)
         self.assertIn("class Resource", gc.code)
 
     @timeout(600)
@@ -370,7 +306,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             _skip_llm_validation = False
 
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "deliverable.py").read_text()
-        gc = _GC(code=code)
+        gc = self._source(_GC, code)
         self.assertIn("class Deliverable", gc.code)
 
     @timeout(600)
@@ -380,7 +316,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             _skip_llm_validation = False
 
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "gap_analysis.py").read_text()
-        gc = _GC(code=code)
+        gc = self._source(_GC, code)
         self.assertIn("class GapAnalysis", gc.code)
 
     @timeout(600)
@@ -396,7 +332,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             _skip_llm_validation = True
 
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "process_definition.py").read_text()
-        gc = _GC(code=code)
+        gc = self._source(_GC, code)
         self.assertIn("class ProcessDefinition", gc.code)
 
     @timeout(600)
@@ -406,7 +342,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             _skip_llm_validation = False
 
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "component_spec.py").read_text()
-        gc = _GC(code=code)
+        gc = self._source(_GC, code)
         self.assertIn("class ComponentSpec", gc.code)
 
 if __name__ == "__main__":

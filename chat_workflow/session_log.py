@@ -62,18 +62,15 @@ def record_atomic_workflow[T](
     *,
     result: Any = None,
 ) -> None:
-    """Fold an atomic workflow's new transcript and usage into the session log.
+    """Record an atomic workflow's segment in the session transcript.
 
-    A step may be handed the session's transcript as its starting context. Only
-    the messages the step added are folded back, so the history is not
-    duplicated. The slice is recorded as a segment so the projection can find
-    each step's own final answer instead of only the run's last one. The
-    segment also records the step's name, inputs and output, so the transcript
-    can be read as a call trace rather than one undifferentiated conversation.
+    The step writes its turns to the session transcript as it goes; this
+    records the slice they occupy and the step's usage. There is no second
+    transcript to fold in. The segment also records the step's name, inputs and
+    output, so the transcript can be read as a call trace rather than one
+    undifferentiated conversation.
     """
-    initial = getattr(workflow, "initial_message_count", 0)
-    start = len(log.messages)
-    log.messages.extend(workflow.messages[initial:])
+    start = getattr(workflow, "initial_message_count", 0)
     log.segments.append(
         TranscriptSegment(
             start=start,

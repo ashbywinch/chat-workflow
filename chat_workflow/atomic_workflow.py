@@ -13,13 +13,23 @@ from pydantic_ai.messages import (
 from pydantic_ai.usage import RunUsage
 
 from .atomic_workflow_config import AtomicWorkflowConfig
+from .confirmation import ConfirmationPolicy, confirmation_policy, confirms
 from .conversation import Conversation
 from .exceptions import (
     AtomicWorkflowFailedError,
     InvalidResponseError,
     MaxRetriesExceededError,
+    ValidationError,
 )
-from .models import AgentIntent, Continue, Failure, No, Success, TurnResult
+from .models import (
+    AgentIntent,
+    Continue,
+    Failure,
+    FrameworkMessage,
+    No,
+    Success,
+    TurnResult,
+)
 from .transcript import render
 from .turn_budget import TurnBudget
 
@@ -85,19 +95,17 @@ class AtomicWorkflow(Generic[TResult]):
         # The session-wide guard. A direct AtomicWorkflow without a session
         # budget gets its own from the config.
         self.budget = config.budget or TurnBudget(config.max_turns)
-        self.single_turn = config.single_turn
-        # A step produces one result; after that, a correction may continue,
-        # so the opening single-turn shape no longer applies.
-        self._produced_result = False
-        # The confirmation is part of the turn loop, not a second step.
-        self.confirmation: ConfirmationPolicy | None = None
         self.step_name = config.step_name
         self.step_inputs = config.step_inputs or {}
-        # A trusted normalisation applied before the result is shown or
-        # returned. Set by the decorator from a step's declared transform.
-        self.result_transform: Callable[[TResult, dict[str, Any]], TResult] | None = (
-            None
-        )
+        self.file_output = config.file_output
+        self.file_attempts = 0
+        self.max_file_attempts = config.output_retries + 1
+        # A deterministic check of the result against the step's inputs.
+        # It returns the error the model must correct, or None. Set by the
+        # decorator from the step's declared validator.
+        self.result_validator: (
+            Callable[[TResult, dict[str, Any]], str | None] | None
+        ) = None
         # A failure is provisional until the step has had one turn to continue.
         self._failure_given_a_turn = False
         self.model = config.model
@@ -128,10 +136,25 @@ class AtomicWorkflow(Generic[TResult]):
             tools=config.tools,
             deps=config.deps,
         )
-        # The session history this step was given. Only the turns the step
-        # adds are folded back into the session, so a step's prompt and its
-        # initial history are not recorded twice.
-        self.initial_message_count = len(self._conversation.messages)
+        # Where this step begins in the one session transcript. A standalone
+        # conversation has no session transcript; its turns are its own.
+        self.initial_message_count = getattr(
+            self._conversation, "transcript_start", 0
+        )
+        # The confirmation is part of this step's turn loop, not a second
+        # step and not a policy owned by the caller. The step decides whether
+        # its own result can be shown and accepted.
+        self.confirmation: ConfirmationPolicy | None = None
+        context = config.confirmation
+        if chat and context is not None and confirms(context.result_type):
+            self.confirmation = confirmation_policy(
+                io=context.io,
+                confirmed=context.confirmed,
+                messages=getattr(
+                    self._conversation, "transcript", self.messages
+                ),
+                key=context.key,
+            )
 
     @property
     def messages(self) -> list[ModelMessage]:
@@ -156,15 +179,15 @@ class AtomicWorkflow(Generic[TResult]):
         A session with ``max_turns=None`` has no such budget: it ends only on
         success or failure, and never receives a forced final turn.
         """
+        if self.file_output is not None:
+            return self._process_file_turn(user_input)
         while True:
             last_turn = self.budget.take()
             self.turn_count += 1
             # The last turn is told so: a model that would ask again is given
             # one turn to answer with what it has, and the step still fails if
-            # it will not. A one-turn step's opening turn is final; once it has
-            # produced a result, a correction may continue, so the injection
-            # after a rejection can be answered like any other user turn.
-            final_turn = (self.single_turn and not self._produced_result) or last_turn
+            # it will not. The session budget is the only turn limit.
+            final_turn = last_turn
             try:
                 response = self._call_llm(user_input, final_turn=final_turn)
             except MaxRetriesExceededError as exc:
@@ -190,15 +213,19 @@ class AtomicWorkflow(Generic[TResult]):
                     )
                 return self.on_continue(response)
             if response.intent == AgentIntent.SUCCESS:
-                self._produced_result = True
-                if self.result_transform is not None:
-                    response = response.model_copy(
-                        update={
-                            "result": self.result_transform(
-                                response.result, self.step_inputs
+                if self.result_validator is not None:
+                    error = self.result_validator(response.result, self.step_inputs)
+                    if error:
+                        # The result is wrong against its inputs. The model
+                        # gets the error as a framework system turn and
+                        # corrects it; the wrong draft is never shown.
+                        self._conversation.transcript.append(
+                            ModelRequest(
+                                parts=[FrameworkMessage(text=error).part()]
                             )
-                        }
-                    )
+                        )
+                        user_input = None
+                        continue
                 if self.confirmation is not None:
                     verdict = self.confirmation.ask(response.result)
                     if isinstance(verdict, No):
@@ -235,6 +262,69 @@ class AtomicWorkflow(Generic[TResult]):
             raise InvalidResponseError(
                 f"Invalid intent received: {response.intent}"
             )
+
+    def _process_file_turn(self, user_input: str | None) -> TurnResult[TResult]:
+        """One file attempt: write it, validate it, retry on a content error."""
+        assert self.file_output is not None
+        if self.file_attempts >= self.max_file_attempts:
+            raise ValidationError(
+                "The file content was rejected and the file retry budget is spent."
+            )
+        self.file_attempts += 1
+        if self.file_output.transport == "tool":
+            self.file_output.reset()
+        last_turn = self.budget.take()
+        self.turn_count += 1
+        turn = self._conversation.send(
+            user_input, final_turn=last_turn, chat_off=True
+        )
+        if self.file_output.transport == "structured":
+            response = turn.output
+            if isinstance(response, Failure):
+                raise self.on_failure(response)
+            if not isinstance(response, Success):
+                raise InvalidResponseError(
+                    "A file step's structured answer must be success or failure."
+                )
+            content = response.result.content
+        elif self.file_output.transport == "tool":
+            content = self.file_output.content()
+            if not self.file_output.received:
+                self._conversation.transcript.append(
+                    ModelRequest(
+                        parts=[
+                            FrameworkMessage(
+                                text=(
+                                    "The file is still empty. Call the "
+                                    "`write_file` tool with the complete file "
+                                    "content; do not put the content in a message."
+                                )
+                            ).part()
+                        ]
+                    )
+                )
+                if self.file_attempts >= self.max_file_attempts:
+                    raise ValidationError(
+                        "The file content was not written; the file retry "
+                        "budget is spent."
+                    )
+                return self._process_file_turn(None)
+        else:
+            content = getattr(turn.output, "data", turn.output)
+        try:
+            artifact = self.file_output.artifact_type.write(
+                content, path=self.file_output.path
+            )
+        except ValidationError as exc:
+            self._conversation.transcript.append(
+                ModelRequest(parts=[FrameworkMessage(text=str(exc)).part()])
+            )
+            if self.file_attempts >= self.max_file_attempts:
+                raise
+            return self._process_file_turn(None)
+        return self.on_success(
+            Success(intent=AgentIntent.SUCCESS, result=artifact)
+        )
 
     def _call_llm(self, user_input: str | None = None, *, final_turn: bool = False) -> Any:
         """One turn with the model, timed for the debug stream."""

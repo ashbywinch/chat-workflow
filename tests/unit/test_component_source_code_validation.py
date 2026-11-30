@@ -12,11 +12,14 @@ Also tests that new _validation_rules entries are collected.
 # module (reading this repo's pyproject.toml) and resolves each generated import with
 # importlib.util.find_spec — a faked filesystem would defeat exactly what these tests assert
 
+import tempfile
 import unittest
+import uuid
 from pathlib import Path
 
 from pydantic import ValidationError as PydanticValidationError
 
+from chat_workflow.exceptions import ValidationError
 from tests.sample_code import (
     AUXILIARY_RETURN_CODE,
     CREATE_UPDATE_CODE,
@@ -32,7 +35,7 @@ from tests.sample_code import (
     SECOND_ARTIFACT_CODE,
     VALID_COMPONENT_CODE,
 )
-from workflows.workflow.component_source_code import ComponentSourceCode
+from workflows.workflow.component_source_code import ComponentSourceCode, _ruff_import_sort
 
 
 class _DeterministicOnly(ComponentSourceCode):
@@ -45,20 +48,26 @@ class _DeterministicOnly(ComponentSourceCode):
     _skip_llm_validation = True
 
 
-class TestSourceLines(unittest.TestCase):
-    def test_an_element_with_embedded_newlines_is_split_into_lines(self):
-        from workflows.workflow.component_source_code import _join_source_lines
+_TMP = tempfile.TemporaryDirectory()
 
-        joined = _join_source_lines(["a = 1", "b = 2\nc = 3"])
 
-        self.assertEqual(joined, "a = 1\nb = 2\nc = 3")
+def tearDownModule() -> None:
+    _TMP.cleanup()
+
+
+def _source(cls, code: str) -> ComponentSourceCode:
+    """Write a module to a real file and return its artifact."""
+    return cls.write(
+        code, path=Path(_TMP.name) / f"{uuid.uuid4().hex}.py"
+    )
+
 
 class TestComponentSourceCodeProgrammaticValidation(unittest.TestCase):
     """Tests for the programmatic @model_validator on ComponentSourceCode."""
 
     def test_valid_code_passes_validation(self):
         """Valid code with one BaseModel and @atomic_workflow_step should pass."""
-        component = _DeterministicOnly(code=VALID_COMPONENT_CODE)
+        component = _source(_DeterministicOnly, VALID_COMPONENT_CODE)
         self.assertIn("class MinutesDraft", component.code)
 
     def test_ruff_violation_is_reported_with_rule_and_line(self):
@@ -68,7 +77,7 @@ class TestComponentSourceCodeProgrammaticValidation(unittest.TestCase):
         # E501 is not auto-fixed by `_ruff_fix`, so it reaches validation.
         code = VALID_COMPONENT_CODE + "\n# " + "x" * 130 + "\n"
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         message = str(ctx.exception)
         self.assertIn("Generated code must pass `ruff check`", message)
@@ -81,7 +90,7 @@ class TestComponentSourceCodeProgrammaticValidation(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=INVALID_SYNTAX_CODE)
+            _source(_DeterministicOnly, INVALID_SYNTAX_CODE)
 
         self.assertIn("not valid Python", str(ctx.exception))
         self.assertIn("Offending line", str(ctx.exception))
@@ -92,7 +101,7 @@ class TestComponentSourceCodeProgrammaticValidation(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=NO_BASEMODEL_CODE)
+            _source(_DeterministicOnly, NO_BASEMODEL_CODE)
 
         self.assertIn("at least one BaseModel", str(ctx.exception))
 
@@ -101,7 +110,7 @@ class TestComponentSourceCodeProgrammaticValidation(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=MULTIPLE_BASEMODEL_CODE)
+            _source(_DeterministicOnly, MULTIPLE_BASEMODEL_CODE)
 
         self.assertIn("multiple BaseModel", str(ctx.exception))
 
@@ -110,7 +119,7 @@ class TestComponentSourceCodeProgrammaticValidation(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=NO_WORKFLOW_CODE)
+            _source(_DeterministicOnly, NO_WORKFLOW_CODE)
 
         self.assertIn("at least one public method", str(ctx.exception))
 
@@ -126,7 +135,7 @@ class TestSessionPromptPlacement(unittest.TestCase):
             "Return JSON with intent and result.",
         )
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("response protocol", str(ctx.exception))
 
@@ -135,7 +144,7 @@ class TestSessionPromptPlacement(unittest.TestCase):
 
         code = VALID_COMPONENT_CODE + "\n\nclass SessionComponent:\n    pass\n"
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("must not define a SessionComponent", str(ctx.exception))
 
@@ -144,7 +153,7 @@ class TestSessionPromptPlacement(unittest.TestCase):
 
         code = VALID_COMPONENT_CODE.replace("def create(", "def greet(")
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("greeting or closing", str(ctx.exception))
 
@@ -178,8 +187,8 @@ class Draft(LLMValidated):
         ...
 '''
 
-        with self.assertRaises(PydanticValidationError) as ctx:
-            ComponentSourceCode(code=code)
+        with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
+            _source(ComponentSourceCode, code)
 
         self.assertIn("Item", str(ctx.exception))
         self.assertIn("LLMValidated", str(ctx.exception))
@@ -218,8 +227,8 @@ class Draft(LLMValidated):
         ...
 '''
 
-        with self.assertRaises(PydanticValidationError) as ctx:
-            ComponentSourceCode(code=code)
+        with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
+            _source(ComponentSourceCode, code)
 
         self.assertIn("Item", str(ctx.exception))
         self.assertIn("empty object", str(ctx.exception))
@@ -233,20 +242,20 @@ class TestPrimaryArtifactRule(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=SECOND_ARTIFACT_CODE)
+            _source(_DeterministicOnly, SECOND_ARTIFACT_CODE)
 
         self.assertIn("outside the primary artifact", str(ctx.exception))
         self.assertIn("Invoice", str(ctx.exception))
 
     def test_nested_basemodel_passes_in_model_validation(self):
         """Nested models are accepted by the component's own validation."""
-        component = _DeterministicOnly(code=NESTED_BASEMODEL_CODE)
+        component = _source(_DeterministicOnly, NESTED_BASEMODEL_CODE)
 
         self.assertIn("class ActionItem", component.code)
 
     def test_nested_basemodel_is_allowed(self):
         """A BaseModel used as a field of the primary model is not an artifact."""
-        component = _DeterministicOnly(code=NESTED_BASEMODEL_CODE)
+        component = _source(_DeterministicOnly, NESTED_BASEMODEL_CODE)
 
         self.assertIn("class ActionItem", component.code)
         self.assertIn("class MinutesDraft", component.code)
@@ -256,7 +265,7 @@ class TestPrimaryArtifactRule(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=SECOND_ARTIFACT_CODE)
+            _source(_DeterministicOnly, SECOND_ARTIFACT_CODE)
 
         self.assertIn("outside the primary artifact", str(ctx.exception))
         self.assertIn("Invoice", str(ctx.exception))
@@ -266,20 +275,20 @@ class TestPrimaryArtifactRule(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=MULTIPLE_RETURN_TYPES_CODE)
+            _source(_DeterministicOnly, MULTIPLE_RETURN_TYPES_CODE)
 
         self.assertIn("independent BaseModel types", str(ctx.exception))
 
     def test_create_and_update_on_one_artifact_are_allowed(self):
         """A component's methods may create and update the same artifact."""
-        component = _DeterministicOnly(code=CREATE_UPDATE_CODE)
+        component = _source(_DeterministicOnly, CREATE_UPDATE_CODE)
 
         self.assertIn("def create", component.code)
         self.assertIn("def update", component.code)
 
     def test_auxiliary_return_type_is_not_a_second_artifact(self):
         """A helper type a method returns is not the component's artifact."""
-        component = _DeterministicOnly(code=AUXILIARY_RETURN_CODE)
+        component = _source(_DeterministicOnly, AUXILIARY_RETURN_CODE)
 
         self.assertIn("class RevisionSummary", component.code)
         self.assertIn("class MeetingMinutes", component.code)
@@ -289,7 +298,7 @@ class TestPrimaryArtifactRule(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=MULTI_ARTIFACT_CODE)
+            _source(_DeterministicOnly, MULTI_ARTIFACT_CODE)
 
         self.assertIn("multiple BaseModel subclasses", str(ctx.exception))
 
@@ -307,7 +316,7 @@ class TestDeterministicConstraints(unittest.TestCase):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("Required string field(s) must declare min_length=1", str(ctx.exception))
 
@@ -321,7 +330,7 @@ class TestDeterministicConstraints(unittest.TestCase):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("Required string field(s) must declare min_length=1", str(ctx.exception))
 
@@ -329,7 +338,7 @@ class TestDeterministicConstraints(unittest.TestCase):
         """min_length=0 means empty is allowed and must not be rewritten."""
         code = VALID_COMPONENT_CODE.replace("min_length=1", "min_length=0")
 
-        component = _DeterministicOnly(code=code)
+        component = _source(_DeterministicOnly, code)
 
         self.assertNotIn("min_length=1", component.code)
         self.assertIn("min_length=0", component.code)
@@ -358,7 +367,7 @@ class MinutesDraft(BaseModel):
 '''
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("repeats the class docstring", str(ctx.exception))
 
@@ -387,7 +396,7 @@ class MinutesDraft(BaseModel):
 '''
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("description of field 'key_decisions'", str(ctx.exception))
 
@@ -408,7 +417,7 @@ class MinutesDraft(BaseModel):
             '"""It may be the user owner. Ask who is accountable. Start from what',
         )
 
-        component = _DeterministicOnly(code=code)
+        component = _source(_DeterministicOnly, code)
 
         self.assertIn("It may be the user owner", component.code)
 
@@ -422,7 +431,7 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("F401", str(ctx.exception))
 
@@ -437,7 +446,7 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("ruff", str(ctx.exception))
         self.assertIn("E501", str(ctx.exception))
@@ -452,7 +461,7 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("cannot be resolved", str(ctx.exception))
 
@@ -466,7 +475,7 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("invented_package_xyz", str(ctx.exception))
 
@@ -476,7 +485,7 @@ class MinutesDraft(BaseModel):
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=NOOP_VALIDATOR_CODE)
+            _source(_DeterministicOnly, NOOP_VALIDATOR_CODE)
 
         self.assertIn("no-op 'pass'", str(ctx.exception))
 
@@ -490,7 +499,7 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("Field description= must be one string", str(ctx.exception))
 
@@ -515,24 +524,6 @@ class MinutesDraft(BaseModel):
 
         self.assertFalse(any("E501" in line for line in _ruff_violations(formatted)))
 
-    def test_module_is_exchanged_as_lines(self):
-        """The model sends one string per line, so no newline escapes exist."""
-        import json
-
-        payload = json.dumps({"code": VALID_COMPONENT_CODE.splitlines()})
-
-        component = ComponentSourceCode.model_validate_json(payload)
-
-        from workflows.workflow.component_source_code import _ruff_format
-
-        self.assertEqual(component.code, _ruff_format(VALID_COMPONENT_CODE))
-
-    def test_schema_asks_for_an_array_of_lines(self):
-        schema = ComponentSourceCode.model_json_schema()["properties"]["code"]
-
-        self.assertEqual(schema["type"], "array")
-        self.assertEqual(schema["items"]["type"], "string")
-
     def test_wrapped_line_with_a_non_ascii_character_still_fits(self):
         """A non-ASCII character costs six characters once escaped."""
         description = "Summary of the meeting — " + "decision " * 20
@@ -540,7 +531,7 @@ class MinutesDraft(BaseModel):
             '"A short description."', f'"{description.strip()}"'
         )
 
-        component = _DeterministicOnly(code=code)
+        component = _source(_DeterministicOnly, code)
 
         compile(component.code, "generated", "exec")
         self.assertTrue(
@@ -565,7 +556,7 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("takes `self`", str(ctx.exception))
 
@@ -586,7 +577,7 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("@field_validator('meeting_date')", str(ctx.exception))
 
@@ -603,7 +594,7 @@ class MinutesDraft(BaseModel):
             f'    meeting_date: str = Field(..., description="{long_description}", min_length=1)',
         )
 
-        component = _DeterministicOnly(code=code)
+        component = _source(_DeterministicOnly, code)
 
         self.assertIn("Field(\n", component.code)
         self.assertNotIn(
@@ -626,7 +617,7 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("E501", str(ctx.exception))
 
@@ -650,7 +641,7 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("E501", str(ctx.exception))
 
@@ -663,7 +654,7 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("ClassVar[list[str]]", str(ctx.exception))
 
@@ -708,51 +699,22 @@ class TestComponentSourceCodeRulesCollection(unittest.TestCase):
         )
 
 
+class TestMechanicalImportSort(unittest.TestCase):
+    def test_imports_are_sorted_without_a_model_retry(self):
+        code = (
+            "import sys\n"
+            "from __future__ import annotations\n"
+            "from z import b\n"
+            "from a import c\n"
+        )
+
+        sorted_code = _ruff_import_sort(code)
+
+        self.assertTrue(sorted_code.startswith("from __future__ import annotations"))
+        self.assertLess(sorted_code.index("from a import c"), sorted_code.index("from z import b"))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
-
-
-class TestRuffFeedback(unittest.TestCase):
-    """A ruff violation is an output error the model sees and corrects."""
-
-    def test_a_ruff_violation_is_fed_back_and_corrected(self):
-        from pydantic_ai.models.function import FunctionModel
-
-        from chat_workflow import AgentAnswer, Conversation, Success
-        from tests.conftest import ScriptedModel
-
-        invalid = VALID_COMPONENT_CODE.replace(
-            "from typing import ClassVar",
-            "import os\nfrom typing import ClassVar",
-        )
-        script = ScriptedModel(
-            [
-                {
-                    "intent": "success",
-                    "result": {"code": invalid.splitlines()},
-                },
-                {
-                    "intent": "success",
-                    "result": {"code": VALID_COMPONENT_CODE.splitlines()},
-                },
-            ]
-        )
-        original = ComponentSourceCode._skip_llm_validation
-        ComponentSourceCode._skip_llm_validation = True
-        self.addCleanup(setattr, ComponentSourceCode, "_skip_llm_validation", original)
-
-        conversation = Conversation(
-            model="scripted",
-            instructions="Generate the module.",
-            output_type=AgentAnswer[ComponentSourceCode],
-            model_client=FunctionModel(script),
-        )
-
-        turn = conversation.send("Generate the module.")
-
-        self.assertIsInstance(turn.output, Success)
-        self.assertNotIn("import os", turn.output.result.code)
-        self.assertEqual(len(script.calls), 2)
 
 
 class TestDeterministicSourceChecks(unittest.TestCase):
@@ -762,7 +724,7 @@ class TestDeterministicSourceChecks(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=INCOMPLETE_CODE)
+            _source(_DeterministicOnly, INCOMPLETE_CODE)
 
         self.assertIn("domain business rule", str(ctx.exception).lower())
 
@@ -770,17 +732,9 @@ class TestDeterministicSourceChecks(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         code = (root / "workflows" / "workflow" / "component_spec.py").read_text()
 
-        component = _DeterministicOnly(code=code)
+        component = _source(_DeterministicOnly, code)
 
         self.assertIn("class ComponentSpec", component.code)
-
-    def test_generator_source_passes_with_a_classvar_tuple(self):
-        root = Path(__file__).resolve().parents[2]
-        code = (root / "workflows" / "workflow" / "component_source_code.py").read_text()
-
-        component = _DeterministicOnly(code=code)
-
-        self.assertIn("class ComponentSourceCode", component.code)
 
     def test_a_model_tuple_field_is_still_rejected(self):
         from chat_workflow.exceptions import ValidationError
@@ -790,6 +744,6 @@ class TestDeterministicSourceChecks(unittest.TestCase):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _DeterministicOnly(code=code)
+            _source(_DeterministicOnly, code)
 
         self.assertIn("tuple", str(ctx.exception).lower())

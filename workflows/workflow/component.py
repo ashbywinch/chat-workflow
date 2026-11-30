@@ -22,8 +22,14 @@ def _generated_code(
     design_spec: ComponentDesignSpec,
     session: Session,
     source: Any = ComponentSourceCode,
+    *,
+    output_path: Path,
 ) -> Any:
-    return source.generate(design_spec=design_spec, session=session)
+    return source.generate(
+        design_spec=design_spec,
+        session=session,
+        output_path=output_path,
+    )
 
 
 class Component(LLMValidated):
@@ -153,11 +159,21 @@ class Component(LLMValidated):
         min_length=1,
     )
 
-    component_type: Literal["value_stream", "artifact_producing", "planning_service"] = Field(
-        ...,
+    document: str = Field(
+        "",
         description=(
-            "One of: value_stream (continuous outcome or KPI, not a discrete "
-            "document), artifact_producing, planning_service"
+            "The kind of document the component produces; empty when it is "
+            "responsible for a metric. Exactly one of document and metric is "
+            "filled."
+        ),
+    )
+
+    metric: str = Field(
+        "",
+        description=(
+            "The metric the component is responsible for; empty when it "
+            "produces a document. Exactly one of document and metric is "
+            "filled."
         ),
     )
 
@@ -165,6 +181,16 @@ class Component(LLMValidated):
         default="simple",
         description="simple or complex — indicates implementation effort",
     )
+
+    @model_validator(mode="after")
+    def _exactly_one_output(self) -> Component:
+        """A component produces a document or owns a metric, exactly one."""
+        if bool(self.document.strip()) == bool(self.metric.strip()):
+            raise ValueError(
+                "A component produces a document or is responsible for a "
+                "metric; fill exactly one of 'document' and 'metric'."
+            )
+        return self
 
     @model_validator(mode="after")
     def _check_single_responsibility(self) -> Component:
@@ -185,13 +211,12 @@ class Component(LLMValidated):
             )
         return self
 
-    # lucidlint: ignore large-function create walks both documented paths in order
     @composite_workflow_step
     @classmethod
     # lucidlint: ignore long-param-list the factories are injection seams
     def create(
         cls,
-        requirements: ComponentSpec | ComponentSpec,
+        requirements: ComponentSpec,
         *,
         session: Session,
         output_dir: Path | None = None,
@@ -204,12 +229,8 @@ class Component(LLMValidated):
     ) -> Component:
         """Create ONE business component.
 
-        Two code paths:
-        - ComponentSpec (new): Phase 1 (DomainSpec.explore)
-          + Phase 2 (Structure.design) — produces a domain spec, designs
-          the structure, then builds and returns a Component record.
-        - ComponentSpec (legacy): Full pipeline — generates code,
-          verifies, writes to disk, and returns Component.
+        Explore the component's domain, design its structure, gather the
+        interaction context, generate its source code, and write it to disk.
 
         Args:
             requirements: The component requirements or responsibilities
@@ -217,102 +238,45 @@ class Component(LLMValidated):
             output_dir: Directory to write the component file. Defaults to
                 current working directory / "workflows" / {name} /
         """
-        # --- New path: ComponentSpec (Phase 1-4) ---
-        if isinstance(requirements, ComponentSpec):
-            session.io.echo(f"Exploring domain: {requirements.name}...")
-            domain_spec = domain_spec.explore(
-                responsibilities=requirements,
-                deliverables=deliverables,
-                session=session,
-            )
+        domain_spec = domain_spec.explore(
+            responsibilities=requirements,
+            deliverables=deliverables,
+            session=session,
+        )
 
-            session.io.echo(f"Designing structure: {domain_spec.name}...")
-            structure = structure.design(
-                domain_spec=domain_spec,
-                session=session,
-            )
+        structure = structure.design(
+            domain_spec=domain_spec,
+            session=session,
+        )
 
-            session.io.echo(f"Gathering interaction context: {domain_spec.name}...")
-            interaction_context = interaction.gather(
-                domain_spec=domain_spec,
-                structure=structure,
-                session=session,
-            )
+        interaction_context = interaction.gather(
+            domain_spec=domain_spec,
+            structure=structure,
+            session=session,
+        )
 
-            design_spec = ComponentDesignSpec(
-                domain_spec=domain_spec,
-                structure=structure,
-                interaction_context=interaction_context,
-            )
-
-            session.io.echo(f"Generating component code: {domain_spec.name}...")
-            generated = _generated_code(design_spec, session, source)
-
-            clean_code = generated.code
-
-            if output_dir is None:
-                output_dir = (cwd or Path.cwd()) / "workflows" / domain_spec.name.lower()
-            output_dir.mkdir(parents=True, exist_ok=True)
-            code_path = output_dir / f"{domain_spec.name.lower()}.py"
-
-            code_path.write_text(clean_code)
-            session.io.echo(f"Component written to: {code_path}")
-
-            result = cls(
-                name=domain_spec.name,
-                purpose=structure.description,
-                code_path=code_path,
-                model_class=domain_spec.name,
-                owner_role=requirements.owner_role,
-                expert_role=domain_spec.expert_role,
-                component_type=requirements.component_type,
-            )
-            return result
-
-        # --- Legacy path: ComponentSpec ---
-        # Step 1: Construct a ComponentDesignSpec from the requirement
-        session.io.echo(f"Designing component: {requirements.name}...")
         design_spec = ComponentDesignSpec(
-            domain_spec=domain_spec(
-                name=requirements.name,
-                description=requirements.purpose,
-                fields=[],
-                what_good_looks_like=[],
-                expert_role=f"{requirements.name} Expert",
-            ),
-            structure=structure(
-                description=requirements.purpose,
-            ),
-            interaction_context=interaction(
-                must_prioritize=[],
-                auto_suggest=[],
-                user_pain_points=[],
-            ),
+            domain_spec=domain_spec,
+            structure=structure,
+            interaction_context=interaction_context,
         )
-        # lucidlint: ignore duplicate-block the two paths fork on the design spec here
-        generated = _generated_code(design_spec, session, source)
 
-        # The model's own deterministic validation already held the code to
-        # ruff and formatted it; there is no second post-step to run.
-        clean_code = generated.code
-
-        # Step 3: Determine output path
         if output_dir is None:
-            output_dir = (cwd or Path.cwd()) / "workflows" / requirements.name.lower()
+            output_dir = (cwd or Path.cwd()) / "workflows" / domain_spec.name.lower()
         output_dir.mkdir(parents=True, exist_ok=True)
-        code_path = output_dir / f"{requirements.name.lower()}.py"
+        code_path = output_dir / f"{domain_spec.name.lower()}.py"
 
-        # Step 4: Write the file
-        code_path.write_text(clean_code)
-        session.io.echo(f"Component written to: {code_path}")
-
-        result = cls(
-            name=requirements.name,
-            purpose=requirements.purpose,
-            code_path=code_path,
-            model_class=requirements.name,
-            owner_role=requirements.owner_role,
-            expert_role=f"{requirements.name} Expert",
-            component_type=requirements.component_type,
+        generated = _generated_code(
+            design_spec, session, source, output_path=code_path
         )
-        return result
+
+        return cls(
+            name=domain_spec.name,
+            purpose=structure.description,
+            code_path=generated.path,
+            model_class=domain_spec.name,
+            owner_role=requirements.owner_role,
+            expert_role=domain_spec.expert_role,
+            document=requirements.document,
+            metric=requirements.metric,
+        )

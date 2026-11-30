@@ -1,73 +1,12 @@
 #!/usr/bin/env python3
-"""Tests for the code generation library setup.
+"""Tests for the code generator.
 
-These tests describe the expected behavior of the code generator BEFORE
-the chat_workflow/code_generator.py module exists. Tests that verify
-the module and its generate_code() function will FAIL initially.
-
-Scenarios tested:
-1. libcst can be imported (should PASS — already installed)
-2. chat_workflow.code_generator module can be imported (will FAIL)
-3. A generate_code() function exists in the module (will FAIL)
-4. generate_code() produces syntactically valid Python code (will FAIL)
-5. Basic libcst operations work (parsing, generating simple class) (should PASS)
+The generator turns a model's source text into formatted Python: imports,
+classes, field definitions and validators. The tests check the module, its
+public functions, and the generated syntax.
 """
 
 import unittest
-
-
-class TestLibCSTImport(unittest.TestCase):
-    """Test that libcst is available (should pass — already installed)."""
-
-    def test_libcst_import(self):
-        """libcst should be importable."""
-        import libcst as cst
-
-        self.assertTrue(hasattr(cst, "parse_module"))
-
-    def test_libcst_parse_simple_class(self):
-        """libcst should parse a simple class definition."""
-        import libcst as cst
-
-        tree = cst.parse_module("class Test: pass")
-        self.assertIsNotNone(tree)
-        self.assertEqual(tree.code, "class Test: pass")
-
-    def test_libcst_parse_and_generate_class(self):
-        """libcst should round-trip parse and generate code."""
-        import libcst as cst
-
-        source = "class Foo:\n    pass\n"
-        tree = cst.parse_module(source)
-        self.assertEqual(tree.code, source)
-
-    def test_libcst_class_def_construction(self):
-        """libcst should support constructing a ClassDef programmatically."""
-        import libcst as cst
-
-        class_def = cst.ClassDef(
-            name=cst.Name("MyClass"),
-            body=cst.SimpleStatementSuite([cst.Pass()]),
-        )
-        module = cst.Module([class_def])
-        generated = module.code
-        self.assertIn("class MyClass:", generated)
-        self.assertIn("pass", generated)
-
-    def test_libcst_syntax_validity(self):
-        """libcst-generated code should be syntactically valid when re-parsed."""
-        import libcst as cst
-
-        class_def = cst.ClassDef(
-            name=cst.Name("ValidClass"),
-            body=cst.SimpleStatementSuite([cst.Pass()]),
-        )
-        module = cst.Module([class_def])
-        generated = module.code
-
-        # Re-parse to verify syntactic validity
-        reparsed = cst.parse_module(generated)
-        self.assertEqual(reparsed.code, generated)
 
 
 class TestCodeGeneratorModule(unittest.TestCase):
