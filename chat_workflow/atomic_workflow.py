@@ -30,7 +30,6 @@ from .models import (
     Success,
     TurnResult,
 )
-from .rendering import RenderError
 from .transcript import render
 from .turn_budget import TurnBudget
 
@@ -217,39 +216,41 @@ class AtomicWorkflow(Generic[TResult]):
                     )
                 return self.on_continue(response)
             if response.intent == AgentIntent.SUCCESS:
-                if self.result_validator is not None:
-                    error = self.result_validator(response.result, self.step_inputs)
-                    if error:
-                        # The result is wrong against its inputs. The model
-                        # gets the error as a framework system turn and
-                        # corrects it; the wrong draft is never shown.
-                        self._conversation.transcript.append(
-                            ModelRequest(
-                                parts=[FrameworkMessage(text=error).part()]
-                            )
+                try:
+                    if self.result_validator is not None:
+                        error = self.result_validator(
+                            response.result, self.step_inputs
                         )
-                        user_input = None
-                        continue
-                if self.confirmation is not None:
-                    try:
+                        if error:
+                            # The result is wrong against its inputs. The model
+                            # gets the error as a framework system turn and
+                            # corrects it; the wrong draft is never shown.
+                            self._conversation.transcript.append(
+                                ModelRequest(
+                                    parts=[FrameworkMessage(text=error).part()]
+                                )
+                            )
+                            user_input = None
+                            continue
+                    if self.confirmation is not None:
                         verdict = self.confirmation.ask(response.result)
-                    except RenderError as exc:
-                        # The proposal could not be shown. Tell the model why
-                        # and let it correct the same result; the user saw
-                        # nothing, so there is no answer to record.
-                        self._conversation.transcript.append(
-                            ModelRequest(
-                                parts=[FrameworkMessage(text=str(exc)).part()]
-                            )
+                        if isinstance(verdict, No):
+                            # The proposal, the user's answer and the framework
+                            # instruction are already in this conversation; the
+                            # next turn corrects the same result.
+                            user_input = None
+                            continue
+                # lucidlint: ignore broad-except every post-result check failure is the model's correction
+                except Exception as exc:
+                    # Any check or render failure is the model's to correct.
+                    # The message is the framework turn; the user saw nothing.
+                    self._conversation.transcript.append(
+                        ModelRequest(
+                            parts=[FrameworkMessage(text=str(exc)).part()]
                         )
-                        user_input = None
-                        continue
-                    if isinstance(verdict, No):
-                        # The proposal, the user's answer and the framework
-                        # instruction are already in this conversation; the
-                        # next turn corrects the same result.
-                        user_input = None
-                        continue
+                    )
+                    user_input = None
+                    continue
                 return self.on_success(response)
             if response.intent == AgentIntent.FAILURE:
                 if not self._failure_given_a_turn and self._has_turn_room():
@@ -338,7 +339,8 @@ class AtomicWorkflow(Generic[TResult]):
             artifact = self.file_output.artifact_type.write(
                 content, path=self.file_output.path
             )
-        except ValidationError as exc:
+        # lucidlint: ignore broad-except file content validation is the model's correction
+        except Exception as exc:
             self._conversation.transcript.append(
                 ModelRequest(parts=[FrameworkMessage(text=str(exc)).part()])
             )
