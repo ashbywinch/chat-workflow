@@ -544,9 +544,6 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
 
     _validation_rules: ClassVar[list[str]] = [
         "All component names in `components` must be nouns",
-        "A diagram participant is a component, a component's owner, an input "
-        "source, or an output's consumer; the arrows are the steps. A step is "
-        "not a participant.",
         "All component names must be concepts from the user's domain",
         "Every input must be consumed by a component that needs it to make decisions",
     ]
