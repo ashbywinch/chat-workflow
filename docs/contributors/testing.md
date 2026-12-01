@@ -405,7 +405,7 @@ name the instruction the model followed and the instruction it ignored.
    nondeterminism hypothesis.
 8. Transcripts are saved to `test-results/transcripts/`: the `.json` file is
    the canonical record (typed events, result, judge verdicts with evidence and
-   fix, metadata); the `.txt` file is the rendered human view; the
+   explanation, metadata); the `.txt` file is the rendered human view; the
    `-exception.txt` file has the full traceback.
 ### Resuming a failed eval
 

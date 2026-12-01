@@ -275,10 +275,6 @@ class JudgeVerdict(BaseModel):
         None,
         description="Exact quote from the transcript that supports a failure",
     )
-    fix: str | None = Field(
-        None,
-        description="Concrete correction for a failure",
-    )
 
 
 class JudgeResult(BaseModel):
@@ -296,8 +292,6 @@ def _format_verdict_failure(verdict: JudgeVerdict) -> str:
     lines = [f"  [{verdict.rule}] FAIL: {verdict.explanation}"]
     if verdict.evidence:
         lines.append(f"    Evidence: {verdict.evidence}")
-    if verdict.fix:
-        lines.append(f"    Fix: {verdict.fix}")
     return "\n".join(lines)
 
 
@@ -329,8 +323,9 @@ JUDGE_SYSTEM_PROMPT = (
     "names no part, use the part that matches its subject; do not use a part "
     "the rule does not name. Decide PASS or FAIL for each rule and explain "
     "if it failed. The number of verdicts MUST equal the number of rules. "
-    "Quote the exact text that supports a FAIL in 'evidence', and give the "
-    "concrete correction in 'fix'. Your verdict must agree with your "
+    "Quote the exact text that supports a FAIL in 'evidence'. Do not propose "
+    "a correction: the author diagnoses from your verdict and the transcript. "
+    "Your verdict must agree with your "
     "explanation: if the explanation does not name a violation, set "
     "passed=true. Do not fail a rule for something the explanation itself "
     "excuses or judges acceptable."

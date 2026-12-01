@@ -251,12 +251,16 @@ Two things the brief never contains:
   them. When the sentence is meant to change what the agent does, write the
   instruction — “Do not produce the contents of an item.” A declarative
   sentence is for a fact the agent needs to know, not for a rule it must obey.
-- **The duplicate.** The class and its fields say what the result is made of;
-  the field labels say the user's words for it; the rules say what a good
-  result is. A brief that repeats one of those gives the agent two places to
-  look for the same fact. When the copies drift apart, the agent follows the
-  brief and the rule is lost. If the brief needs the fact, it names it once —
-  in the layer that owns it.
+- **The duplicate.** The step's inputs and output say what the conversation
+  receives and produces; the field labels say the user's words for it; the
+  rules say what a good result is. A brief that repeats one of those gives the
+  agent two places to look for the same fact. When the copies drift apart, the
+  agent follows the brief and the rule is lost. If the brief needs the fact,
+  it names it once — in the layer that owns it.
+
+The brief specifies anything important about the conversation's context, tone
+and structure that is not already evident from the inputs and output. It does
+not contradict a conversation rule.
 
 The brief and the rules must be simple, clear, comprehensive and
 non-contradictory enough that an agent can act confidently and with
@@ -450,9 +454,9 @@ come from the environment. House traffic goes through Cloudflare AI Gateway.
 - **The conversation suite is a required merge check.** A PR does not merge
   while it is red, and a release does not ship with it red. It runs on every
   PR and before a release. Unit tests, lint, types, docs links, and coverage
-  run with it. A judge sample is not deterministic, so a failure is
-  investigated and re-run when it is a sample; it is never merged past
-  unexamined.
+  run with it. A failure is investigated and fixed, never re-run to see
+  whether it passes: [an eval failure is a
+  defect](testing-standards.md#an-eval-failure-is-a-defect).
 
 ### L9 — Blobs and large artifacts are first-class
 
@@ -490,7 +494,9 @@ confused.
 | Post-release reflection | Process owner | What should improve next time, in the user's own judgement? |
 
 The judge is the executor of the author's checklist. It is not a separate
-opinion and it is not optional for conversation quality.
+opinion and it is not optional for conversation quality. It reports the
+verdict — the rule, the evidence and why it failed — and never proposes a
+correction; the author diagnoses from the verdict and the transcript.
 
 ## Constraints
 

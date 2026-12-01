@@ -192,7 +192,12 @@ class _Conversation:
         self.messages = []
         self.prompts = []
 
+    def bind_budget(self, budget):
+        self._budget = budget
+
     def send(self, prompt=None, *, final_turn=False, chat_off=False):
+        if getattr(self, "_budget", None) is not None:
+            self._budget.take()
         self.prompts.append(prompt)
         index = min(len(self.prompts) - 1, len(self.outputs) - 1)
         return ModelTurn(output=self.outputs[index], messages=[], usage=RunUsage())

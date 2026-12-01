@@ -34,7 +34,7 @@ from typing import Any, ClassVar, Generic, TypeVar, cast, override
 
 import pydantic_ai
 from pydantic import ValidationError
-from pydantic_ai import Agent, AgentRunResult, RetryModelRequest, ToolFailed, UsageLimits
+from pydantic_ai import Agent, AgentRunResult, RetryModelRequest, ToolFailed
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
 from pydantic_ai.messages import (
@@ -50,11 +50,12 @@ from pydantic_ai.models import Model, ModelRequestContext
 from pydantic_ai.output import ToolOutput
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.tools import RunContext
-from pydantic_ai.usage import RunUsage
+from pydantic_ai.usage import RunUsage, UsageLimits
 
 from .exceptions import MaxRetriesExceededError
 from .model_provider import ProviderType, build_model
 from .models import AgentAnswer, FinalAnswer, FrameworkMessage, as_final, as_turn
+from .turn_budget import TurnBudget
 
 T = TypeVar("T")
 
@@ -120,6 +121,27 @@ class ModelTurn(Generic[T]):
     messages: list[ModelMessage]
     usage: RunUsage
     resends: tuple[Resend, ...] = ()
+
+
+class _SessionBudget(AbstractCapability[Any]):
+    """Charge one session turn for every model request.
+
+    The session budget is the only limit: a tool round or an output retry is a
+    request like any other, so a model that never concludes ends when the
+    session's turns are spent.
+    """
+
+    def __init__(self, budget: TurnBudget) -> None:
+        self._budget = budget
+
+    @override
+    async def before_model_request(
+        self,
+        ctx: RunContext[Any],
+        request_context: ModelRequestContext,
+    ) -> ModelRequestContext:
+        self._budget.take()
+        return request_context
 
 
 class _ResendUnusable(AbstractCapability[Any]):
@@ -385,8 +407,6 @@ class Conversation(Generic[T]):
     ``transport_retries`` is the provider SDK's resend for 429/5xx/connection
     failures — invisible, because it says nothing about the conversation.
     ``unusable_resends`` is the no-content resend above.
-    ``max_requests`` bounds one turn's model steps (including tool rounds) so a
-    model that never concludes fails instead of billing forever.
     """
 
     # The effort every reasoning request asks for. Medium is enough for this
@@ -402,9 +422,6 @@ class Conversation(Generic[T]):
     # request that ends on the instructions alone is answered with an empty
     # completion.
     OPENING_PROMPT: ClassVar[str] = "Start the conversation."
-
-    # One turn's model steps, tool rounds included.
-    DEFAULT_MAX_REQUESTS: ClassVar[int] = 12
 
     # lucidlint: ignore long-param-list the parameters are independent knobs; one production site names each
     def __init__(
@@ -422,7 +439,6 @@ class Conversation(Generic[T]):
         output_retries: int = 2,
         transport_retries: int = 2,
         unusable_resends: int = 1,
-        max_requests: int = DEFAULT_MAX_REQUESTS,
         max_tokens: int | None = None,
         timeout_seconds: float = 30.0,
         temperature: float | None = None,
@@ -433,6 +449,8 @@ class Conversation(Generic[T]):
         thinking: bool = False,
         model_client: Model | None = None,
         file_mode: bool = False,
+        output_validator: Callable[..., Any] | None = None,
+        budget: TurnBudget | None = None,
     ) -> None:
         self.model = model
         # The one transcript, and the visible projection this conversation
@@ -447,7 +465,6 @@ class Conversation(Generic[T]):
         self._output_retries = output_retries
         self._transport_retries = transport_retries
         self._unusable_resends = unusable_resends
-        self._max_requests = max_requests
         self._max_tokens = max_tokens if max_tokens is not None else self._DEFAULT_MAX_TOKENS
         self._timeout_seconds = timeout_seconds
         self._temperature = temperature
@@ -456,8 +473,13 @@ class Conversation(Generic[T]):
         self._tools = tuple(_failed_as_result(tool) for tool in tools)
         self._deps = deps
         self._provider_log = _ProviderLog()
+        # The messages of a run that failed; send() records them, so the log
+        # keeps the model's reasoning and tool traffic when a run gives up.
+        self._failed_messages: list[ModelMessage] = []
         self._thinking = thinking
         self._file_mode = file_mode
+        self._output_validator = output_validator
+        self._budget = budget
         # The injection seam for tests: a FunctionModel scripts a whole turn
         # without a network or a provider SDK. Production builds the real one
         # on the first send — constructing a step must not need a key — and
@@ -482,6 +504,10 @@ class Conversation(Generic[T]):
     def transcript_start(self) -> int:
         """Where this step began in the transcript."""
         return self._history.start
+
+    def bind_budget(self, budget: TurnBudget) -> None:
+        """Charge this conversation's model requests to a session budget."""
+        self._budget = budget
 
     def send(
         self,
@@ -547,15 +573,26 @@ class Conversation(Generic[T]):
             ),
             # lucidlint: ignore record-shape this is PydanticAI's retry-budget mapping, a library wire shape
             retries={"output": self._output_retries, "tools": self._output_retries},
-            capabilities=[resender],
+            capabilities=(
+                [resender, _SessionBudget(self._budget)]
+                if self._budget is not None
+                else [resender]
+            ),
         )
+        if self._output_validator is not None:
+            agent.output_validator(self._output_validator)
         try:
             result = self._run_with_transport_retries(agent, prompt, final_turn=final_turn)
         except UnexpectedModelBehavior as exc:
+            self._record_failed_run()
             raise MaxRetriesExceededError(
                 self._output_retries,
                 reason=f"{_rejection(exc)}{self._provider_log.suffix()}",
             ) from exc
+        # lucidlint: ignore broad-except any failure after the run keeps its messages in the record
+        except Exception:
+            self._record_failed_run()
+            raise
 
         output: Any = result.output
         if isinstance(output, AgentAnswer):
@@ -571,6 +608,12 @@ class Conversation(Generic[T]):
         self._history.append(turn.messages)
         return turn
 
+    def _record_failed_run(self) -> None:
+        """Keep a failed run's turns in the transcript, then forget them."""
+        if self._failed_messages:
+            self._history.append(self._failed_messages)
+            self._failed_messages = []
+
     def _run_with_transport_retries(
         self, agent: Agent[Any, T], prompt: str | None, *, final_turn: bool = False
     ) -> AgentRunResult[T]:
@@ -582,6 +625,7 @@ class Conversation(Generic[T]):
         place that knows the exception.
         """
         attempts = self._transport_retries + 1
+        self._failed_messages = []
         for attempt in range(attempts):
             try:
                 return asyncio.run(self._run_turn(agent, prompt, final_turn=final_turn))
@@ -622,13 +666,31 @@ class Conversation(Generic[T]):
                 history.insert(
                     0, ModelRequest(parts=[SystemPromptPart(self._instructions)])
                 )
-            return await agent.run(
+            # The run is iterated, not awaited, so a failed run still leaves
+            # its turns in the record. A model that exhausts the session
+            # budget, or a provider that gives up, explains itself in the
+            # messages it produced; dropping them hides the reasoning.
+            async with agent.iter(
                 prompt,
                 message_history=history,
                 model_settings=self.model_settings(),
                 deps=self._deps,
-                usage_limits=UsageLimits(request_limit=self._max_requests),
-            )
+                # The session turn budget is the only limit. PydanticAI's
+                # default request_limit of 50 is not a product limit.
+                usage_limits=UsageLimits(request_limit=None),
+            ) as run:
+                try:
+                    async for _ in run:
+                        pass
+                # lucidlint: ignore broad-except a failed run keeps its messages whatever the cause
+                except BaseException:
+                    self._failed_messages = run.new_messages()
+                    raise
+                if run.result is None:
+                    raise UnexpectedModelBehavior(
+                        "The run ended without a result."
+                    )
+                return run.result
 
     def model_settings(self) -> ModelSettings:
         """The settings every request carries (budgets, limits, headers)."""

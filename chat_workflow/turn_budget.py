@@ -1,8 +1,9 @@
 """The one turn budget a session shares across its steps.
 
 ``max_turns`` is a runaway guard for the whole session, not a per-step
-allowance. Every model turn takes from this counter; when it is exhausted the
-step raises :class:`~chat_workflow.exceptions.TurnLimitExceededError`.
+allowance. Every model request takes from this counter — including tool rounds
+and output retries — and when it is exhausted the request raises
+:class:`~chat_workflow.exceptions.TurnLimitExceededError`.
 """
 
 from __future__ import annotations
@@ -33,6 +34,11 @@ class TurnBudget:
     @property
     def exhausted(self) -> bool:
         return self.max_turns is not None and self.turn_count >= self.max_turns
+
+    @property
+    def at_last_turn(self) -> bool:
+        """True when the next request is the last one allowed."""
+        return self.max_turns is not None and self.turn_count >= self.max_turns - 1
 
     def take(self) -> bool:
         """Consume one turn; return True when it was the last allowed turn."""

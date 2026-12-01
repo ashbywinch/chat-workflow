@@ -30,7 +30,7 @@ class TestComponentRuleCatalogue(unittest.TestCase):
             "Inheritance is deterministic and belongs to validate_content",
         )
         self.assertTrue(
-            any("deterministic check could decide" in r for r in rules),
+            any("a machine can decide exactly" in r for r in rules),
             "Should reject a judged rule a deterministic check could decide",
         )
         self.assertFalse(

@@ -2,16 +2,18 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import json
 import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Annotated, ClassVar, override
+from typing import Annotated, ClassVar, TypedDict, override
 
 from pydantic import BaseModel
 
 from chat_workflow import atomic_workflow_step
+from chat_workflow.conversation_rules import DEFAULT_RULES
 from chat_workflow.exceptions import ValidationError
 from chat_workflow.file_artifact import TextFileArtifact
 from chat_workflow.mixins import LLMValidated
@@ -35,6 +37,21 @@ _BASE_MODEL_SOURCES = frozenset(
         "chat_workflow.rendering",
     }
 )
+
+class _ComponentJudgePayload(TypedDict):
+    """The module the judge reads, plus the checklist its steps are held to.
+
+    The generated code may declare its own conversation rules; the framework
+    default is not in the file, so it is carried here. Without it the judge
+    cannot decide whether a brief contradicts a rule that applies to it.
+    """
+
+    path: str
+    media_type: str
+    description: str
+    content: str
+    default_conversation_rules: list[str]
+
 
 class SourceRules:
     """The fixed facts a generated module is checked against."""
@@ -582,22 +599,28 @@ class ComponentSourceCode(TextFileArtifact):
     )
 
     _validation_rules: ClassVar[list[str]] = [
-        "For a chat-on atomic workflow step (an @atomic_workflow_step without "
-        "chat=False), the workflow docstring describes the conversation — "
-        "what to ask, in what order, what to watch for, and when to stop — "
-        "not the artifact or its fields. A chat-off atomic workflow step or a "
-        "composite orchestrator has no user conversation; its docstring may "
-        "be empty or documentation.",
-        "For a chat-on step: REJECT if the workflow docstring restates the "
-        "class docstring or enumerates the model's fields. A conversation-only "
-        "docstring may name the artifact once. A chat-off step's docstring is "
-        "prompt instructions and may name fields or list what to produce.",
+        "For a chat-on step, REJECT if the workflow docstring duplicates the "
+        "step's inputs or output: restating the class docstring, enumerating "
+        "the model's fields, or repeating a field description. A "
+        "conversation-only docstring may name the artifact once. A chat-off "
+        "step's docstring is prompt instructions and may name fields or list "
+        "what to produce.",
+        "For a chat-on step, REJECT if the workflow docstring contradicts a "
+        "conversation rule that applies to it: the framework default in "
+        "`default_conversation_rules`, or a rule the step declares in its "
+        "`conversation_validation_rules`.",
+        "REJECT a brief that makes the conversation deterministic — a fixed "
+        "question-and-answer script, or a sequence with no judgement left to "
+        "the agent. Deterministic control flow belongs in code, not in a "
+        "brief.",
         "REJECT an entry in the generated model's _validation_rules or a "
-        "Validation annotation that a deterministic check could decide: a "
-        "field's presence, type, length, range or pattern, or a relation "
-        "between fields. Deterministic rules are encouraged, but they belong "
-        "in a Pydantic constraint, a @model_validator, or deterministic "
-        "validation — not in the LLM-validated rules.",
+        "Validation annotation that a machine can decide exactly: a field's "
+        "presence, type, length, range or pattern, or a comparison of field "
+        "values by equality, order or arithmetic. A rule that needs judgement "
+        "about meaning is not deterministic. Deterministic rules are "
+        "encouraged, but they belong in a Pydantic constraint, a "
+        "@model_validator, or deterministic validation — not in the "
+        "LLM-validated rules.",
         "A rule must be satisfiable with what the user can reasonably supply in "
         "the conversation. REJECT a rule that demands an identifier the user "
         "would not have — a last name, an email address, an employee number — "
@@ -648,6 +671,20 @@ class ComponentSourceCode(TextFileArtifact):
         "with no declared checklist is not rejected for that absence.",
     ]
     _validation_rules_heading: ClassVar[str] = "Generated code validation rules"
+
+    @override
+    def _judge_payload(self) -> str:
+        """The module and the conversation checklist that applies to it."""
+        payload: _ComponentJudgePayload = {
+            "path": str(self.path),
+            "media_type": self.media_type,
+            "description": self.description,
+            "content": self.text,
+            "default_conversation_rules": [
+                f"[{name}] {rule}" for name, rule in DEFAULT_RULES
+            ],
+        }
+        return json.dumps(payload, indent=2)
 
     @classmethod
     @override

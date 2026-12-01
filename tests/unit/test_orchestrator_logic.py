@@ -42,7 +42,12 @@ class _ScriptedConversation:
         self.prompts = []
         self.final_turns = []
 
+    def bind_budget(self, budget):
+        self._budget = budget
+
     def send(self, prompt=None, *, final_turn=False, chat_off=False):
+        if getattr(self, "_budget", None) is not None:
+            self._budget.take()
         self.prompts.append(prompt)
         self.final_turns.append(final_turn)
         index = min(len(self.prompts) - 1, len(self._outputs) - 1)

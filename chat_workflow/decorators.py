@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from functools import wraps
 from pathlib import Path
-from typing import Annotated, Any, get_args, get_origin
+from typing import Annotated, Any, NamedTuple, get_args, get_origin
 
 from pydantic import BaseModel, TypeAdapter
 
@@ -15,7 +16,7 @@ from .confirmation import ConfirmationContext
 from .conversation import Conversation
 from .conversation_rules import DEFAULT_RULES as _DEFAULT_CONVERSATION_RULES
 from .exceptions import AtomicWorkflowFailedError
-from .file_artifact import FileArtifact, FileOutput
+from .file_artifact import FileArtifact, FileOutput, FileResult
 from .models import AgentAnswer, FinalAnswer, Success, TurnResult
 from .prompt_builder import build_params_section, format_docstring
 from .streamingdebug import StreamingDebug
@@ -237,6 +238,26 @@ def _turn_policy_sections(chat: bool, return_type: Any) -> list[str]:
     return sections
 
 
+class _FileStep(NamedTuple):
+    """A file step's wiring: what the model returns and where it is checked."""
+
+    output_type: Any
+    final_output_type: Any
+    validator: Callable[..., Any]
+    result: FileResult
+
+
+def _file_step(file_output: FileOutput) -> _FileStep:
+    """Wire a file step: its output types, its validator and its result."""
+    result = FileResult(file_output)
+    return _FileStep(
+        output_type=file_output.output_type,
+        final_output_type=file_output.final_output_type,
+        validator=result.validate,
+        result=result,
+    )
+
+
 # lucidlint: ignore closures,long-param-list the closures capture one step's config; a class adds no state
 def _setup_atomic_workflow(
     system_prompt: str,
@@ -262,16 +283,13 @@ def _setup_atomic_workflow(
     """
     budget = getattr(session, "budget", None) or TurnBudget(DEFAULT_SESSION_MAX_TURNS)
     start = len(session.state.messages)
-    output_type = (
-        file_output.output_type
-        if file_output is not None
-        else AgentAnswer[actual_return_type]
-    )
-    final_output_type = (
-        file_output.final_output_type
-        if file_output is not None
-        else FinalAnswer[actual_return_type]
-    )
+    file_step = _file_step(file_output) if file_output is not None else None
+    if file_step is not None:
+        output_type = file_step.output_type
+        final_output_type = file_step.final_output_type
+    else:
+        output_type = AgentAnswer[actual_return_type]
+        final_output_type = FinalAnswer[actual_return_type]
     step_tools = list(tools)
     if file_output is not None:
         if file_output.transport == "tool":
@@ -298,13 +316,14 @@ def _setup_atomic_workflow(
         start=start,
         api_base=session.config.api_base,
         api_key_env=session.config.api_key_env,
-        output_retries=getattr(session.config, "max_retries", 2),
-        transport_retries=getattr(session.config, "max_retries", 2),
-        max_requests=(
-            AtomicWorkflow._MAX_FILE_REQUESTS
+        # A file rejection is a session turn, taken by the output function;
+        # the session budget is the bound, not the provider's retry counter.
+        output_retries=(
+            sys.maxsize
             if file_output is not None
-            else Conversation.DEFAULT_MAX_REQUESTS
+            else getattr(session.config, "max_retries", 2)
         ),
+        transport_retries=getattr(session.config, "max_retries", 2),
         timeout_seconds=session.config.request_timeout_seconds,
         extra_headers=getattr(session.config, "extra_headers", None),
         temperature=getattr(session.config, "temperature", None),
@@ -315,6 +334,8 @@ def _setup_atomic_workflow(
         model_client=getattr(session.config, "model_client", None),
         tools=step_tools,
         deps=deps,
+        output_validator=file_step.validator if file_step else None,
+        budget=budget,
         file_mode=(
             file_output is not None and file_output.transport != "structured"
         ),
@@ -350,6 +371,7 @@ def _setup_atomic_workflow(
             conversation=conversation,
             confirmation=confirmation,
             file_output=file_output,
+            file_result=file_step.result if file_step else None,
         ),
         chat=chat,
     )

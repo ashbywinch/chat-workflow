@@ -271,7 +271,9 @@ class Component(LLMValidated):
         )
 
         return cls(
-            name=domain_spec.name,
+            # The user's name for the artifact, not the class identifier:
+            # turning it into a valid class name must not rename the component.
+            name=requirements.name,
             purpose=structure.description,
             code_path=generated.path,
             model_class=domain_spec.name,

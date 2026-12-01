@@ -19,7 +19,6 @@ from .exceptions import (
     AtomicWorkflowFailedError,
     InvalidResponseError,
     MaxRetriesExceededError,
-    ValidationError,
 )
 from .models import (
     AgentIntent,
@@ -78,12 +77,6 @@ class AtomicWorkflow(Generic[TResult]):
     # A rejection's own words are the rule that was broken, with its evidence
     # and a suggested repair; the turn keeps the rule and drops the bulk.
     _REJECTION_CORRECTION_LIMIT: ClassVar[int] = 2000
-    # A file step may need several content corrections; the session budget
-    # still bounds the run.
-    _MAX_FILE_ATTEMPTS: ClassVar[int] = 10
-    # View/edit/validate rounds inside one file turn.
-    _MAX_FILE_REQUESTS: ClassVar[int] = 40
-
     # Whether this step had a user of its own. A chat-off step's turns are
     # internal; the transcript projection must not show them as conversation.
     chat: bool = True
@@ -94,7 +87,6 @@ class AtomicWorkflow(Generic[TResult]):
         config: AtomicWorkflowConfig[TResult],
         chat: bool = True,
     ):
-        self.turn_count = 0
         self.chat = chat
         self.max_turns = config.max_turns
         # The session-wide guard. A direct AtomicWorkflow without a session
@@ -103,8 +95,7 @@ class AtomicWorkflow(Generic[TResult]):
         self.step_name = config.step_name
         self.step_inputs = config.step_inputs or {}
         self.file_output = config.file_output
-        self.file_attempts = 0
-        self.max_file_attempts = self._MAX_FILE_ATTEMPTS
+        self.file_result = config.file_result
         # A deterministic check of the result against the step's inputs.
         # It returns the error the model must correct, or None. Set by the
         # decorator from the step's declared validator.
@@ -131,7 +122,7 @@ class AtomicWorkflow(Generic[TResult]):
             output_retries=config.output_retries,
             transport_retries=config.transport_retries,
             unusable_resends=config.unusable_resends,
-            max_requests=config.max_requests,
+            budget=self.budget,
             max_tokens=config.max_tokens,
             timeout_seconds=config.request_timeout_seconds,
             extra_headers=config.extra_headers,
@@ -141,6 +132,7 @@ class AtomicWorkflow(Generic[TResult]):
             tools=config.tools,
             deps=config.deps,
         )
+        self._conversation.bind_budget(self.budget)
         # Where this step begins in the one session transcript. A standalone
         # conversation has no session transcript; its turns are its own.
         self.initial_message_count = getattr(
@@ -160,6 +152,11 @@ class AtomicWorkflow(Generic[TResult]):
                 ),
                 key=context.key,
             )
+
+    @property
+    def turn_count(self) -> int:
+        """Model requests spent by this step; the session budget's count."""
+        return self.budget.turn_count
 
     @property
     def messages(self) -> list[ModelMessage]:
@@ -187,12 +184,9 @@ class AtomicWorkflow(Generic[TResult]):
         if self.file_output is not None:
             return self._process_file_turn(user_input)
         while True:
-            last_turn = self.budget.take()
-            self.turn_count += 1
-            # The last turn is told so: a model that would ask again is given
-            # one turn to answer with what it has, and the step still fails if
-            # it will not. The session budget is the only turn limit.
-            final_turn = last_turn
+            # The conversation charges every request to the session budget;
+            # the last request is told so.
+            final_turn = self.budget.at_last_turn
             try:
                 response = self._call_llm(user_input, final_turn=final_turn)
             except MaxRetriesExceededError as exc:
@@ -282,106 +276,17 @@ class AtomicWorkflow(Generic[TResult]):
                 f"Invalid intent received: {response.intent}"
             )
 
-    def _file_result(self, content: str) -> Any:
-        """The artifact this attempt produced.
-
-        An empty content means the model edited the file with
-        ``str_replace_editor`` and the file stands. It is read from disk, never
-        overwritten with the empty answer: writing it would erase the edit a
-        previous attempt made.
-        """
-        assert self.file_output is not None
-        if content == "" and self.file_output.path.exists():
-            return self.file_output.artifact_type.load(path=self.file_output.path)
-        return self.file_output.artifact_type.write(
-            content, path=self.file_output.path
-        )
-
-    def _file_rejection_message(self, message: str) -> str:
-        """Add the editor hint when the rejected file is editable text."""
-        if self.file_output is None or self.file_output.mode != "text":
-            return message
-        return (
-            message
-            + f"\n\nThe file is at {self.file_output.path}. Use the "
-            "`str_replace_editor` tool to view and edit it, then return "
-            "success with an empty content."
-        )
-
     def _process_file_turn(self, user_input: str | None) -> TurnResult[TResult]:
-        """One file attempt: write it, validate it, retry on a content error."""
-        assert self.file_output is not None
-        if self.file_attempts >= self.max_file_attempts:
-            raise ValidationError(
-                "The file content was rejected and the file retry budget is spent."
-            )
-        self.file_attempts += 1
-        self.file_output.reset()
-        last_turn = self.budget.take()
-        self.turn_count += 1
+        """One file turn; the output validator has built the artifact."""
+        assert self.file_result is not None
         turn = self._conversation.send(
-            user_input, final_turn=last_turn, chat_off=True
+            user_input, final_turn=self.budget.at_last_turn, chat_off=True
         )
-        if self.file_output.transport == "structured":
-            response = turn.output
-            if isinstance(response, Failure):
-                self._conversation.transcript.append(
-                    ModelRequest(
-                        parts=[
-                            FrameworkMessage(
-                                text=self._file_rejection_message(response.message)
-                            ).part()
-                        ]
-                    )
-                )
-                if self.file_attempts >= self.max_file_attempts:
-                    raise self.on_failure(response)
-                return self._process_file_turn(None)
-            if not isinstance(response, Success):
-                raise InvalidResponseError(
-                    "A file step's structured answer must be success or failure."
-                )
-            content = response.result.content
-        elif self.file_output.transport == "tool":
-            content = self.file_output.content()
-            if not self.file_output.received:
-                self._conversation.transcript.append(
-                    ModelRequest(
-                        parts=[
-                            FrameworkMessage(
-                                text=(
-                                    "The file is still empty. Call the "
-                                    "`write_file` tool with the complete file "
-                                    "content; do not put the content in a message."
-                                )
-                            ).part()
-                        ]
-                    )
-                )
-                if self.file_attempts >= self.max_file_attempts:
-                    raise ValidationError(
-                        "The file content was not written; the file retry "
-                        "budget is spent."
-                    )
-                return self._process_file_turn(None)
-        else:
-            content = getattr(turn.output, "data", turn.output)
-        try:
-            artifact = self._file_result(content)
-        # lucidlint: ignore broad-except file content validation is the model's correction
-        except Exception as exc:
-            self._conversation.transcript.append(
-                ModelRequest(
-                    parts=[
-                        FrameworkMessage(
-                            text=self._file_rejection_message(str(exc))
-                        ).part()
-                    ]
-                )
-            )
-            if self.file_attempts >= self.max_file_attempts:
-                raise
-            return self._process_file_turn(None)
+        if isinstance(turn.output, Failure):
+            raise self.on_failure(turn.output)
+        artifact = self.file_result.artifact
+        if artifact is None:
+            raise InvalidResponseError("The file answer was not validated.")
         return self.on_success(
             Success(intent=AgentIntent.SUCCESS, result=artifact)
         )

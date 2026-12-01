@@ -20,7 +20,10 @@ from chat_workflow import (
     TextFileArtifact,
     atomic_workflow,
 )
+from chat_workflow.exceptions import TurnLimitExceededError
 from chat_workflow.session import UserIO
+from chat_workflow.transcript import render
+from chat_workflow.turn_budget import TurnBudget
 from tests.conftest import FakeConfig, ScriptedModel
 
 
@@ -41,8 +44,8 @@ class _Report(TextFileArtifact):
     @classmethod
     @override
     def validate_content(cls, content: str | bytes) -> str | None:
-        if "bad" in str(content):
-            return "The report must not say 'bad'."
+        if not str(content).lstrip().startswith("# "):
+            return "The report must start with a heading (# ...)."
         return None
 
 
@@ -54,8 +57,8 @@ class _StructuredReport(TextFileArtifact):
     @classmethod
     @override
     def validate_content(cls, content: str | bytes) -> str | None:
-        if "bad" in str(content):
-            return "The report must not say 'bad'."
+        if not str(content).lstrip().startswith("# "):
+            return "The report must start with a heading (# ...)."
         return None
 
 
@@ -95,7 +98,7 @@ class TestFileStep(unittest.TestCase):
     def test_the_model_writes_the_file_and_the_step_returns_the_artifact(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.md"
-            session = _session(["A short report."])
+            session = _session(["# A short report."])
 
             result = write_report(
                 topic="the weather",
@@ -105,13 +108,13 @@ class TestFileStep(unittest.TestCase):
 
             self.assertIsInstance(result, _Report)
             self.assertEqual(result.path, path)
-            self.assertEqual(result.text, "A short report.\n")
-            self.assertEqual(path.read_text(), "A short report.\n")
+            self.assertEqual(result.text, "# A short report.\n")
+            self.assertEqual(path.read_text(), "# A short report.\n")
 
     def test_a_content_failure_is_retried_with_the_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.md"
-            session = _session(["bad report", "good report"])
+            session = _session(["A report without a heading.", "# A good report."])
 
             result = write_report(
                 topic="the weather",
@@ -119,8 +122,8 @@ class TestFileStep(unittest.TestCase):
                 output_path=path,
             )
 
-            self.assertEqual(result.text, "good report\n")
-            self.assertEqual(path.read_text(), "good report\n")
+            self.assertEqual(result.text, "# A good report.\n")
+            self.assertEqual(path.read_text(), "# A good report.\n")
 
     def test_the_structured_transport_returns_the_file_artifact(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -129,7 +132,7 @@ class TestFileStep(unittest.TestCase):
                 [
                     {
                         "intent": "success",
-                        "result": {"content": "A short report.\n"},
+                        "result": {"content": "# A short report.\n"},
                     }
                 ]
             )
@@ -139,15 +142,15 @@ class TestFileStep(unittest.TestCase):
             )
 
             self.assertIsInstance(result, _StructuredReport)
-            self.assertEqual(result.text, "A short report.\n")
+            self.assertEqual(result.text, "# A short report.\n")
 
     def test_the_structured_transport_retries_on_a_content_error(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.md"
             session = _session(
                 [
-                    {"intent": "success", "result": {"content": "bad\n"}},
-                    {"intent": "success", "result": {"content": "good\n"}},
+                    {"intent": "success", "result": {"content": "No heading.\n"}},
+                    {"intent": "success", "result": {"content": "# Good.\n"}},
                 ]
             )
 
@@ -155,7 +158,7 @@ class TestFileStep(unittest.TestCase):
                 topic="the weather", session=session, output_path=path
             )
 
-            self.assertEqual(result.text, "good\n")
+            self.assertEqual(result.text, "# Good.\n")
 
     def test_an_empty_answer_does_not_truncate_the_file(self):
         """Empty content means the file stands; it never erases an edit."""
@@ -163,7 +166,7 @@ class TestFileStep(unittest.TestCase):
             path = Path(tmp) / "report.md"
             session = _session(
                 [
-                    {"intent": "success", "result": {"content": "bad report\n"}},
+                    {"intent": "success", "result": {"content": "Draft without a heading\n"}},
                     {"intent": "success", "result": {"content": ""}},
                     ModelResponse(
                         parts=[
@@ -172,8 +175,8 @@ class TestFileStep(unittest.TestCase):
                                 args={
                                     "command": "str_replace",
                                     "path": str(path),
-                                    "old_str": "bad report",
-                                    "new_str": "good report",
+                                    "old_str": "Draft without a heading",
+                                    "new_str": "# Good report",
                                 },
                             )
                         ]
@@ -186,13 +189,30 @@ class TestFileStep(unittest.TestCase):
                 topic="the weather", session=session, output_path=path
             )
 
-            self.assertEqual(result.text, "good report\n")
-            self.assertEqual(path.read_text(), "good report\n")
+            self.assertEqual(result.text, "# Good report\n")
+            self.assertEqual(path.read_text(), "# Good report\n")
+
+    def test_a_failed_run_keeps_its_turns_in_the_record(self):
+        """The reasoning and the rejection survive a run that gives up."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.md"
+            session = _session(
+                [{"intent": "success", "result": {"content": "No heading.\n"}}]
+            )
+            session.budget = TurnBudget(2)
+
+            with self.assertRaises(TurnLimitExceededError):
+                write_structured_report(
+                    topic="the weather", session=session, output_path=path
+                )
+
+            record = render(session.state.messages, audience="all")
+            self.assertIn("The report must start with a heading", record)
 
     def test_the_output_path_is_not_a_prompt_parameter(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.md"
-            session = _session(["A short report."])
+            session = _session(["# A short report."])
 
             write_report(topic="the weather", session=session, output_path=path)
 

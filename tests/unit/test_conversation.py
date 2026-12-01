@@ -531,14 +531,6 @@ class TestRequestSettings(unittest.TestCase):
         self.assertTrue(settings["thinking"])
         self.assertNotIn("openai_reasoning_effort", settings)
 
-    def test_the_request_limit_bounds_one_turn(self):
-        conversation = make_conversation([VALID], max_requests=1)
-
-        conversation.send("hello")
-
-        self.assertEqual(len(conversation.script.calls), 1)
-
-
 class TestOneTranscript(unittest.TestCase):
     """A step writes to the session's transcript; there is no second copy."""
 

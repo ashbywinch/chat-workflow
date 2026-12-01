@@ -18,17 +18,19 @@ from typing import Any, ClassVar, Literal, Self, override
 
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
+from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.messages import BinaryImage
 
 from .exceptions import ValidationError
 from .file_editor import StrReplaceEditor
 from .mixins import LLMValidated
-from .models import AgentAnswer, FinalAnswer
+from .models import AgentAnswer, AgentIntent, FinalAnswer
 
 __all__ = [
     "BinaryFileArtifact",
     "FileArtifact",
     "FileOutput",
+    "FileResult",
     "TextFileArtifact",
 ]
 
@@ -210,6 +212,41 @@ class BinaryFileArtifact(FileArtifact):
         return self.data
 
 
+class FileResult:
+    """A file step's result: the artifact an answer produced.
+
+    It is a validator, not a constructor. It writes and validates the file
+    inside the model's reply, so a rejection is the retry the model sees and
+    the framework never acknowledges a file it has not checked.
+    """
+
+    def __init__(self, output: FileOutput) -> None:
+        self._output = output
+        self.artifact: FileArtifact | None = None
+
+    def validate(self, output: Any) -> Any:
+        """Validate the file this output produced, for any transport.
+
+        A structured failure carries no file and passes through. The retry the
+        rejection asks for is a model request, so the session budget bounds it.
+        """
+        if isinstance(output, BinaryImage):
+            self._build(output.data)
+        elif isinstance(output, str):
+            self._build(output)
+        elif output.intent != AgentIntent.FAILURE:
+            content = output.result.content if output.result is not None else ""
+            self._build(content)
+        return output
+
+    def _build(self, content: str | bytes) -> None:
+        try:
+            self.artifact = self._output.result(content)
+        # lucidlint: ignore broad-except file content validation is the model's correction
+        except Exception as exc:
+            raise ModelRetry(self._output.rejection(str(exc))) from exc
+
+
 class FileContent(BaseModel):
     """The file content as the model's structured answer."""
 
@@ -255,6 +292,26 @@ class FileOutput:
         if self.transport == "structured":
             return FinalAnswer[FileContent]
         return self.output_type
+
+    def result(self, content: str | bytes) -> FileArtifact:
+        """The artifact this answer produced.
+
+        Empty content means the model edited the file and the file stands; it
+        is read from disk, never overwritten with the empty answer.
+        """
+        if not content and self.path.exists():
+            return self.artifact_type.load(path=self.path)
+        return self.artifact_type.write(content, path=self.path)
+
+    def rejection(self, message: str) -> str:
+        """The rejection the model receives, with the editor hint for text."""
+        if self.mode != "text":
+            return message
+        return (
+            message
+            + f"\n\nThe file is at {self.path}. Use the `str_replace_editor` "
+            "tool to view and edit it, then return success with an empty content."
+        )
 
     def reset(self) -> None:
         self._parts = []

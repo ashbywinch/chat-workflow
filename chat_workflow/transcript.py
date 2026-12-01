@@ -525,10 +525,14 @@ def _request_entries(message: ModelRequest) -> Iterable[TranscriptEntry]:
         elif isinstance(part, RetryFeedbackPart):
             yield TranscriptEntry(kind="validation", text=_text(part.content))
         elif isinstance(part, ToolReturnPart):
-            if part.tool_name == AgentAnswer.TOOL_NAME:
-                # the answer itself, already shown as its call
-                continue
             outcome = getattr(part, "outcome", "success")
+            if (
+                part.tool_name == AgentAnswer.TOOL_NAME
+                and outcome != "retried"
+            ):
+                # the accepted answer, already shown as its call; a retried
+                # answer's tool result is the rejection the model answered
+                continue
             kind = "validation" if outcome == "retried" else "tool-return"
             yield TranscriptEntry(kind=kind, text=_tool_return_text(part))
 

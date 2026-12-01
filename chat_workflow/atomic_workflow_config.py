@@ -5,7 +5,7 @@ from typing import Any, Generic, TypeVar
 from .confirmation import ConfirmationContext
 from .conversation import Conversation
 from .exceptions import AtomicWorkflowFailedError
-from .file_artifact import FileOutput
+from .file_artifact import FileOutput, FileResult
 from .model_provider import ProviderType
 from .models import Continue, Failure, Success, TurnResult
 from .streamingdebug import StreamingDebug
@@ -61,6 +61,8 @@ class AtomicWorkflowConfig(Generic[TResult]):
     confirmation: ConfirmationContext | None = None
     # A file step's target: the artifact type and the path it writes.
     file_output: FileOutput | None = None
+    # The validator that produced the file; its artifact is the step's result.
+    file_result: FileResult | None = None
     initial_messages: list[dict[str, str]] | None = None
     debug: StreamingDebug | None = None
     model: str = "default-model"
@@ -73,7 +75,6 @@ class AtomicWorkflowConfig(Generic[TResult]):
     output_retries: int = 2
     transport_retries: int = 2
     unusable_resends: int = 1
-    max_requests: int = 12
     max_tokens: int = 16384
     request_timeout_seconds: float = 30.0
     extra_headers: dict[str, str] | None = None

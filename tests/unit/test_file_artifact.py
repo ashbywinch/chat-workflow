@@ -8,11 +8,15 @@ import unittest
 from pathlib import Path
 from typing import override
 
+from pydantic_ai.exceptions import ModelRetry
+from pydantic_ai.messages import BinaryImage
+
 from chat_workflow import (
     BinaryFileArtifact,
     TextFileArtifact,
     ValidationError,
 )
+from chat_workflow.file_artifact import FileOutput, FileResult
 
 
 class _Note(TextFileArtifact):
@@ -27,14 +31,27 @@ class _BadNote(TextFileArtifact):
     @classmethod
     @override
     def validate_content(cls, content: str | bytes) -> str | None:
-        if "bad" in str(content):
-            return "The note must not contain 'bad'."
+        if not str(content).lstrip().startswith("# "):
+            return "The note must start with a heading (# ...)."
         return None
 
 
 class _Image(BinaryFileArtifact):
     extension = ".png"
     media_type = "image/png"
+
+
+class _BadImage(BinaryFileArtifact):
+    extension = ".png"
+    media_type = "image/png"
+
+    @classmethod
+    @override
+    def validate_content(cls, content: str | bytes) -> str | None:
+        data = content if isinstance(content, bytes) else content.encode()
+        if not data.startswith(b"\x89PNG"):
+            return "The image must be a PNG."
+        return None
 
 
 class TestTextFileArtifact(unittest.TestCase):
@@ -58,7 +75,7 @@ class TestTextFileArtifact(unittest.TestCase):
 
     def test_a_content_rule_rejects_before_the_caller_sees_it(self):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaises(ValidationError):
-            _BadNote.write("this is bad", path=Path(tmp) / "note.txt")
+            _BadNote.write("A note without a heading.", path=Path(tmp) / "note.txt")
 
     def test_the_judge_payload_includes_the_content(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -75,6 +92,36 @@ class TestTextFileArtifact(unittest.TestCase):
             _Note.default_path({}, Path("/tmp")),
             Path("/tmp/_note.txt"),
         )
+
+
+class TestFileResult(unittest.TestCase):
+    """The validator writes and checks the file before the reply is accepted."""
+
+    def test_an_image_is_written_and_validated_inside_the_reply(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "image.png"
+            result = FileResult(FileOutput(artifact_type=_Image, path=path))
+            image = BinaryImage(data=b"\x89PNG", media_type="image/png")
+
+            returned = result.validate(image)
+
+            self.assertIs(returned, image)
+            self.assertEqual(path.read_bytes(), b"\x89PNG")
+            assert isinstance(result.artifact, _Image)
+            self.assertEqual(result.artifact.data, b"\x89PNG")
+
+    def test_a_rejected_image_is_a_retry_and_costs_a_turn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = FileResult(
+                FileOutput(artifact_type=_BadImage, path=Path(tmp) / "i.png")
+            )
+
+            with self.assertRaises(ModelRetry):
+                result.validate(
+                    BinaryImage(data=b"not a png", media_type="image/png")
+                )
+
+            self.assertIsNone(result.artifact)
 
 
 class TestBinaryFileArtifact(unittest.TestCase):
