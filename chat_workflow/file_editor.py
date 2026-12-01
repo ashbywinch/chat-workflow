@@ -20,12 +20,10 @@ class StrReplaceEditor:
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
-        self.edited = False
         self._history: list[str] = []
 
     def reset(self) -> None:
         """Start a new attempt: keep the file, forget this attempt's edits."""
-        self.edited = False
         self._history.clear()
 
     # lucidlint: ignore long-param-list the common str_replace_editor command shape
@@ -111,7 +109,6 @@ class StrReplaceEditor:
     def _write(self, text: str) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(text, encoding="utf-8")
-        self.edited = True
 
     def _push(self) -> None:
         self._history.append(self._read())

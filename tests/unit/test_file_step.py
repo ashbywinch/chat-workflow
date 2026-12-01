@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from typing import override
 
-from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 from chat_workflow import (
@@ -156,6 +156,38 @@ class TestFileStep(unittest.TestCase):
             )
 
             self.assertEqual(result.text, "good\n")
+
+    def test_an_empty_answer_does_not_truncate_the_file(self):
+        """Empty content means the file stands; it never erases an edit."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.md"
+            session = _session(
+                [
+                    {"intent": "success", "result": {"content": "bad report\n"}},
+                    {"intent": "success", "result": {"content": ""}},
+                    ModelResponse(
+                        parts=[
+                            ToolCallPart(
+                                tool_name="str_replace_editor",
+                                args={
+                                    "command": "str_replace",
+                                    "path": str(path),
+                                    "old_str": "bad report",
+                                    "new_str": "good report",
+                                },
+                            )
+                        ]
+                    ),
+                    {"intent": "success", "result": {"content": ""}},
+                ]
+            )
+
+            result = write_structured_report(
+                topic="the weather", session=session, output_path=path
+            )
+
+            self.assertEqual(result.text, "good report\n")
+            self.assertEqual(path.read_text(), "good report\n")
 
     def test_the_output_path_is_not_a_prompt_parameter(self):
         with tempfile.TemporaryDirectory() as tmp:

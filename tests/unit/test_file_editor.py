@@ -100,7 +100,6 @@ class TestStrReplaceEditor(unittest.TestCase):
             artifact = _Note.load(path=path)
 
             self.assertIn("Created", result)
-            self.assertTrue(output.edited)
             self.assertEqual(artifact.text, "a note\n")
 
     def test_a_wrong_path_is_rejected(self):

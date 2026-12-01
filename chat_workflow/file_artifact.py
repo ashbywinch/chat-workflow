@@ -260,10 +260,6 @@ class FileOutput:
         self._parts = []
         self._editor.reset()
 
-    @property
-    def edited(self) -> bool:
-        return self._editor.edited
-
     def append(self, content: str) -> None:
         self._parts.append(content)
 

@@ -282,6 +282,21 @@ class AtomicWorkflow(Generic[TResult]):
                 f"Invalid intent received: {response.intent}"
             )
 
+    def _file_result(self, content: str) -> Any:
+        """The artifact this attempt produced.
+
+        An empty content means the model edited the file with
+        ``str_replace_editor`` and the file stands. It is read from disk, never
+        overwritten with the empty answer: writing it would erase the edit a
+        previous attempt made.
+        """
+        assert self.file_output is not None
+        if content == "" and self.file_output.path.exists():
+            return self.file_output.artifact_type.load(path=self.file_output.path)
+        return self.file_output.artifact_type.write(
+            content, path=self.file_output.path
+        )
+
     def _file_rejection_message(self, message: str) -> str:
         """Add the editor hint when the rejected file is editable text."""
         if self.file_output is None or self.file_output.mode != "text":
@@ -352,14 +367,7 @@ class AtomicWorkflow(Generic[TResult]):
         else:
             content = getattr(turn.output, "data", turn.output)
         try:
-            if self.file_output.edited:
-                artifact = self.file_output.artifact_type.load(
-                    path=self.file_output.path
-                )
-            else:
-                artifact = self.file_output.artifact_type.write(
-                    content, path=self.file_output.path
-                )
+            artifact = self._file_result(content)
         # lucidlint: ignore broad-except file content validation is the model's correction
         except Exception as exc:
             self._conversation.transcript.append(
