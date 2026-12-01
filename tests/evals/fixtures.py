@@ -109,7 +109,7 @@ def meal_planning_analysis() -> ProcessDefinition:
     return ProcessDefinition(
         steps=["Plan meals", "Shop", "Cook", "Review"],
         orchestrating_component="Home Cook (You)",
-        participants=["Cook", "Family Members"],
+        participants=["Home Cook (You)", "Family Members"],
     )
 
 

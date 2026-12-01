@@ -1,33 +1,39 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Annotated, ClassVar
+from typing import Annotated, ClassVar, override
 
 from pydantic import Field
 
 from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
+from chat_workflow.rendering import Renderable, RenderContext
 
 from .process_definition import ProcessDefinition
 
 # lucidlint: ignore-file class-module the gap records are one closely related family and change together
 
 
-@dataclass
-class IntegrationGap:
+class IntegrationGap(Renderable):
     """Where one step passes to the next and the connection is unclear."""
 
     between: str
     description: str
 
+    @override
+    def render(self, context: RenderContext) -> str:
+        return f"Between {self.between}: {self.description}"
 
-@dataclass
-class OwnershipGap:
+
+class OwnershipGap(Renderable):
     """An activity that lacks clear ownership."""
 
     activity: str
     reason: str
+
+    @override
+    def render(self, context: RenderContext) -> str:
+        return f"{self.activity} — no one is in charge: {self.reason}"
 
 
 class GapAnalysis(LLMValidated):
@@ -46,7 +52,7 @@ class GapAnalysis(LLMValidated):
 
     missing_components: Annotated[
         list[str],
-        UserLabel(phrase="components that are missing", aliases="missing components"),
+        UserLabel(phrase="what is missing", aliases="missing components"),
     ] = Field(
         default_factory=list,
         description="Components of the work that are named but not yet designed",

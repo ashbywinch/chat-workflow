@@ -245,6 +245,39 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
         self.assertEqual(render_result([], RenderContext()), "")
         self.assertEqual(render_result(None, RenderContext()), "")
 
+    def test_gap_records_render_sentences_not_reprs(self):
+        """A nested gap is a record the user reads, not a dataclass repr."""
+        from workflows.workflow.models.gap_analysis import (
+            GapAnalysis,
+            IntegrationGap,
+            OwnershipGap,
+        )
+
+        text = render_result(
+            GapAnalysis(
+                missing_components=["A weekly meal structure"],
+                integration_gaps=[
+                    IntegrationGap(
+                        between="Shopping and cooking",
+                        description="No system for low-prep ingredients",
+                    )
+                ],
+                organizational_gaps=[
+                    OwnershipGap(
+                        activity="Planning around arthritis",
+                        reason="Not connected to ingredient choices",
+                    )
+                ],
+            ),
+            RenderContext(),
+        )
+
+        self.assertIn("Between Shopping and cooking", text)
+        self.assertIn("no one is in charge", text)
+        self.assertNotIn("IntegrationGap(", text)
+        self.assertNotIn("OwnershipGap(", text)
+        self.assertIn("what is missing", text)
+
 
 class TestTheGuardrail(unittest.TestCase):
     def _rejects(self, text: str, message: str, **context) -> None:
