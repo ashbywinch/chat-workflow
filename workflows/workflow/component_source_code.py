@@ -27,7 +27,13 @@ from .design_spec import ComponentDesignSpec
 
 
 _BASE_MODEL_SOURCES = frozenset(
-    {"pydantic", "chat_workflow.mixins", "chat_workflow.file_artifact"}
+    {
+        "pydantic",
+        "chat_workflow.mixins",
+        "chat_workflow.file_artifact",
+        # Renderable is a BaseModel; a nested record that renders inherits it.
+        "chat_workflow.rendering",
+    }
 )
 
 class SourceRules:
