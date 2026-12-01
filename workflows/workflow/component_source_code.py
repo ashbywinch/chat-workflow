@@ -1212,6 +1212,13 @@ class ComponentSourceCode(TextFileArtifact):
                         details.append(
                             f"    line {line_number}: {source_lines[line_number - 1]!r}"
                         )
+            if any(": E501 " in violation for violation in violations):
+                details.append(
+                    "E501: a prose line may exceed the limit. Wrap the string "
+                    "with implicit concatenation, or put `# ruff: noqa: E501` "
+                    "at the top of the module — the repository's convention "
+                    "for prompt text."
+                )
             raise ValidationError(
                 "Generated code must pass `ruff check`. The remaining "
                 "violations are:\n" + "\n".join(details)

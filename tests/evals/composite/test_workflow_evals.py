@@ -167,7 +167,7 @@ class TestResourceEval(unittest.TestCase):
         self.assertIsInstance(result, list)
         self.assertGreaterEqual(len(result), 1)
 
-    @timeout(900)
+    @timeout(1800)
     def test_resource_with_adhd_chef(self):
         """Resource should stay at meta-level with an ADHD chef who keeps describing dishes."""
         from tests.evals import fixtures

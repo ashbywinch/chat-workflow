@@ -82,7 +82,12 @@ class ComponentInteractionContext(Renderable):
     ) -> ComponentInteractionContext:
         """Ask the three questions, then derive the interaction picture.
 
-        Ask the user these three questions in one message:
+        You gather how the user wants to be helped, not how their work runs.
+        The user may describe their process or a problem with it. Do not
+        discuss it and do not propose a solution: this conversation is only
+        about the assistant's behaviour when it helps them create the artifact.
+
+        Ask these three questions in one message:
         "When I help you create this, what should I always cover? What would
         you like me to suggest proactively? What usually goes wrong that I
         should catch?"
@@ -91,6 +96,8 @@ class ComponentInteractionContext(Renderable):
         structure for the artifact. If the answer leaves one part empty,
         propose the usual answer for this kind of work. Do not ask the user to
         supply the parts; derive them. Leave the tone empty unless the user
-        gave one. Return the complete context after their answer.
+        gave one. Then show the four parts as a short list and ask the user to
+        confirm or adjust. Finish when they confirm or correct, and return the
+        complete context.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
