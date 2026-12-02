@@ -31,7 +31,7 @@ class AtomicWorkflowConfig(Generic[TResult]):
     ``output_retries`` to 0: a malformed answer is a failure, not a draft.
     """
 
-    system_prompt: str
+    prompt: str
     # A model or a union alias: what the request's schema is built from, so it
     # is not `type[...]` — that is the point of the field.
     response_model: Any

@@ -261,7 +261,7 @@ class ComponentSpec(LLMValidated):
 
     @atomic_workflow_step(conversation_validation_rules=[SELF_ONLY_ROLE])
     @classmethod
-    def identify_from_chat(
+    def generate_from_chat(
         cls,
         analysis: Annotated[
             ProcessDefinition,

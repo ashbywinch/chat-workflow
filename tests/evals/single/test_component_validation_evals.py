@@ -37,7 +37,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     def _transcript(self, name: str, purpose: str, expert_role: str) -> str:
         """Format Component fields as a transcript for llm_judge."""
         return (
-            "=== Step: identify_from_chat ===\n"
+            "=== Step: generate_from_chat ===\n"
             "Input:\n"
             "  the process description and deliverables\n"
             "Conversation:\n"

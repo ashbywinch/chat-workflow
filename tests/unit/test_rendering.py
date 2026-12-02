@@ -245,6 +245,25 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
         self.assertEqual(render_result([], RenderContext()), "")
         self.assertEqual(render_result(None, RenderContext()), "")
 
+    def test_a_question_label_takes_its_answer_not_a_colon(self):
+        """A field phrased as a question reads "question answer", not "?:"."""
+        from workflows.workflow.component_interaction_context import (
+            ComponentInteractionContext,
+        )
+
+        text = render_result(
+            ComponentInteractionContext(
+                must_prioritize=["Decisions and their context"],
+                auto_suggest=[],
+                tone_preference=None,
+                user_pain_points=[],
+            ),
+            RenderContext(),
+        )
+
+        self.assertIn("design this assistant? Decisions", text)
+        self.assertNotIn("assistant?:", text)
+
     def test_gap_records_render_sentences_not_reprs(self):
         """A nested gap is a record the user reads, not a dataclass repr."""
         from workflows.workflow.models.gap_analysis import (

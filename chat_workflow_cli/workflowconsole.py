@@ -9,7 +9,6 @@ import typer
 from chat_workflow.config import Config
 from chat_workflow.exceptions import AtomicWorkflowFailedError, TurnLimitExceededError
 from chat_workflow.session import Session
-from chat_workflow.session_component import SessionComponent
 from chat_workflow.session_log import SessionLog
 from chat_workflow.session_logging import SessionRecord, log_session
 from chat_workflow.turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
@@ -41,7 +40,6 @@ class WorkflowConsole:
         config_factory: Callable[[Path], Any] = Config,
         session_factory: Callable[..., Any] = Session,
         io_factory: Callable[[], Any] = TyperUserIO,
-        component_factory: Callable[[], Any] = SessionComponent,
         logger: Callable[[SessionRecord], Path] = log_session,
         error_handler: Callable[[Exception], None] = handle_error,
         console: Any = typer,
@@ -54,8 +52,7 @@ class WorkflowConsole:
         self._config_factory = config_factory
         self._session_factory = session_factory
         self._io_factory = io_factory
-        self._component_factory = component_factory  # lucidlint: ignore duplicate-block each line stores a collaborator
-        self._logger = logger
+        self._logger = logger  # lucidlint: ignore duplicate-block the collaborators are independent seams
         self._error_handler = error_handler
         self._console = console
 
@@ -84,7 +81,7 @@ class WorkflowConsole:
                 functools.partial(func, **user_params),
                 getattr(func, "_chat", True),
             )
-            result = self._component_factory().converse(step, session=session)
+            result = session.run(step)
             if result is not None:
                 self._log_and_exit(result_dict=result.model_dump(), default_success=True)
             else:

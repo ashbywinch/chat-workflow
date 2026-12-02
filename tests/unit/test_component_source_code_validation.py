@@ -139,28 +139,6 @@ class TestSessionPromptPlacement(unittest.TestCase):
 
         self.assertIn("response protocol", str(ctx.exception))
 
-    def test_a_generated_session_component_is_rejected(self):
-        from chat_workflow.exceptions import ValidationError
-
-        code = VALID_COMPONENT_CODE + "\n\nclass SessionComponent:\n    pass\n"
-        with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _source(_DeterministicOnly, code)
-
-        self.assertIn("must not define a SessionComponent", str(ctx.exception))
-
-    def test_a_generated_greeting_step_is_rejected(self):
-        from chat_workflow.exceptions import ValidationError
-
-        code = VALID_COMPONENT_CODE.replace("def create(", "def greet(")
-        with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _source(_DeterministicOnly, code)
-
-        self.assertIn("greeting or closing", str(ctx.exception))
-
-
-class TestNestedPlainClass(unittest.TestCase):
-    """A field naming a plain class must fail before the import does."""
-
     def test_a_plain_nested_class_is_rejected(self):
         code = '''
 from typing import ClassVar

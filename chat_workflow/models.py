@@ -6,7 +6,7 @@ from enum import StrEnum
 from typing import Annotated, ClassVar, Generic, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from pydantic_ai.messages import SystemPromptPart
+from pydantic_ai.messages import UserPromptPart
 
 __all__ = [
     "AgentAnswer",
@@ -124,8 +124,8 @@ class FrameworkMessage(BaseModel):
     """An instruction the framework injects; the user did not say it.
 
     The prefix is the wire marker the agent reads and the transcript projects
-    to its own kind. The message is a system turn: it is an instruction from
-    the framework, not something the user said.
+    to its own kind. It is a framework turn: an instruction from the framework,
+    not something the user said, and not a system prompt.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -147,9 +147,9 @@ class FrameworkMessage(BaseModel):
         """The marked text the model reads."""
         return f"{self.PREFIX}{self.text}"
 
-    def part(self) -> SystemPromptPart:
-        """The system part that carries the instruction."""
-        return SystemPromptPart(self.wire())
+    def part(self) -> UserPromptPart:
+        """The framework turn that carries the instruction."""
+        return UserPromptPart(self.wire())
 
     @classmethod
     def parse(cls, text: str) -> FrameworkMessage | None:

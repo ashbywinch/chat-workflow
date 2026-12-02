@@ -67,7 +67,7 @@ class ComponentStructure(Renderable):
 
     @atomic_workflow_step
     @classmethod
-    def design(
+    def generate_from_chat(
         cls,
         domain_spec: Annotated[
             ComponentDomainSpec,

@@ -18,7 +18,6 @@ from chat_workflow import (
     Confirmation,
     Conversation,
     Session,
-    SessionComponent,
     SessionLog,
 )
 from chat_workflow.conversation_rules import NO_REPETITION
@@ -179,7 +178,7 @@ class AgentIO:
         self._conversation = Conversation(
             model=config.model,
             provider=config.provider,
-            instructions=self.persona_prompt,
+            prompt=self.persona_prompt,
             output_type=str,
             api_base=config.api_base,
             api_key_env=config.api_key_env,
@@ -221,7 +220,7 @@ class AgentIO:
         conversation = Conversation(
             model=self.config.model,
             provider=self.config.provider,
-            instructions=self.persona_prompt,
+            prompt=self.persona_prompt,
             output_type=Confirmation,
             messages=list(self._conversation.messages),
             api_base=self.config.api_base,
@@ -353,7 +352,7 @@ def llm_judge(
     conversation = Conversation(
         model=os.getenv(JUDGE_MODEL_ENV) or config.model,
         provider=config.provider,
-        instructions=JUDGE_SYSTEM_PROMPT,
+        prompt=JUDGE_SYSTEM_PROMPT,
         output_type=JudgeResult,
         api_base=config.api_base,
         api_key_env=config.api_key_env,
@@ -573,7 +572,7 @@ def run_multi_turn_eval(
     Args:
         model_method: The @atomic_workflow or @composite_workflow classmethod to test
         method_kwargs: Keyword args to pass to model_method. The harness creates
-            the root session and wraps the step in a SessionComponent.
+            the root session and runs the step under the session budget.
         user_persona: Persona prompt for the AgentIO user bot
         judge_rules: Dict mapping rule labels to descriptions.
             Defaults to DEFAULT_JUDGE_RULES.
@@ -583,8 +582,10 @@ def run_multi_turn_eval(
     """
     # The transcript and usage belong to the Session; no second token counter.
     config = config or make_config()
-    if judge_rules is None:
-        judge_rules = getattr(model_method, "__conversation_rules__", None) or DEFAULT_JUDGE_RULES
+    step_rules = (
+        getattr(model_method, "__conversation_rules__", None) or DEFAULT_JUDGE_RULES
+    )
+    judge_rules = {**step_rules, **(judge_rules or {})}
 
     user_bot = AgentIO(persona_prompt=user_persona, config=config)
 
@@ -632,7 +633,7 @@ def run_multi_turn_eval(
         # wrapping it would need a provider and would test the fake, not the
         # harness.
         if getattr(model_method, "_is_workflow_step", False):
-            result = SessionComponent().converse(run_step, session=session)
+            result = session.run(run_step)
         else:
             result = run_step(session=session)
     except BaseException as exc:

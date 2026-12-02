@@ -188,14 +188,6 @@ workflow spec lists the component specs that will define them.
 
 **In the code:** `Session` (class), `SessionLog` (that session's transcript), `Session.spawn()` (a clean child), injected as the `session` parameter in workflow steps.
 
-## Session Component
-
-**What it is:** The behaviour that runs a session: it greets once, runs a step, and signs off. It is stateless and wraps any session at any depth. It owns the conversation's opening and closing so an individual workflow step never has to.
-
-**Broadly known as:** the *agent harness* or *conversation shell* around a step. Other frameworks put the greeting and closing in a runtime layer rather than in each task.
-
-**In the code:** `SessionComponent` (class), `greet`, `converse(step)`, `sign_off`.
-
 ## Agent Response
 
 **What it is:** The structured object the LLM returns after one turn. It carries an `intent` (what the framework should do next) and optionally a `message` for the user or a `result` (the validated Pydantic object).
@@ -216,7 +208,6 @@ workflow spec lists the component specs that will define them.
 
 ```
 Session (one conversation; may spawn child sessions)
-  ├── SessionComponent (greet, run, sign off)
   └── Workflow
         └── Component (owns one artifact kind)
               ├── Atomic Workflow Step       ← has its own turn loop
@@ -228,7 +219,7 @@ Session (one conversation; may spawn child sessions)
                     └── (steps on this or other components)
 ```
 
-The outer container is a **Session** (one conversation). A **SessionComponent** runs it: it greets, runs the workflow, and signs off. Inside it, a **Workflow** is made of **Components**; each component owns one **artifact kind** and the workflow steps that produce and change its instances. An **Atomic Workflow Step** runs a **turn** loop until the LLM returns an **Agent Response** with `intent=SUCCESS` or `intent=FAILURE`, and its result is an **artifact instance**. A **Composite Workflow Step** runs other steps. Each response is wrapped in a **Turn Result** and recorded in the session's log. A step that routes to a meeting calls `Session.spawn()` and runs the child session's step through the same `SessionComponent`.
+The outer container is a **Session** (one conversation). A session runs one step; there is no greeting or closing layer. Inside it, a **Workflow** is made of **Components**; each component owns one **artifact kind** and the workflow steps that produce and change its instances. An **Atomic Workflow Step** runs a **turn** loop until the LLM returns an **Agent Response** with `intent=SUCCESS` or `intent=FAILURE`, and its result is an **artifact instance**. A **Composite Workflow Step** runs other steps. Each response is wrapped in a **Turn Result** and recorded in the session's log. A step that routes to a meeting calls `Session.spawn()` and runs the child session's step with `Session.run`.
 
 The **process definition** is the work in the user's words; the division into
 components belongs to the component step, because only then are the outputs and

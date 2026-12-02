@@ -68,9 +68,9 @@ The framework uses a three-layer architecture for building components, each with
 
 `Component.create()` orchestrates four phases, each a separate `@atomic_workflow_step` with its own return type and validation rules:
 
-- **Phase 1: Domain Exploration** (`ComponentDomainSpec.explore()`) — Understands what the artifact IS and what makes it good in the user's domain. Returns a `ComponentDomainSpec`.
-- **Phase 2: Structural Design** (`ComponentStructure.design()`) — Translates domain concepts into Pydantic field definitions and `@model_validator` rules. Returns a `ComponentStructure`.
-- **Phase 3: Interaction Preferences** (`ComponentInteractionContext.gather()`) — Explores how the user wants the assistant to behave during creation. Returns a `ComponentInteractionContext`.
+- **Phase 1: Domain Exploration** (`ComponentDomainSpec.generate_from_chat()`) — Understands what the artifact IS and what makes it good in the user's domain. Returns a `ComponentDomainSpec`.
+- **Phase 2: Structural Design** (`ComponentStructure.generate_from_chat()`) — Translates domain concepts into Pydantic field definitions and `@model_validator` rules. Returns a `ComponentStructure`.
+- **Phase 3: Interaction Preferences** (`ComponentInteractionContext.generate_from_chat()`) — Explores how the user wants the assistant to behave during creation. Returns a `ComponentInteractionContext`.
 - **Phase 4: Code Generation** (`ComponentSourceCode.generate()`) — Statelessly translates the complete design spec into Python code. Returns a `ComponentSourceCode`.
 
 Each phase has its own return type with its own validation rules. This keeps the cognitive load on the LLM manageable per step and makes each phase independently testable.
@@ -91,7 +91,7 @@ The architecture follows these principles. Because we are building a **system th
 
 6. **Pydantic is the Gatekeeper** — Catch bad LLM output at construction time. Never write fallback logic, workarounds, or fuzzy matching to handle incorrect output. The correct response to bad LLM output is always: improve the prompt.
 
-**Information flow** — ``WorkflowSpec.create()`` produces ``ComponentSpec`` (name, purpose, scope, inputs, type). ``Component.create()`` runs multi-phase design: ``DomainSpec.explore()`` → ``Structure.design()`` → ``InteractionContext.gather()`` → ``ComponentSourceCode.generate()``. Each phase has its own return type and validation. The generated component is a Pydantic BaseModel with its own ``@atomic_workflow_step`` method for creating business artifacts.
+**Information flow** — ``WorkflowSpec.create()`` produces ``ComponentSpec`` (name, purpose, scope, inputs, type). ``Component.create()`` runs multi-phase design: ``DomainSpec.generate_from_chat()`` → ``Structure.generate_from_chat()`` → ``InteractionContext.generate_from_chat()`` → ``ComponentSourceCode.generate()``. Each phase has its own return type and validation. The generated component is a Pydantic BaseModel with its own ``@atomic_workflow_step`` method for creating business artifacts.
 
 ### File Responsibilities
 

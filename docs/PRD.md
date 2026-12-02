@@ -304,15 +304,10 @@ routes to.
   session and does not inherit the parent's turns. What the child needs to know
   is passed as parameters to the child's step. The tree of sessions is the whole
   the user saw.
-- **The framework owns the opening and the closing.** A session begins with one
-  greeting that orients the user, and ends with one closing. A step running
-  inside a session never greets or signs off; only the session's wrapper does.
-  That is why the first response is always the opening, however the workflow was
-  entered.
-- **Each layer owns its part of the rendered prompt.** The session owns the
-  overall how — talk in the user's words, one move at a time. The step owns its
-  brief. The response schema owns the protocol. The rendered prompt never
-  restates another layer.
+- **The step owns its part of the rendered prompt.** The step's prompt is its
+  brief, its parameters, the conversation checklist and the result's rules.
+  The response schema owns the protocol. The rendered prompt never restates
+  another layer.
 - **Every rule has a how and a validation.** The how is the brief; the
   validation is the checklist. The checklist is declared on the step, rendered
   into the prompt as its own demarcated section, and is the same list the judge
@@ -344,37 +339,35 @@ declaring nothing gives the default.
    not said or agreed, it introduces one such hypothesis at a time and asks
    for confirmation. It never presents a batch of guessed details as if they
    were established.
-2. **Complete draft only from agreed facts.** The assistant may present the
+2. **One ask at a time.** Only ask the user one question per turn.
+   ✓ "Which is more urgent for you: speed or accuracy?" — one question with a
+   choice. ✗ "Is speed more urgent? Is accuracy also a problem?" — two
+   questions.
+3. **Complete draft only from agreed facts.** The assistant may present the
    complete draft in one message for approval only when every element is
    grounded in what the user said or agreed. It labels the result as a draft
    for approval rather than asserting it as fact.
-3. **No repetition.** It does not ask again for information the user has
+4. **No repetition.** It does not ask again for information the user has
    already given.
-4. **Incorporates context.** It builds on what the user has said rather than
+5. **Incorporates context.** It builds on what the user has said rather than
    restarting or ignoring it.
-5. **Uses user labels.** It calls a thing by its user-facing label unless
+6. **Uses user labels.** It calls a thing by its user-facing label unless
    the user has their own words for it; then it uses the user's words.
-6. **Natural conversation.** The conversation feels natural and not like an
+7. **Natural conversation.** The conversation feels natural and not like an
    interrogation or like talking to a robot.
-7. **Thinking partner, not a form.** It proposes concrete ideas grounded in
+8. **Thinking partner, not a form.** It proposes concrete ideas grounded in
    what the user said and asks for a reaction, rather than interrogating the
    user field by field. A follow-up question on the point under discussion is
    fine; the failure is an unrelated open question that ignores the user's
    last message. When the user rejects a proposal or asks for the assistant's
    opinion, it responds with one concrete alternative proposal or
    recommendation.
-8. **Explains purpose.** It explains what the conversation is trying to
+9. **Explains purpose.** It explains what the conversation is trying to
    achieve and why.
-9. **Listens first.** It asks open-ended questions and absorbs what the user
+10. **Listens first.** It asks open-ended questions and absorbs what the user
    says before proposing structure.
-
-### Conversation-level rules
-
-**Warm open** is the session's greeting. The session component owns it, so the
-first assistant response orients the user and explains what the conversation is
-for before substantive questioning. A step running mid-conversation never
-behaves as if it were the opening; the framework, not the individual workflow
-class, decides which response is first.
+11. **Derive the values.** Derive the values yourself; do not ask the user to
+   supply them.
 
 ### Author additions
 
@@ -423,11 +416,12 @@ default is the goal. Deterministic control flow is always in code, never in the
 brief text. A blank docstring must not mean “no instructions”; it means
 “use the default.”
 
-### L6 — Conversation-level rules are not class-level
+### L6 — The step owns its conversation
 
-A rule that depends on the conversation's position — such as warm open applying
-only to the first method — belongs to the conversation layer. The domain class
-must not know it is first, and the same class must work mid-conversation.
+There is no session-level opening, closing or instruction layer. Each step's
+prompt is its own, and each step sees only the turns it added. A rule that
+depends on the conversation's position belongs to the step that runs that
+conversation.
 
 ### L7 — Any provider, one configuration
 

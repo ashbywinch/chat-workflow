@@ -397,7 +397,7 @@ class Transcript:
 
 
 class Conversation(Generic[T]):
-    """A model, its instructions, and the transcript of one conversation.
+    """A model, its prompt, and the transcript of one conversation.
 
     ``output_retries`` is the answer channel: the answer is a call to the
     ``answer`` tool (the endpoint enforces a tool's schema even when it ignores
@@ -429,7 +429,7 @@ class Conversation(Generic[T]):
         *,
         model: str,
         provider: ProviderType = "openrouter",
-        instructions: str,
+        prompt: str,
         output_type: Any,
         api_base: str | None = None,
         api_key_env: str | None = None,
@@ -460,7 +460,7 @@ class Conversation(Generic[T]):
         self._provider = provider
         self._api_base = api_base
         self._api_key_env = api_key_env
-        self._instructions = instructions  # lucidlint: ignore duplicate-block each line initialises a distinct field
+        self._prompt = prompt  # lucidlint: ignore duplicate-block each line initialises a distinct field
         self._output_type = output_type
         self._output_retries = output_retries
         self._transport_retries = transport_retries
@@ -562,7 +562,7 @@ class Conversation(Generic[T]):
             self._model,
             tools=self._tools,
             output_type=output_spec,
-            system_prompt=self._instructions
+            system_prompt=self._prompt
             + (
                 "\n\n## Final turn\n"
                 "No further turn will be offered. Return intent='success' with "
@@ -664,7 +664,7 @@ class Conversation(Generic[T]):
                 # A framework system turn is not the instructions, so it does
                 # not suppress them.
                 history.insert(
-                    0, ModelRequest(parts=[SystemPromptPart(self._instructions)])
+                    0, ModelRequest(parts=[SystemPromptPart(self._prompt)])
                 )
             # The run is iterated, not awaited, so a failed run still leaves
             # its turns in the record. A model that exhausts the session

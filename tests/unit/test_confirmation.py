@@ -4,7 +4,7 @@ import unittest
 from typing import override
 
 from pydantic import BaseModel
-from pydantic_ai.messages import ModelRequest, SystemPromptPart
+from pydantic_ai.messages import ModelRequest, UserPromptPart
 from pydantic_ai.usage import RunUsage
 
 from chat_workflow import (
@@ -127,15 +127,19 @@ class TestProposeAndConfirm(unittest.TestCase):
             "Do not re-derive or re-present it.",
         )
         self.assertEqual(entries(messages)[-1].kind, "framework")
-        # The framework turn is a system instruction, and a later step keeps
-        # it: the correction is part of the conversation's context.
+        # The correction is a framework turn in the record; it is not part
+        # of the visible context a later step receives.
         visible = conversation_messages(messages)
         self.assertTrue(any("No: make it shorter" in str(m) for m in visible))
+        self.assertFalse(
+            any(FrameworkMessage.PREFIX in str(message) for message in visible)
+        )
         framework_parts = [
             part
-            for message in visible
+            for message in messages
             for part in message.parts
-            if isinstance(part, SystemPromptPart)
+            if isinstance(part, UserPromptPart)
+            and FrameworkMessage.PREFIX in str(part.content)
         ]
         self.assertEqual(len(framework_parts), 1)
         self.assertEqual(

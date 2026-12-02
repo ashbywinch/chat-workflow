@@ -53,7 +53,6 @@ from .models import (
     Yes,
 )
 from .session import Session
-from .session_component import SessionComponent
 from .session_log import SessionLog
 from .streamingdebug import StreamingDebug
 from .turn_budget import TurnBudget
@@ -91,7 +90,6 @@ __all__ = [
     "ProviderNotFoundError",
     "ProviderNotSupportedError",
     "Session",
-    "SessionComponent",
     "SessionLog",
     "Success",
     "StreamingDebug",

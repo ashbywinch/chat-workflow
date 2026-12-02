@@ -55,7 +55,7 @@ class TestRealAPI(unittest.TestCase):
     def test_call_llm_returns_valid_action(self):
         orchestrator = AtomicWorkflow(
             config=AtomicWorkflowConfig(
-                system_prompt=(
+                prompt=(
                     "You are a helpful assistant that creates evaluation criteria. "
                     "When returning intent='success' with criteria, you MUST include "
                     "a criterion named 'budget' (lowercase). "
@@ -143,7 +143,7 @@ class TestRealAPI(unittest.TestCase):
     def test_direct_atomic_workflow_with_real_llm(self):
         orchestrator = AtomicWorkflow(
             config=AtomicWorkflowConfig(
-                system_prompt=(
+                prompt=(
                     "You are a helpful assistant for creating evaluation criteria. "
                     "When returning intent='success' with criteria, you MUST include "
                     "a criterion named 'budget' (lowercase). "
@@ -242,7 +242,7 @@ class TestRealAPI(unittest.TestCase):
     def test_conversation_action_format(self):
         orchestrator = AtomicWorkflow(
             config=AtomicWorkflowConfig(
-                system_prompt=(
+                prompt=(
                     "You are a helpful assistant for creating evaluation criteria. "
                     "When returning intent='success' with criteria, you MUST include "
                     "a criterion named 'budget' (lowercase). "

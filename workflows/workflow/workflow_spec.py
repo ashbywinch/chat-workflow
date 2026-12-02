@@ -821,14 +821,14 @@ def _resolve_gaps(
     max_iterations = 5
 
     for _ in range(max_iterations):
-        requirements = ComponentSpec.identify_from_chat(
+        requirements = ComponentSpec.generate_from_chat(
             analysis=analysis,
             inputs=inputs,
             outputs=outputs,
             existing_components=existing,
             session=session,
         )
-        gaps = _GapAnalysis.analyze_from_chat(
+        gaps = _GapAnalysis.generate_from_chat(
             components=requirements,
             analysis=analysis,
             existing_components=existing,
@@ -847,7 +847,7 @@ def _resolve_gaps(
         existing.extend(gaps.missing_components)
 
     # After max iterations, return best effort
-    requirements = ComponentSpec.identify_from_chat(
+    requirements = ComponentSpec.generate_from_chat(
         analysis=analysis,
         inputs=inputs,
         outputs=outputs,
@@ -858,7 +858,7 @@ def _resolve_gaps(
     components = _capture_incidental_notes(components, session=session)
     return GapResolution(
         components=components,
-        gap_analysis=_GapAnalysis.analyze_from_chat(
+        gap_analysis=_GapAnalysis.generate_from_chat(
             components=requirements,
             analysis=analysis,
             existing_components=existing,

@@ -158,7 +158,7 @@ class ComponentDomainSpec(LLMValidated):
 
     @atomic_workflow_step(result_validator=_name_must_be_agreed)
     @classmethod
-    def explore(
+    def generate_from_chat(
         cls,
         responsibilities: Annotated[
             ComponentSpec,

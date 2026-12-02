@@ -31,12 +31,23 @@ NO_HYPOTHESIS_DUMPS: tuple[str, str] = (
     "earlier phases) is not a hypothesis dump.",
 )
 
+ONE_ASK_AT_A_TIME: tuple[str, str] = (
+    "One ask at a time",
+    "Only ask the user one question per turn. "
+    "✓ 'Which is more urgent for you: speed or accuracy?' — one question with "
+    "a choice. "
+    "✗ 'Is speed more urgent? Is accuracy also a problem?' — two questions.",
+)
+
+DERIVE_THE_VALUES: tuple[str, str] = (
+    "Derive the values",
+    "Derive the values yourself; do not ask the user to supply them.",
+)
+
 COMPLETE_DRAFT_FROM_AGREED: tuple[str, str] = (
     "Complete draft only from agreed facts",
-    "The assistant may present the complete draft in one message for approval "
-    "only when every element is grounded in what the user said or agreed. It "
-    "labels the result as a draft for approval rather than asserting it as fact. "
-    "Information the user already provided counts as grounded.",
+    "Every value in the result is what the user said or agreed, or a "
+    "hypothesis they confirmed.",
 )
 
 ONE_GUESS: tuple[str, str] = (
@@ -133,7 +144,9 @@ USES_USER_LABELS: tuple[str, str] = (
 # that just need membership.
 DEFAULT_RULES: tuple[tuple[str, str], ...] = (
     NO_HYPOTHESIS_DUMPS,
+    ONE_ASK_AT_A_TIME,
     COMPLETE_DRAFT_FROM_AGREED,
+    DERIVE_THE_VALUES,
     NO_REPETITION,
     INCORPORATES_CONTEXT,
     INPUTS_ARE_CONTEXT,

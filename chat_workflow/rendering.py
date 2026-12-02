@@ -86,14 +86,18 @@ class Renderable(BaseModel):
             if not rendered:
                 continue
             phrase = labels[name].phrase
+            # A label phrased as a question takes its answer, not a colon.
+            question = phrase.rstrip().endswith("?")
             if "\n" in rendered:
-                lines.append(f"{phrase}:")
+                lines.append(phrase if question else f"{phrase}:")
                 lines.extend(
                     f"  {line}" if line else line
                     for line in rendered.splitlines()
                 )
             else:
-                lines.append(f"{phrase}: {rendered}")
+                lines.append(
+                    f"{phrase} {rendered}" if question else f"{phrase}: {rendered}"
+                )
         return "\n".join(lines)
 
 

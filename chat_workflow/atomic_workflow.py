@@ -114,7 +114,7 @@ class AtomicWorkflow(Generic[TResult]):
         self._conversation = config.conversation or Conversation(
             model=config.model,
             provider=config.provider,
-            instructions=self._instructions(config),
+            prompt=self._prompt(config),
             output_type=config.response_model,
             api_base=config.api_base,
             api_key_env=config.api_key_env,
@@ -306,9 +306,9 @@ class AtomicWorkflow(Generic[TResult]):
         return turn.output
 
     @staticmethod
-    def _instructions(config: AtomicWorkflowConfig[TResult]) -> str:
-        """The step's instructions, plus any system message given as initial context."""
-        instructions = [config.system_prompt]
+    def _prompt(config: AtomicWorkflowConfig[TResult]) -> str:
+        """The step's prompt, plus any initial context message."""
+        instructions = [config.prompt]
         for message in config.initial_messages or []:
             if message.get("role") == "system":
                 instructions.append(message.get("content") or "")

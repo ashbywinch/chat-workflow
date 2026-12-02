@@ -122,8 +122,7 @@ merged past unexamined. While developing, use targeted evals
 | `workflows/evaluation_criteria/models.py` | Data models & business rules (`EvaluationCriteria`, `Criterion`) |
 | `chat_workflow/atomic_workflow.py` | `@atomic_workflow`/`@composite_workflow` decorators, `AtomicWorkflow`, `StreamingDebug` |
 | `chat_workflow/conversation.py` | `Conversation` — the one model call, transcript and retry budgets |
-| `chat_workflow/session.py` | Recursive `Session`: parent/children, `instructions`, `spawn` |
-| `chat_workflow/session_component.py` | `SessionComponent`: greet, run a step, sign off |
+| `chat_workflow/session.py` | Recursive `Session`: parent/children, `run`, `spawn` |
 | `chat_workflow/decorators.py` | Prompt assembly, the framework aliases, chat/one-turn options |
 | `chat_workflow/config.py` | Singleton `Config()` — reads `config.json` for provider/model/timeout |
 | `chat_workflow/exceptions.py` | Custom exception hierarchy |

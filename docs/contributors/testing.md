@@ -57,7 +57,7 @@ tests/
 @patch.object(AtomicWorkflow, '_call_llm')
 def test_multi_turn_conversation(self, mock_call_llm):
     orchestrator = AtomicWorkflow(
-        system_prompt="Test", response_model=AgentResponse[EvaluationCriteria],
+        prompt="Test", response_model=AgentResponse[EvaluationCriteria],
         max_turns=5, initial_messages=None,
         on_continue=..., on_success=..., on_failure=...,
     )
@@ -99,7 +99,7 @@ class TestProcessDefinitionEval(unittest.TestCase):
 
         orchestrator = AtomicWorkflow(
             config=AtomicWorkflowConfig(
-                system_prompt="You are a Business Process Analyst...",
+                prompt="You are a Business Process Analyst...",
                 response_model=AgentResponse[ProcessDefinition],
                 max_turns=3,
                 ...

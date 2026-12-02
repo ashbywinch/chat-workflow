@@ -1,4 +1,4 @@
-"""Eval tests for ComponentDomainSpec.explore() — domain exploration phase.
+"""Eval tests for ComponentDomainSpec.generate_from_chat() — domain exploration phase.
 
 Tests that the @atomic_workflow_step agent:
 - Proposes artifact fields based on ComponentSpec
@@ -14,11 +14,11 @@ from tests.conftest import timeout
 
 
 class TestDomainExplorationEval(unittest.TestCase):
-    """Eval tests for ComponentDomainSpec.explore()."""
+    """Eval tests for ComponentDomainSpec.generate_from_chat()."""
 
     @timeout(900)
     def test_domain_exploration_with_user_bot(self):
-        """ComponentDomainSpec.explore() should complete efficiently with a user bot."""
+        """ComponentDomainSpec.generate_from_chat() should complete efficiently with a user bot."""
         from tests.evals import fixtures
         from tests.evals.helpers import run_multi_turn_eval
         from workflows.workflow import ComponentDomainSpec
@@ -45,7 +45,7 @@ class TestDomainExplorationEval(unittest.TestCase):
         )
 
         result = run_multi_turn_eval(
-            model_method=ComponentDomainSpec.explore,
+            model_method=ComponentDomainSpec.generate_from_chat,
             method_kwargs=dict(
                 responsibilities=responsibilities,
                 max_turns=20,

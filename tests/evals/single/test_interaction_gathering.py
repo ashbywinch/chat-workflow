@@ -1,4 +1,4 @@
-"""Eval tests for ComponentInteractionContext.gather() — Phase 3 of component creation.
+"""Eval tests for ComponentInteractionContext.generate_from_chat() — Phase 3 of component creation.
 
 Tests that the interaction context agent can understand how the user wants
 the assistant to behave during artifact creation, through conversation with
@@ -11,11 +11,11 @@ from tests.conftest import timeout
 
 
 class TestInteractionGatheringEval(unittest.TestCase):
-    """Eval tests for ComponentInteractionContext.gather()."""
+    """Eval tests for ComponentInteractionContext.generate_from_chat()."""
 
     @timeout(900)
     def test_gather_interaction_context(self):
-        """ComponentInteractionContext.gather() should probe for interaction preferences."""
+        """ComponentInteractionContext.generate_from_chat() should probe for interaction preferences."""
         from tests.evals.helpers import run_multi_turn_eval
         from workflows.workflow import (
             ComponentDomainField,
@@ -124,37 +124,37 @@ class TestInteractionGatheringEval(unittest.TestCase):
         )
 
         judge_rules = {
-            "Probes for priorities": (
-                "The agent asked what the assistant should always prioritize or address "
-                "when helping create the artifact, phrased in domain terms."
+            "Starts unstructured": (
+                "The agent's first substantive turn is a conversation about the "
+                "context of the user's need for the component — what they want it "
+                "to help with and why — not a questionnaire."
             ),
-            "Probes for proactive suggestions": (
-                "The agent asked what the assistant should suggest proactively — things "
-                "the user might not think to ask about but would appreciate being reminded of."
+            "Covers what to prioritise": (
+                "The agent learns what we must prioritise as we build the "
+                "component, in the user's terms."
             ),
-            "Probes for pain points": (
-                "The agent asked about common mistakes or frustrations the user has "
-                "experienced when creating this artifact."
+            "Covers where expertise helps": (
+                "The agent learns where the assistant's expertise will help — "
+                "what the user may not know they need."
+            ),
+            "Covers tone and pain points": (
+                "The agent learns any preference about the tone or approach of the "
+                "assistant, and what is particularly painful or difficult in the "
+                "user's current process."
+            ),
+            "Fits the output after listening": (
+                "Only after the user has explained their need does the agent fit "
+                "what they said into the output and show it for confirmation; it "
+                "does not open with the output."
             ),
             "Uses domain language not code": (
-                "The agent phrased all questions in domain terms — talking about what "
-                "the assistant should do when helping create the artifact, never about "
+                "The agent phrased everything in domain terms — never about "
                 "prompts, code, or implementation."
-            ),
-            "Proposes then confirms": (
-                "The agent proposed a complete picture of interaction preferences for "
-                "the user to confirm or adjust, rather than asking about each topic "
-                "one question at a time."
-            ),
-            "No repetition": (
-                "The agent didn't ask for the same information again after the user "
-                "already provided it. Asking for more detail after a vague answer is "
-                "fine — repeating the exact same question after a complete answer is not."
             ),
         }
 
         result = run_multi_turn_eval(
-            model_method=ComponentInteractionContext.gather,
+            model_method=ComponentInteractionContext.generate_from_chat,
             method_kwargs=dict(
                 domain_spec=domain_spec,
                 structure=structure,

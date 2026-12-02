@@ -72,19 +72,19 @@ class _Generated:
 
 class _FakeDomainSpec:
     @staticmethod
-    def explore(**_kwargs) -> ComponentDomainSpec:
+    def generate_from_chat(**_kwargs) -> ComponentDomainSpec:
         return _domain()
 
 
 class _FakeStructure:
     @staticmethod
-    def design(**_kwargs) -> ComponentStructure:
+    def generate_from_chat(**_kwargs) -> ComponentStructure:
         return ComponentStructure(description="The artifact")
 
 
 class _FakeInteraction:
     @staticmethod
-    def gather(**_kwargs) -> ComponentInteractionContext:
+    def generate_from_chat(**_kwargs) -> ComponentInteractionContext:
         return ComponentInteractionContext(
             must_prioritize=[],
             auto_suggest=[],

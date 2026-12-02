@@ -51,8 +51,7 @@ layering change updates the test in the same commit.
 | Concept | Owner | Contract |
 |---|---|---|
 | `Config` | `chat_workflow/config.py` | Reads `config.json`; resolves provider/model/api key env/api base |
-| `Session` | `chat_workflow/session.py` | One conversation: IO, its own PydanticAI transcript, config, its turn budget, optional parent/children, `instructions`, `active`; `spawn` creates a clean child that shares the budget |
-| `SessionComponent` | `chat_workflow/session_component.py` | Runs a session: `greet`, `converse(step)`, `present`, `sign_off`; stateless and usable at any depth |
+| `Session` | `chat_workflow/session.py` | One conversation: IO, its own PydanticAI transcript, config, its turn budget, optional parent/children, `active`; `run(step)` runs a step under the budget and active flag; `spawn` creates a clean child that shares the budget |
 | `AtomicWorkflow` | `chat_workflow/atomic_workflow.py` | One turn loop over a `Conversation`: intent, the session turn budget, the last-turn shape |
 | `Conversation` | `chat_workflow/conversation.py` | The one model call: transcript, answer tool, transport/unusable/output budgets |
 | `CompositeWorkflow` | `chat_workflow/decorators.py` | Calls atomic and composite children with the same `Session` |
@@ -189,8 +188,8 @@ user simulation are all conversations. Nothing else imports a provider SDK.
 - Retry policy, one class per failure: transport failures are the provider
   SDK's resend; a response with no usable content is resampled invisibly; a
   rejected answer is a visible retry carrying the validator's own complaint; a
-  tool failure is a tool result the model adapts to. `max_requests` bounds one
-  turn's model steps.
+  tool failure is a tool result the model adapts to. The session budget bounds
+  every model request.
 - The session's last allowed turn offers `FinalResponse` (success or failure,
   no continue), so a run that has used its budget cannot ask another question.
 
@@ -199,45 +198,31 @@ user simulation are all conversations. Nothing else imports a provider SDK.
 There is one recursive `Session` concept. The top-level conversation and a
 meeting spawned inside it are the same class:
 
-- `parent`, `children`, `budget`, `instructions`, `active` and `spawn` are the
-  tree. A child gets the same user, config and turn budget, a new `SessionLog`,
-  and empty `state.messages`; the brief is passed as parameters to the child's
-  step.
-- `active` is the one flag. The wrapper sets it while the session runs. The
-  greeting condition is `not state.messages`, not a second flag.
-- `SessionComponent` is behaviour, not a different session. `converse` sets
-  `session.instructions` from its docstring when the session has none, greets
-  when the session has no messages, runs the step, then signs off. It does not
-  describe the result: a chat-on step returns the object, and the next step or
-  the caller presents it. The wrap is explicit in the CLI and the eval
-  harness; the decorators never auto-wrap a nested step.
+- `parent`, `children`, `budget`, `active` and `spawn` are the tree. A child
+  gets the same user, config and turn budget, a new `SessionLog`, and empty
+  `state.messages`; the brief is passed as parameters to the child's step.
+- `active` is the one flag. `Session.run(step)` sets it while the step runs.
+- `Session.run(step)` sets the budget and `active`, runs the step, and stores
+  the final result. It does not set instructions, greet, or sign off. The call
+  is explicit in the CLI and the eval harness; the decorators never auto-wrap a
+  nested step.
 - A chat-on step's result is confirmed inside its own turn loop: the result
   is rendered as the proposal turn with one confirm question; a typed `Yes`
-  closes; a `No(reason)` records the answer and one `[framework]` system
-  correction, and the same loop takes the next turn. A chat-off step has no user, so it has
+  closes; a `No(reason)` records the answer and one `[framework]` turn, and
+  the same loop takes the next turn. A chat-off step has no user, so it has
   no confirmation. The step's own brief and rules stay in force; there is no
   confirmation step and no second brief.
-- `greet` and `sign_off` are one-turn text steps (`chat=False`): the schema
-  has no continue, so the text they produce is the result; they do not ask a
-  user who is not part of that step. They start from an explicit first input
-  ("Start the conversation." / "The conversation is over."), not the generic
-  opening prompt; a closing that asks a question is replaced with a plain
-  statement.
+The prompt and history belong to the step:
 
-The prompt and history come from the session:
-
-- `system_prompt` = `session.instructions` (the session's overall how) followed
-  by the step's prompt: its docstring (procedure), parameters, the
+- `prompt` = the step's prompt: its docstring (procedure), its parameters, the
   `## Conversation checklist`, the result model's class-level rules, and the
-  user-facing phrase for each internal name.
-- A chat-on step's request history is a projection of `session.state.messages`
-  (the one transcript): the visible prior conversation plus the turns this
-  step has already added. A chat-off step starts with an empty request
-  history. The step writes its new messages directly to the transcript; there
-  is no second conversation to fold. The step's own instructions are
-  re-rendered by the next step, so they are not history; a framework
-  correction is a marked system turn and stays in the transcript and in later
-  steps' context, because it explains how the result was corrected.
+  user-facing phrase for each internal name. There is no session instructions
+  section.
+- A step's request history is its own turns — the messages it appended since it
+  started — plus any context supplied when it was constructed. The session
+  transcript is the log; an earlier step's turns and prompt are not replayed
+  into a later step. A framework correction is a framework turn in the step's
+  record.
 - The checklist is declared on the step (`conversation_validation_rules`,
   defaulting to `DEFAULT_RULES`). It is rendered as `## Conversation checklist`
   and is the list the judge applies.
@@ -258,10 +243,11 @@ The prompt and history come from the session:
 ## Data flow
 
 1. The CLI discovers workflow entrypoints, constructs a root `Session`, and
-   runs the top-level step through `SessionComponent.converse`.
-2. An atomic workflow step assembles `session.instructions` + its own prompt,
-   projects the visible conversation from the session transcript, and sends it
-   through PydanticAI. The step appends its new turns to the same transcript.
+   runs the top-level step through `Session.run`.
+2. An atomic workflow step assembles its own prompt — its docstring, its
+   parameters, the checklist and the result's rules — and sends it through
+   PydanticAI. Its request history is its own turns; it appends them to the
+   session transcript, which is the log.
 3. `model_provider.build_model()` resolves the credential from `api_key_env`
    and points PydanticAI at `api_base` (or `OPENAI_BASE_URL`).
 4. The model returns a call to the `answer` tool; the discriminated

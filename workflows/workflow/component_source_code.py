@@ -658,10 +658,7 @@ class ComponentSourceCode(TextFileArtifact):
         "REJECT if the class docstring describes the model's fields, "
         "structure, or validation rules.",
         "A generated step's docstring describes that step's conversation "
-        "procedure only. It does not define a greeting or a closing, and the "
-        "generated code does not define a SessionComponent or wrap a step in "
-        "one: the framework's session wrapper opens and closes the "
-        "conversation.",
+        "procedure only.",
         "REJECT any generated docstring or prompt that states the response "
         "format — JSON, intent, message, result, or 'never reply with plain "
         "text'. The response schema owns the protocol.",
@@ -870,27 +867,6 @@ class ComponentSourceCode(TextFileArtifact):
                 + "), as an @atomic_workflow_step method. A module-level step "
                 "or a step on a helper class is not the component's workflow."
             )
-
-        # The framework supplies the session wrapper. A generated component
-        # defines its steps, not a second session concept.
-        if any(
-            isinstance(node, ast.ClassDef) and node.name == "SessionComponent"
-            for node in ast.walk(tree)
-        ):
-            raise ValidationError(
-                "Generated code must not define a SessionComponent. The "
-                "framework supplies the session wrapper; a component defines "
-                "its artifact and its steps only."
-            )
-        for node in workflow_methods:
-            is_atomic, _ = _workflow_kind(node)
-            if is_atomic and node.name in ("greet", "sign_off"):
-                raise ValidationError(
-                    f"Generated step '{node.name}' must not define the "
-                    "conversation's greeting or closing. The framework's "
-                    "session wrapper owns them; name the step for the "
-                    "artifact work it does."
-                )
 
         # A chat-on docstring is a prompt. It must not restate the response
         # protocol; the schema and Instructor own it.
@@ -1294,24 +1270,19 @@ class ComponentSourceCode(TextFileArtifact):
         `\"\"\"Structured meeting minutes.\"\"\"`
 
         Give the class a `create` method, and an `update` method when the
-        artifact can change after it is created. Each method's docstring is
-        only about its conversation: what to ask, in what order, what to watch
-        for, and when to stop. Describe the conversation, not the schema: do
+        artifact can change after it is created. Each method's docstring opens
+        with what the step is for and why it matters, then how the
+        conversation goes: what the assistant listens for, what it proposes,
+        and when it stops. Describe the conversation, not the schema: do
         not list the model's fields as things to ask for. Do not describe the
         artifact, enumerate its fields, or repeat the class docstring — the
         model already defines completeness. Never reuse a field description's phrase in the
         workflow docstring; for example, if `sent_date` means "when the
         distribution email was sent", do not put that phrase in the docstring
-        — describe what to ask. The agent acts as the domain_spec's
-        `expert_role`; speak as that role, not as a named person. Use
-        `what_good_looks_like` to decide what to probe
-        for, not as text to repeat. Use details the user already gave, never
-        ask for them again, confirm the draft once, then finish.
-        The generated docstring describes the conversation only. Do not
-        describe the response protocol; the schema owns it.
-        Ask at most two or three questions in the whole conversation. When the
-        user gives a block of detail, extract every field you can from it and
-        propose the draft; do not walk through the fields one by one.
+        — describe what to ask. The generated docstring describes the
+        conversation only. Do not describe the response protocol; the schema
+        owns it. The conversation itself comes from the design spec's
+        interaction context; do not invent a policy here.
         Include a short dialogue example. Shape:
 
             from __future__ import annotations
@@ -1331,26 +1302,15 @@ class ComponentSourceCode(TextFileArtifact):
                 @atomic_workflow_step
                 @classmethod
                 def create(cls) -> MinutesDraft:
-                    \"\"\"You help someone turn sketchy notes into minutes. Start
-                    from whatever they already told you; ask only for what is
-                    missing. Suggest sensible defaults where the user is unsure,
-                    and draw out details they only implied.
-
-                    When you have enough, show the draft once and ask if it is
-                    right. On confirmation, finish.
-
-                    Example:
-                    User: We reviewed the Q3 plan with Sarah and Mike.
-                    Assistant: Happy to turn that into minutes. What was decided?
-                    \"\"\"
+                    \"\"\"<this step's conversation procedure, from the design
+                    spec, with a short dialogue example>\"\"\"
                     ...
 
                 @atomic_workflow_step
                 @classmethod
                 def update(cls, draft: MinutesDraft) -> MinutesDraft:
-                    \"\"\"You help someone correct or extend existing minutes.
-                    Ask what should change, show the result once, and finish
-                    on confirmation.\"\"\"
+                    \"\"\"<this step's conversation procedure, from the design
+                    spec>\"\"\"
                     ...
 
         The design spec's domain_spec.fields and structure together define the

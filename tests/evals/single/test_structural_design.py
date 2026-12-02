@@ -1,4 +1,4 @@
-"""Eval tests for ComponentStructure.design() — Phase 2 of component creation.
+"""Eval tests for ComponentStructure.generate_from_chat() — Phase 2 of component creation.
 
 Tests that the structural design agent can translate domain concepts into
 Pydantic field definitions and validation rules through conversation with
@@ -11,11 +11,11 @@ from tests.conftest import timeout
 
 
 class TestStructuralDesignEval(unittest.TestCase):
-    """Eval tests for ComponentStructure.design()."""
+    """Eval tests for ComponentStructure.generate_from_chat()."""
 
     @timeout(900)
     def test_design_from_domain_spec(self):
-        """ComponentStructure.design() should propose types and validators from domain spec."""
+        """ComponentStructure.generate_from_chat() should propose types and validators from domain spec."""
         from tests.evals.helpers import run_multi_turn_eval
         from workflows.workflow import (
             ComponentDomainField,
@@ -113,7 +113,7 @@ class TestStructuralDesignEval(unittest.TestCase):
         }
 
         result = run_multi_turn_eval(
-            model_method=ComponentStructure.design,
+            model_method=ComponentStructure.generate_from_chat,
             method_kwargs=dict(
                 domain_spec=domain_spec,
                 max_turns=12,

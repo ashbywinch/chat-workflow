@@ -1,16 +1,13 @@
-"""The recursive Session and the SessionComponent wrapper.
+"""The recursive Session and the session runner.
 
-The wrapper greets only when the session has no messages, runs the step, then
-signs off. It never speaks for the step: a conversational step's success
-message is the model's own words, spoken by ``Session.run``.
+The wrapper runs the step under the session's budget. It does not greet or
+sign off: the step's own prompt and turns are the conversation.
 """
 
 import unittest
-from collections.abc import Callable
-from inspect import cleandoc
 from typing import override
 
-from chat_workflow import Session, SessionComponent, SessionLog, TextReply
+from chat_workflow import Session, SessionLog
 from chat_workflow.atomic_workflow import AtomicWorkflow
 from chat_workflow.exceptions import MaxRetriesExceededError
 from chat_workflow.session import UserIO
@@ -47,12 +44,11 @@ class TestRecursiveSession(unittest.TestCase):
         root = _session()
         root.say("an earlier turn")
 
-        child = root.spawn(title="Meeting", instructions="the brief")
+        child = root.spawn(title="Meeting")
 
         self.assertIs(child.parent, root)
         self.assertEqual(root.children, [child])
         self.assertEqual(child.state.messages, [])
-        self.assertEqual(child.instructions, "the brief")
         self.assertIs(child.device, root.device)
         self.assertIs(child.config, root.config)
         self.assertEqual(child.title, "Meeting")
@@ -102,7 +98,7 @@ class TestCompletion(unittest.TestCase):
             config=make_atomic_workflow_config(conversation=conversation)
         )
 
-        result = session.run(workflow, chat=True)
+        result = session._run_atomic(workflow, chat=True)
 
         self.assertTrue(result.is_complete)
         self.assertIsNone(result.message)
@@ -119,7 +115,7 @@ class TestCompletion(unittest.TestCase):
             config=make_atomic_workflow_config(conversation=conversation)
         )
 
-        result = session.run(workflow, chat=False)
+        result = session._run_atomic(workflow, chat=False)
 
         self.assertTrue(result.is_complete)
         self.assertIsNone(result.message)
@@ -139,49 +135,15 @@ class TestCompletion(unittest.TestCase):
         )
 
         with self.assertRaises(MaxRetriesExceededError):
-            session.run(workflow, chat=False)
+            session._run_atomic(workflow, chat=False)
 
         # The initial request plus the output retries; the schema never accepts
         # a continue.
         self.assertEqual(len(conversation.script.calls), 3)
 
 
-def _no_route() -> TextReply:
-    """A model call that cannot reach the provider."""
-    raise RuntimeError("no route")
-
-
-class _StubComponent(SessionComponent):
-    """An object fake for the cosmetic open and close.
-
-    ``converse`` is the subject; the open and the close are model calls, so a
-    test hands them fixed text (or a failure) and reads ``called`` to see which
-    of the two ran.
-    """
-
-    def __init__(
-        self,
-        *,
-        greeting: Callable[[], TextReply] | None = None,
-        closing: Callable[[], TextReply] | None = None,
-    ) -> None:
-        self.called: list[str] = []
-        self._greeting = greeting or (lambda: TextReply(text="Hi there! I help describe what you do."))
-        self._closing = closing or (lambda: TextReply(text="I have what I need."))
-
-    @override
-    def greet(self, *, session: Session) -> TextReply:
-        self.called.append("greet")
-        return self._greeting()
-
-    @override
-    def sign_off(self, *, session: Session) -> TextReply:
-        self.called.append("close")
-        return self._closing()
-
-
 class _ChatOffStep:
-    """A step with no user of its own: ``converse`` reads ``_chat`` off it."""
+    """A step with no user of its own."""
 
     _chat = False
 
@@ -190,10 +152,9 @@ class _ChatOffStep:
         return "done"
 
 
-class TestSessionComponent(unittest.TestCase):
-    def test_converse_greets_runs_the_step_and_signs_off(self):
+class TestRunSession(unittest.TestCase):
+    def test_converse_runs_the_step_and_sets_the_final_result(self):
         session = _session()
-        component = _StubComponent()
         seen: dict[str, bool] = {}
 
         def step(*, session: Session) -> str:
@@ -201,59 +162,21 @@ class TestSessionComponent(unittest.TestCase):
             session.say("a turn the step took")
             return "the result"
 
-        result = component.converse(step, session=session)
+        result = session.run(step)
 
         self.assertEqual(result, "the result")
         self.assertTrue(seen["active"])
-        self.assertEqual(component.called, ["greet", "close"])
         self.assertFalse(session.active)
-        self.assertEqual(
-            session.instructions,
-            cleandoc(SessionComponent.converse.__doc__ or ""),
-        )
         self.assertEqual(session.state.final_result, "the result")
 
-    def test_converse_does_not_greet_a_session_that_has_messages(self):
+    def test_a_chat_off_step_runs_the_same_way(self):
         session = _session()
-        session.say("an earlier turn")
-        component = _StubComponent()
+        step = _ChatOffStep()
 
-        component.converse(lambda *, session: "result", session=session)
+        result = session.run(step)
 
-        self.assertEqual(component.called, ["close"])
-
-    def test_a_chat_off_step_has_no_greeting_or_closing(self):
-        session = _session()
-        component = _StubComponent()
-
-        self.assertEqual(component.converse(_ChatOffStep(), session=session), "done")
-
-        self.assertEqual(component.called, [])
-
-    def test_a_failed_greeting_falls_back(self):
-        session = _session()
-        component = _StubComponent(greeting=_no_route)
-
-        component.converse(lambda *, session: "the result", session=session)
-
-        self.assertTrue(
-            any("here to help you describe" in str(m) for m in session.state.messages)
-        )
-
-    def test_a_failed_or_questioning_closing_is_a_statement(self):
-        for closing in (
-            _no_route,
-            lambda: TextReply(text="Anything else?"),
-        ):
-            with self.subTest(closing=closing):
-                session = _session()
-                component = _StubComponent(closing=closing)
-
-                component.converse(lambda *, session: "the result", session=session)
-
-                self.assertTrue(
-                    any("I have what I need" in str(m) for m in session.state.messages)
-                )
+        self.assertEqual(result, "done")
+        self.assertEqual(session.state.final_result, "done")
 
 
 if __name__ == "__main__":

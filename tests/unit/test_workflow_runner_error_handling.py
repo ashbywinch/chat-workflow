@@ -11,6 +11,7 @@ from typing import override
 
 from pyfakefs.fake_filesystem_unittest import TestCase
 
+from chat_workflow import Session
 from chat_workflow.turn_budget import DEFAULT_SESSION_MAX_TURNS
 from chat_workflow_cli.workflowconsole import WorkflowConsole
 from tests.conftest import FakeConfig
@@ -24,11 +25,6 @@ class _FakeIO:
         return ""
 
 
-class _NoWrapComponent:
-    """Run the step directly: the crash path, not the greeting, is the subject."""
-
-    def converse(self, step, *, session):
-        return step(session=session)
 
 
 class _FakeExitError(Exception):
@@ -92,14 +88,14 @@ class TestSessionTurnBudgetOption(unittest.TestCase):
         sessions = []
 
         def session_factory(**kwargs):
-            sessions.append(kwargs)
-            return object()
+            session = Session(**kwargs)
+            sessions.append(session)
+            return session
 
         console = WorkflowConsole(
             config_factory=lambda _path: FakeConfig(),
             io_factory=_FakeIO,
             session_factory=session_factory,
-            component_factory=_NoWrapComponent,
             console=_FakeConsole(),
         )
         return console, sessions
@@ -109,15 +105,17 @@ class TestSessionTurnBudgetOption(unittest.TestCase):
 
         console.run(func=lambda **kwargs: None, user_params={"max_turns": 7})
 
-        self.assertEqual(sessions[0]["budget"].max_turns, 7)
+        assert sessions[0].budget is not None
+        self.assertEqual(sessions[0].budget.max_turns, 7)
 
     def test_default_is_the_framework_guard(self):
         console, sessions = self._sessions()
 
         console.run(func=lambda **kwargs: None, user_params={})
 
+        assert sessions[0].budget is not None
         self.assertEqual(
-            sessions[0]["budget"].max_turns, DEFAULT_SESSION_MAX_TURNS
+            sessions[0].budget.max_turns, DEFAULT_SESSION_MAX_TURNS
         )
 
 
@@ -141,7 +139,6 @@ class TestWorkflowConsoleErrorHandling(TestCase):
         dependencies = {
             "config_factory": lambda _path: FakeConfig(),
             "io_factory": _FakeIO,
-            "component_factory": _NoWrapComponent,
             "logger": _FakeLogger(log_path),
             "error_handler": _FakeErrorHandler(),
             "console": _FakeConsole(),

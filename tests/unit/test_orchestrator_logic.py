@@ -88,7 +88,7 @@ class _CapturingSession:
     def device(self):
         return self.io
 
-    def run(self, *, workflow, chat):
+    def _run_atomic(self, *, workflow, chat):
         self.workflows.append(workflow)
         return TurnResult[EvaluationCriteria].success(self._result)
 
@@ -499,7 +499,7 @@ class TestAutoParamInjection(unittest.TestCase):
 
         self.assertIn("Default: ", section)
 
-    def test_chat_decorator_includes_params_section_in_system_prompt(self):
+    def test_chat_decorator_includes_params_section_in_the_prompt(self):
         """The @chat decorator appends the params section to the system prompt."""
         from workflows.evaluation_criteria import Criterion, EvaluationCriteria
 
@@ -518,7 +518,7 @@ class TestAutoParamInjection(unittest.TestCase):
 
         self.assertIsInstance(result, EvaluationCriteria)
         self.assertEqual(len(session.workflows), 1)
-        prompt = session.workflows[0]._conversation._instructions
+        prompt = session.workflows[0]._conversation._prompt
         self.assertIn("## Parameters", prompt)
         self.assertIn("`context` (str)", prompt)
         self.assertNotIn("session", prompt)
@@ -528,12 +528,13 @@ class TestAutoParamInjection(unittest.TestCase):
 
         EvaluationCriteria.generate_from_chat(context="birthday ideas", session=session)
 
-        prompt = session.workflows[0]._conversation._instructions
+        prompt = session.workflows[0]._conversation._prompt
         self.assertIn(
-            "say what you can already see from the inputs, or ask the one "
-            "question the step needs",
+            "state what you can already see from the inputs as fact — do not "
+            "turn it into a question",
             prompt,
         )
+        self.assertIn("ask only the one question the step needs", prompt)
         self.assertNotIn("propose what you can already see from them", prompt)
 
     def test_chat_decorator_preserves_inline_interpolation(self):
@@ -554,7 +555,7 @@ class TestAutoParamInjection(unittest.TestCase):
 
         self.assertIsInstance(result, EvaluationCriteria)
         self.assertEqual(len(session.workflows), 1)
-        prompt = session.workflows[0]._conversation._instructions
+        prompt = session.workflows[0]._conversation._prompt
         self.assertIn("budget", prompt)
         self.assertIn("quality", prompt)
         self.assertIn("## Parameters", prompt)
@@ -598,7 +599,7 @@ class TestTheStepOnTheTranscript(unittest.TestCase):
         mock_io.display = Mock()
         session = Session(io=mock_io, state=state, config=FakeConfig())
 
-        session.run(workflow=orchestrator)
+        session._run_atomic(workflow=orchestrator)
 
         self.assertEqual(len(state.messages), 3)  # request, answer call, return
         self.assertEqual(state.usage.requests, 1)

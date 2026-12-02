@@ -105,7 +105,7 @@ def make_atomic_workflow_config(
 ) -> AtomicWorkflowConfig:
     """Create a standard AtomicWorkflowConfig for testing."""
     kwargs = dict(
-        system_prompt="Test prompt",
+        prompt="Test prompt",
         response_model=response_model_override or AgentAnswer[EvaluationCriteria],
         max_turns=max_turns,
         on_continue=lambda action: TurnResult[EvaluationCriteria].continuing(action.message or ""),
@@ -168,7 +168,7 @@ def make_conversation(
     script = ScriptedModel(responses)
     conversation = Conversation(
         model="scripted-model",
-        instructions="Test instructions",
+        prompt="Test instructions",
         output_type=output_type or AgentAnswer[EvaluationCriteria],
         final_output_type=final_output_type or FinalAnswer[EvaluationCriteria],
         model_client=FunctionModel(script),

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart
@@ -10,7 +10,7 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, Text
 from .atomic_workflow import AtomicWorkflow
 from .models import Confirmation, TurnResult
 from .session_log import SessionLog, record_atomic_workflow
-from .turn_budget import TurnBudget
+from .turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
 
 
 class UserIO:
@@ -62,9 +62,6 @@ class Session:
     budget: TurnBudget | None = None
     parent: Session | None = None
     children: list[Session] = dataclasses.field(default_factory=list)
-    # The overall how for this session. ``SessionComponent.converse`` fills it
-    # from its docstring when the session has none.
-    instructions: str | None = None
     # The one flag: the wrapper sets it while this session is being run. The
     # greeting condition is ``not state.messages``, not a second flag.
     active: bool = False
@@ -84,7 +81,6 @@ class Session:
         self,
         *,
         title: str | None = None,
-        instructions: str | None = None,
     ) -> Session:
         """Create a child session: same user, same provider, clean context.
 
@@ -99,7 +95,6 @@ class Session:
             config=self.config,
             budget=self.budget,
             parent=self,
-            instructions=instructions,
             title=title,
         )
         self.children.append(child)
@@ -134,7 +129,23 @@ class Session:
         self.state.messages.append(ModelRequest.user_text_prompt(answer))
         return answer
 
-    def run[TResult](
+    def run[T](self, step: Callable[..., T]) -> T:
+        """Run one step in this session: the session's budget and active flag.
+
+        The step receives this session; its result is the session's final
+        result. This is the only public way to run a step in a session.
+        """
+        if self.budget is None:
+            self.budget = TurnBudget(DEFAULT_SESSION_MAX_TURNS)
+        self.active = True
+        try:
+            result = step(session=self)
+            self.state.final_result = result
+            return result
+        finally:
+            self.active = False
+
+    def _run_atomic[TResult](
         self,
         workflow: AtomicWorkflow[TResult],
         *,

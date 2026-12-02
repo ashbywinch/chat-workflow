@@ -20,7 +20,6 @@ from .file_artifact import FileArtifact, FileOutput, FileResult
 from .models import AgentAnswer, FinalAnswer, Success, TurnResult
 from .prompt_builder import build_params_section, format_docstring
 from .streamingdebug import StreamingDebug
-from .transcript import conversation_messages
 from .turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
 from .types_meta import resolve_return_type
 
@@ -116,27 +115,22 @@ def _file_output_for(
 
 
 # lucidlint: ignore long-param-list the prompt sections are independent inputs; one call site names each
-def _build_system_prompt(
+def _build_prompt(
     raw_func: Callable[..., Any],
     kwargs: dict[str, Any],  # lucidlint: ignore record-shape the step's kwargs are arbitrary per function
     *,
     return_type: Any,
     conversation_rules: dict[str, str],
     chat: bool,
-    instructions: str | None = None,
     file_output: FileOutput | None = None,
 ) -> str:
-    """Build the system prompt from the session, the step and its rules.
+    """Build the step's prompt from the step and its rules.
 
-    ``instructions`` is the session's overall how — the session component's
-    docstring — and comes first. The step contributes its docstring (the
-    procedure), its parameters, the conversation checklist, the result model's
-    class-level rules, and the user's words for the internal names.
+    The prompt is the step's docstring (the procedure), its parameters, the
+    conversation checklist, the result model's class-level rules, and the
+    user's words for the internal names.
     """
     sections: list[str] = []
-
-    if instructions and instructions.strip():
-        sections.append(instructions.strip())
 
     docstring = format_docstring(raw_func.__doc__, **kwargs).strip()
     if docstring:
@@ -182,9 +176,10 @@ def _opening_section() -> str:
     return (
         "## Start of the step\n"
         "Say in one sentence what this step is doing and why. Then make "
-        "your first substantive move: say what you can already see from the "
-        "inputs, or ask the one question the step needs. Do not ask the user "
-        "to name a thing the inputs already name, and do not ask them to "
+        "your first substantive move: state what you can already see from the "
+        "inputs as fact — do not turn it into a question. If you still need "
+        "something, ask only the one question the step needs. Do not ask the "
+        "user to name a thing the inputs already name, and do not ask them to "
         "supply or confirm something the inputs already contain. Do not return "
         "the complete result in the first response unless the inputs already "
         "contain all of it and the user has confirmed it."
@@ -218,10 +213,12 @@ def _turn_policy_sections(chat: bool, return_type: Any) -> list[str]:
         "A success carries the result and no message: return the complete "
         "object and stop. Do not write prose to accompany it. When the user "
         "corrects or adds something, update the result; when it is unchanged, "
-        "return it as it is. Do not present, announce, or ask for a second "
-        "approval of the result: the result itself is the answer. If the user "
-        "asks what a word or type means, answer that in a continue before you "
-        "finish. Do not comment on the quality of what they said."
+        "return it as it is. The framework shows the result and asks the user "
+        "to confirm it: do not present the full draft or the result, or ask "
+        "for approval of either. If the user asks what a word or type means, "
+        "answer that in "
+        "a continue before you finish. Do not comment on the quality of what "
+        "they said."
     )
     if not chat and getattr(_inner_model(return_type), "__name__", "") != "TextReply":
         sections.append(
@@ -260,7 +257,7 @@ def _file_step(file_output: FileOutput) -> _FileStep:
 
 # lucidlint: ignore closures,long-param-list the closures capture one step's config; a class adds no state
 def _setup_atomic_workflow(
-    system_prompt: str,
+    prompt: str,
     actual_return_type: Any,
     debug: Any,
     session: Any,
@@ -300,18 +297,11 @@ def _setup_atomic_workflow(
     conversation = Conversation(
         model=session.config.model,
         provider=session.config.provider,
-        instructions=system_prompt,
+        prompt=prompt,
         output_type=output_type,
         final_output_type=final_output_type,
-        messages=(
-            conversation_messages(
-                session.state.messages,
-                segments=session.state.segments,
-                level_only=True,
-            )
-            if chat
-            else []
-        ),
+        # The step sees only its own turns; the session transcript is the log.
+        messages=[],
         transcript=session.state.messages,
         start=start,
         api_base=session.config.api_base,
@@ -346,7 +336,7 @@ def _setup_atomic_workflow(
 
     return AtomicWorkflow(
         config=AtomicWorkflowConfig(
-            system_prompt=system_prompt,
+            prompt=prompt,
             response_model=output_type,
             final_response_model=final_output_type,
             max_turns=budget.max_turns,
@@ -451,17 +441,16 @@ def atomic_workflow(
                 f.__name__, actual_return_type, kwargs, output_path, chat
             )
 
-            system_prompt = _build_system_prompt(
+            prompt = _build_prompt(
                 raw_func,
                 kwargs,
                 return_type=actual_return_type,
                 conversation_rules=merged_rules,
                 chat=chat,
-                instructions=session.instructions,
                 file_output=file_output,
             )
             if getattr(session, "budget", None) is None:
-                # A step called directly, outside SessionComponent, owns the
+                # A step called directly, outside `Session.run`, owns the
                 # session's runaway guard. Steps do not declare a limit.
                 session.budget = TurnBudget(DEFAULT_SESSION_MAX_TURNS)
 
@@ -469,7 +458,7 @@ def atomic_workflow(
                 debug = StreamingDebug()
 
             workflow = _setup_atomic_workflow(
-                system_prompt,
+                prompt,
                 actual_return_type,
                 debug,
                 session,
@@ -490,7 +479,7 @@ def atomic_workflow(
                 workflow,
                 result_validator=result_validator,
             )
-            result = session.run(workflow=workflow, chat=chat)
+            result = session._run_atomic(workflow=workflow, chat=chat)
             state.initial_result = result
 
             if result.result is None:

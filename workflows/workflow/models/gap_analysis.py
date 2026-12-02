@@ -91,7 +91,7 @@ class GapAnalysis(LLMValidated):
 
     @atomic_workflow_step
     @classmethod
-    def analyze_from_chat(
+    def generate_from_chat(
         cls,
         components: Annotated[list, "The components identified so far"],
         analysis: Annotated[

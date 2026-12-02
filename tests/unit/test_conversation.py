@@ -531,6 +531,25 @@ class TestRequestSettings(unittest.TestCase):
         self.assertTrue(settings["thinking"])
         self.assertNotIn("openai_reasoning_effort", settings)
 
+class TestStepContext(unittest.TestCase):
+    def test_a_step_starts_with_its_own_history(self):
+        """An earlier step's turn is in the log, not in this step's history."""
+        from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
+
+        from chat_workflow.conversation import Transcript
+
+        transcript: list[ModelMessage] = [
+            ModelResponse(parts=[TextPart("an earlier step")])
+        ]
+        history = Transcript([], transcript=transcript, start=len(transcript))
+
+        self.assertEqual(history.messages, [])
+
+        transcript.append(ModelResponse(parts=[TextPart("this step")]))
+
+        self.assertEqual(history.messages, [transcript[-1]])
+
+
 class TestOneTranscript(unittest.TestCase):
     """A step writes to the session's transcript; there is no second copy."""
 

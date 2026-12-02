@@ -182,7 +182,7 @@ class TestJargonFreeEval(unittest.TestCase):
             )
         ]
         result = run_multi_turn_eval(
-            model_method=ComponentSpec.identify_from_chat,
+            model_method=ComponentSpec.generate_from_chat,
             method_kwargs={
                 "analysis": analysis,
                 "inputs": [],
@@ -201,7 +201,7 @@ class TestJargonFreeEval(unittest.TestCase):
 
         requirements = [fixtures.weekly_meal_plan_spec()]
         result = run_multi_turn_eval(
-            model_method=GapAnalysis.analyze_from_chat,
+            model_method=GapAnalysis.generate_from_chat,
             method_kwargs={
                 "components": requirements,
                 "analysis": analysis,

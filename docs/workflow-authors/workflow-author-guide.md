@@ -53,36 +53,34 @@ def generate_essay(
 
 ## The session and the prompt
 
-A step does not own the whole conversation. `SessionComponent.converse` wraps
-the top-level step — the CLI and the eval harness do this explicitly — and it
-sets the session's overall instructions, greets once, runs the step, and signs
-off. A nested step runs inside that session and never greets or signs off
-unless you call `converse` on a child session yourself.
+A step owns its own conversation. `Session.run` runs the top-level step — the
+CLI and the eval harness do this explicitly — under the session's budget. It
+does not set overall instructions, greet, or sign off. A nested step runs inside
+the session, and each step sees only its own turns; the session transcript is
+the log, not the step's prompt.
 
 Put each thing where it belongs:
 
 | Thing | Where it lives |
 |---|---|
-| The overall how — the user's words, one move at a time | `SessionComponent.converse`'s docstring (the framework's) |
 | This step's procedure — what to ask, in what order, when to stop | Your step docstring |
 | The object's quality — fields, constraints, `_validation_rules` | The Pydantic model |
 | The conversation checklist — what a good conversation looks like | `conversation_validation_rules` on the step |
 | The response protocol — intent, message, result | `AgentResponse` and the `answer` tool; never a prompt |
 
 Your docstring is the procedure, not the protocol and not the checklist. It does
-not greet (the session does), it does not restate a checklist rule, and it never
-says "return JSON", "put the text in `message`", or "never reply with plain
-text". The checklist is rendered into the prompt as `## Conversation checklist`
-and is the same list the judge applies; write falsifiable behaviours, not a
-paraphrase of the docstring.
+not restate a checklist rule, and it never says "return JSON", "put the text in
+`message`", or "never reply with plain text". The checklist is rendered into the
+prompt as `## Conversation checklist` and is the same list the judge applies;
+write falsifiable behaviours, not a paraphrase of the docstring.
 
-`Session.state.messages` is that session's conversation. A step sees it as
-history and appends only its new turns; its system prompt is not history. To run
-a meeting inside a conversation, spawn a child and wrap its step:
+`Session.state.messages` is the session's log. A step's history is its own
+turns; its prompt is not history. To run a meeting inside a conversation, spawn
+a child and run its step:
 
 ```python
-child = session.spawn(title="Kick-off meeting", instructions="...")
-result = SessionComponent().converse(run_meeting, session=child)
+child = session.spawn(title="Kick-off meeting")
+result = session.run(run_meeting)
 ```
 
 The child starts with clean context; pass the brief as parameters to its step.
@@ -579,9 +577,9 @@ The framework uses a three-layer architecture for building components, each with
 
 The design flows through four phases inside `Component.create()`:
 
-- **Phase 1: Domain Exploration** (`ComponentDomainSpec.explore()`) — Understands what the artifact IS and what makes it good in the user's domain. Returns a `ComponentDomainSpec`.
-- **Phase 2: Structural Design** (`ComponentStructure.design()`) — Translates domain concepts into Pydantic field definitions and `@model_validator` rules. Stays in domain language, never mentions Python types.
-- **Phase 3: Interaction Preferences** (`ComponentInteractionContext.gather()`) — Explores how the user wants the assistant to behave during creation. Returns a `ComponentInteractionContext`.
+- **Phase 1: Domain Exploration** (`ComponentDomainSpec.generate_from_chat()`) — Understands what the artifact IS and what makes it good in the user's domain. Returns a `ComponentDomainSpec`.
+- **Phase 2: Structural Design** (`ComponentStructure.generate_from_chat()`) — Translates domain concepts into Pydantic field definitions and `@model_validator` rules. Stays in domain language, never mentions Python types.
+- **Phase 3: User Context** (`ComponentInteractionContext.generate_from_chat()`) — Gathers the user's context and needs for the component, to frame the conversations it will have. Returns a `ComponentInteractionContext`.
 - **Phase 4: Code Generation** (`ComponentSourceCode.generate()`) — Statelessly translates the complete design spec into Python code. No user conversation about code.
 
 Each phase has its own return type with its own validation rules. This keeps the cognitive load on the LLM manageable per step and makes each phase independently testable.
@@ -685,19 +683,19 @@ class Component(BaseModel):
         """Create and materialize one component from requirements."""
 
         # Phase 1: Understand the domain concept
-        domain_spec = ComponentDomainSpec.explore(
+        domain_spec = ComponentDomainSpec.generate_from_chat(
             requirements=requirements,
             session=session,
         )
 
         # Phase 2: Design the Pydantic structure
-        structure = ComponentStructure.design(
+        structure = ComponentStructure.generate_from_chat(
             domain_spec=domain_spec,
             session=session,
         )
 
         # Phase 3: Gather interaction preferences
-        interaction_context = ComponentInteractionContext.gather(
+        interaction_context = ComponentInteractionContext.generate_from_chat(
             domain_spec=domain_spec,
             structure=structure,
             session=session,
@@ -733,9 +731,9 @@ class Component(BaseModel):
 
 Each phase is a separate `@atomic_workflow_step` with its own return type and validation rules:
 
-- **Phase 1** (`ComponentDomainSpec.explore()`) — Conversational. Probes what the artifact is, what makes it good, and what quality criteria matter. Returns a `ComponentDomainSpec` with the domain understanding.
-- **Phase 2** (`ComponentStructure.design()`) — Conversational. Translates domain concepts into Pydantic field definitions and `@model_validator` rules. Stays in domain language, never mentions Python types.
-- **Phase 3** (`ComponentInteractionContext.gather()`) — Conversational. Explores how the user wants the assistant to behave: priorities, proactive suggestions, tone, common pitfalls. Returns a `ComponentInteractionContext`.
+- **Phase 1** (`ComponentDomainSpec.generate_from_chat()`) — Conversational. Probes what the artifact is, what makes it good, and what quality criteria matter. Returns a `ComponentDomainSpec` with the domain understanding.
+- **Phase 2** (`ComponentStructure.generate_from_chat()`) — Conversational. Translates domain concepts into Pydantic field definitions and `@model_validator` rules. Stays in domain language, never mentions Python types.
+- **Phase 3** (`ComponentInteractionContext.generate_from_chat()`) — Conversational. Gathers the user's context and needs for the component, to frame the conversations it will have. Returns a `ComponentInteractionContext`.
 - **Phase 4** (`ComponentSourceCode.generate()`) — Stateless. Takes the complete design spec and produces Python code. No user conversation about code.
 
 The pattern separates the LLM conversations (Phases 1-3, each an `@atomic_workflow_step`) from the procedural work (verification, file writing, object construction) that happens in the `@composite_workflow_step` wrapper. Each phase has its own return type with its own validation rules, keeping the cognitive load on the LLM manageable per step.
@@ -810,8 +808,8 @@ A variant of this pattern resolves structural gaps rather than user satisfaction
 
 ```python
 for _ in range(max_iterations):
-    components = ComponentSpec.identify_from_chat(...)
-    gaps = GapAnalysis.analyze_from_chat(...)
+    components = ComponentSpec.generate_from_chat(...)
+    gaps = GapAnalysis.generate_from_chat(...)
 
     if not gaps.missing_components and not gaps.integration_gaps:
         return components, gaps

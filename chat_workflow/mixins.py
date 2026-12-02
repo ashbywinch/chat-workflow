@@ -362,7 +362,7 @@ class LLMValidated(Renderable):
             provider=config.provider,
             api_base=config.api_base,
             api_key_env=config.api_key_env,
-            instructions=(
+            prompt=(
                 "You are a validation assistant. Evaluate the data against "
                 "each rule."
             ),

@@ -224,7 +224,11 @@ class TestOutputEval(unittest.TestCase):
             model_method=Deliverable.generate_from_chat,
             method_kwargs=dict(
                 analysis=fixtures.meeting_analysis(),
-                max_turns=14,
+                # The persona names minutes, an action-items list, a decisions
+                # log, a master action list and a summary email; each is
+                # proposed and confirmed, and a rejected value gets its own
+                # confirmation round. The cap must cover all of them.
+                max_turns=20,
             ),
             user_persona=user_persona,
             judge_rules=META_LEVEL_JUDGE_RULES,
@@ -264,7 +268,7 @@ class TestComponentSpecEval(unittest.TestCase):
 
     @timeout(900)
     def test_multi_turn_component_identification(self):
-        """ComponentSpec.identify_from_chat should complete efficiently."""
+        """ComponentSpec.generate_from_chat should complete efficiently."""
         from tests.evals import fixtures
         from tests.evals.helpers import run_multi_turn_eval
         from workflows.workflow.models import (
@@ -284,7 +288,7 @@ class TestComponentSpecEval(unittest.TestCase):
         )
 
         result = run_multi_turn_eval(
-            model_method=ComponentSpec.identify_from_chat,
+            model_method=ComponentSpec.generate_from_chat,
             method_kwargs=dict(
                 analysis=analysis,
                 inputs=inputs,

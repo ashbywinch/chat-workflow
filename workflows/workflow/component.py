@@ -238,18 +238,18 @@ class Component(LLMValidated):
             output_dir: Directory to write the component file. Defaults to
                 current working directory / "workflows" / {name} /
         """
-        domain_spec = domain_spec.explore(
+        domain_spec = domain_spec.generate_from_chat(
             responsibilities=requirements,
             deliverables=deliverables,
             session=session,
         )
 
-        structure = structure.design(
+        structure = structure.generate_from_chat(
             domain_spec=domain_spec,
             session=session,
         )
 
-        interaction_context = interaction.gather(
+        interaction_context = interaction.generate_from_chat(
             domain_spec=domain_spec,
             structure=structure,
             session=session,

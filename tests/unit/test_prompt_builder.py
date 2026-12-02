@@ -6,7 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field
 
 from chat_workflow.annotations import Validation
-from chat_workflow.decorators import _build_system_prompt
+from chat_workflow.decorators import _build_prompt
 from chat_workflow.mixins import LLMValidated
 from chat_workflow.prompt_builder import build_params_section
 
@@ -45,9 +45,9 @@ class TestBuildParamsSection(unittest.TestCase):
         self.assertIn("The inner shape", section)
 
 
-class TestBuildSystemPrompt(unittest.TestCase):
+class TestBuildPrompt(unittest.TestCase):
     def test_includes_procedure_checklist_and_object_rules(self):
-        prompt = _build_system_prompt(
+        prompt = _build_prompt(
             example_workflow,
             {"inner": InnerShape(name="x")},
             return_type=InnerShape,
@@ -60,26 +60,20 @@ class TestBuildSystemPrompt(unittest.TestCase):
         self.assertIn("No repetition", prompt)
         self.assertNotIn("## Task", prompt)
 
-    def test_session_instructions_come_first(self):
-        prompt = _build_system_prompt(
+    def test_includes_the_step_inputs(self):
+        """A child's output reaches the parent as a parameter, not as turns."""
+        prompt = _build_prompt(
             example_workflow,
-            {"inner": InnerShape(name="x")},
+            {"inner": InnerShape(name="the child's output")},
             return_type=InnerShape,
             conversation_rules={"No repetition": "Do not repeat."},
             chat=True,
-            instructions="Hold one conversation about the user's work.",
         )
 
-        self.assertTrue(
-            prompt.startswith("Hold one conversation about the user's work.")
-        )
-        self.assertLess(
-            prompt.index("Hold one conversation"),
-            prompt.index("Do the example task."),
-        )
+        self.assertIn("the child's output", prompt)
 
     def test_chat_off_omits_conversation_checklist(self):
-        prompt = _build_system_prompt(
+        prompt = _build_prompt(
             example_workflow,
             {"inner": InnerShape(name="x")},
             return_type=InnerShape,
@@ -96,7 +90,7 @@ class TestNoProtocolText(unittest.TestCase):
     """The schema owns the protocol; an authored prompt never restates it."""
 
     def test_prompt_does_not_state_the_response_protocol(self):
-        prompt = _build_system_prompt(
+        prompt = _build_prompt(
             example_workflow,
             {"inner": InnerShape(name="x")},
             return_type=InnerShape,

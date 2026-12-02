@@ -103,17 +103,16 @@ class Resource(LLMValidated):
 
         The conversation has already opened; do not greet again. Say in one
         sentence what you are doing: finding the material they already have for
-        the thing they make. Propose the material people usually have for that
-        kind of work as a starting list — the notes they took, the agenda, the
-        attendee list, the ingredients they bought, a recording — and ask them
-        to correct it. Propose each item as something a person could hand you.
-        A person, a meeting, a format, or the thing they make is not the
-        material itself; the material is what they hand you. If they ask what
-        you are doing or push back on a word, answer in one plain sentence and
-        return to the material. If there is no process description, propose the
-        usual material anyway; never fail for that. Use the schema's fields to
-        shape each proposal; do not read the field names back. When the list is
-        complete, return it; the framework shows it.
+        the thing they make. Suggest one material at a time — something a
+        person could hand you — and let them confirm or correct it before you
+        suggest the next. A person, a meeting, a format, or the thing they make
+        is not the material itself; the material is what they hand you. If they
+        ask what you are doing or push back on a word, answer in one plain
+        sentence and return to the material. If there is no process
+        description, suggest the usual material anyway; never fail for that.
+        Use the schema's fields to shape each suggestion; do not read the field
+        names back. When the list is complete, return it; the framework shows
+        it.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
