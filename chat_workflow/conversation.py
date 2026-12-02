@@ -6,8 +6,10 @@ re-implement:
 
 * **the transcript.** PydanticAI's message list, kept here and returned on
   every turn, is the record of what the model said and was told: thinking,
-  tool calls, tool returns and retry prompts included. There is no second,
-  hand-built history.
+  tool calls, tool returns and retry prompts included. A workflow step writes
+  to the session's one transcript and reads a visible projection of it; a
+  standalone conversation (the judge, an eval's user simulation) owns its own
+  list. There is no second transcript.
 * **the retry policy, one class per failure.** Transport failures are the
   provider SDK's business and are invisible. A response with no usable content
   is resent without a prompt: the model never learns it happened. A rejected
@@ -16,8 +18,8 @@ re-implement:
 * **the budgets.** Each of those channels has its own count; a caller that
   judges model output as content (the review evals) sets them to zero.
 
-A conversation is configured once and sent to repeatedly; its ``messages``
-accumulate across turns.
+A conversation is configured once and sent to repeatedly; its transcript
+accumulates across turns.
 """
 
 from __future__ import annotations
@@ -27,16 +29,19 @@ import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import wraps
-from typing import Any, Generic, TypeVar
+from http import HTTPStatus
+from typing import Any, ClassVar, Generic, TypeVar, cast, override
 
 import pydantic_ai
-from pydantic_ai import Agent, AgentRunResult, RetryModelRequest, ToolFailed, UsageLimits
+from pydantic import ValidationError
+from pydantic_ai import Agent, AgentRunResult, RetryModelRequest, ToolFailed
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
+    SystemPromptPart,
     TextPart,
     ToolCallPart,
     UserPromptPart,
@@ -45,11 +50,12 @@ from pydantic_ai.models import Model, ModelRequestContext
 from pydantic_ai.output import ToolOutput
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.tools import RunContext
-from pydantic_ai.usage import RunUsage
+from pydantic_ai.usage import RunUsage, UsageLimits
 
 from .exceptions import MaxRetriesExceededError
 from .model_provider import ProviderType, build_model
-from .models import ANSWER_TOOL
+from .models import AgentAnswer, FinalAnswer, FrameworkMessage, as_final, as_turn
+from .turn_budget import TurnBudget
 
 T = TypeVar("T")
 
@@ -58,26 +64,22 @@ T = TypeVar("T")
 # the upstream failed, so the call is transport-retried like a 503. A 400 with
 # any other body is the request's fault and is raised unchanged.
 _UPSTREAM_FAILURE_CODES = frozenset({2005})
-_UPSTREAM_FAILURE_TEXT = "failed to get response from provider"
-
-# A response whose visible text is under this fraction of its length is a
-# stall — whitespace to the token limit — not an answer.
-_NEGLIGIBLE_TEXT = 0.05
 
 
 def _is_upstream_failure(exc: ModelHTTPError) -> bool:
     """Whether a rejected request is really the gateway's upstream failing."""
-    if exc.status_code != 400:
+    if exc.status_code != HTTPStatus.BAD_REQUEST:
         return False
+    failure_text = "failed to get response from provider"
     body = exc.body
     entries = body if isinstance(body, list) else [body]
     for entry in entries:
         if isinstance(entry, dict):
             if entry.get("code") in _UPSTREAM_FAILURE_CODES:
                 return True
-            if _UPSTREAM_FAILURE_TEXT in str(entry.get("message", "")).lower():
+            if failure_text in str(entry.get("message", "")).lower():
                 return True
-        elif _UPSTREAM_FAILURE_TEXT in str(entry).lower():
+        elif failure_text in str(entry).lower():
             return True
     return False
 
@@ -85,17 +87,12 @@ def _is_upstream_failure(exc: ModelHTTPError) -> bool:
 # first-run banner is for a person wiring an agent by hand, not for a workflow
 # CLI or a server's logs. (The documented switch, set once before any run;
 # `setattr` because the flag reads as a module constant to a checker.)
-setattr(pydantic_ai, "BANNER_ENABLED", False)  # noqa: B010 — a module constant to the checker
+def _disable_banner() -> None:
+    enabled = False
+    setattr(pydantic_ai, "BANNER_ENABLED", enabled)  # noqa: B010 — a module constant to the checker
 
-# A step may return a long generated module or a full structured result. The
-# provider default is often small enough to truncate the JSON mid-string, which
-# looks like a syntax error rather than a token limit.
-DEFAULT_MAX_TOKENS = 16384
 
-# The prompt a provider needs when the step opens the conversation: a request
-# that ends on the instructions alone is answered with an empty completion.
-OPENING_PROMPT = "Start the conversation."
-
+_disable_banner()
 
 @dataclass(frozen=True)
 class Resend:
@@ -126,6 +123,27 @@ class ModelTurn(Generic[T]):
     resends: tuple[Resend, ...] = ()
 
 
+class _SessionBudget(AbstractCapability[Any]):
+    """Charge one session turn for every model request.
+
+    The session budget is the only limit: a tool round or an output retry is a
+    request like any other, so a model that never concludes ends when the
+    session's turns are spent.
+    """
+
+    def __init__(self, budget: TurnBudget) -> None:
+        self._budget = budget
+
+    @override
+    async def before_model_request(
+        self,
+        ctx: RunContext[Any],
+        request_context: ModelRequestContext,
+    ) -> ModelRequestContext:
+        self._budget.take()
+        return request_context
+
+
 class _ResendUnusable(AbstractCapability[Any]):
     """Replace a response that has no usable content, invisibly.
 
@@ -144,6 +162,7 @@ class _ResendUnusable(AbstractCapability[Any]):
         self._max_resends = max_resends
         self.resends: list[Resend] = []
 
+    @override
     async def after_model_request(
         self,
         ctx: RunContext[Any],
@@ -184,8 +203,9 @@ def _has_usable_content(response: ModelResponse) -> bool:
     # A stall emits the opening token and then whitespace to the token limit
     # (measured on the gateway: `{"response":` followed by 5,392 lines of
     # newlines). It is no answer, however long the response is.
+    negligible = 0.05
     visible = len(text.strip())
-    return visible > 0 and visible >= len(text) * _NEGLIGIBLE_TEXT
+    return visible > 0 and visible >= len(text) * negligible
 
 
 def _arguments_are_object(part: ToolCallPart) -> bool:
@@ -211,19 +231,12 @@ def _unusable_cause(response: ModelResponse) -> str:
     if any(isinstance(part, ToolCallPart) and not _arguments_are_object(part) for part in response.parts):
         return "tool arguments were not JSON"
     text = "".join(part.content for part in response.parts if isinstance(part, TextPart))
-    if text and len(text.strip()) < len(text) * _NEGLIGIBLE_TEXT:
+    negligible = 0.05
+    if text and len(text.strip()) < len(text) * negligible:
         return "whitespace instead of an answer"
     if any(isinstance(part, TextPart) for part in response.parts):
         return "blank response"
     return "thinking only, no output"
-
-
-def _has_user_turn(messages: Sequence[ModelMessage]) -> bool:
-    return any(
-        isinstance(message, ModelRequest)
-        and any(isinstance(part, UserPromptPart) for part in message.parts)
-        for message in messages
-    )
 
 
 def _failed_as_result(tool: Callable[..., Any]) -> Callable[..., Any]:
@@ -246,6 +259,7 @@ def _failed_as_result(tool: Callable[..., Any]) -> Callable[..., Any]:
         except ToolFailed:
             # a tool that raised ToolFailed itself already says what failed
             raise
+        # lucidlint: ignore broad-except a step's tool may raise anything; the model reads it as a failure result
         except Exception as exc:  # noqa: BLE001 — any failure is the tool's answer
             raise ToolFailed(f"{type(exc).__name__}: {exc}") from exc
 
@@ -281,6 +295,7 @@ class _ProviderLog:
                 # it here does not consume what the transport reads next.
                 await response.aread()
                 body = response.json()
+            # lucidlint: ignore broad-except a provider log must never break the call
             except Exception:  # noqa: BLE001 — a log must never break a call
                 return
             if isinstance(body, dict):
@@ -303,8 +318,86 @@ class _ProviderLog:
         return f" (served by {', '.join(parts)})"
 
 
+def _rejection(exc: BaseException) -> str:
+    """The rejection that consumed the last retry, not only the retry count.
+
+    ``UnexpectedModelBehavior`` is raised ``from`` the validation error that
+    spent the final retry, so its cause names the fields or rules the answer
+    broke. The rejected value is kept whole: Pydantic's ``str`` truncates it,
+    which hides the exact text the model has to correct.
+    """
+    cause = exc.__cause__
+    if isinstance(cause, ValidationError):
+        details: list[str] = []
+        for error in cause.errors(include_url=False, include_context=False):
+            location = ".".join(str(part) for part in error["loc"])
+            details.append(f"{location}: {error['msg']}")
+            if "input" in error:
+                rejected = error["input"]
+                text = (
+                    rejected
+                    if isinstance(rejected, str)
+                    else json.dumps(rejected, indent=2, default=str)
+                )
+                details.append(f"Rejected value:\n{text}")
+        if details:
+            return "\n\n".join(details)
+    text = str(cause).strip() if cause is not None else ""
+    return text or str(exc)
+
+
+class Transcript:
+    """The one transcript a conversation reads from or writes to.
+
+    A workflow step writes to the session's transcript and reads a visible
+    projection of it; a standalone conversation owns its list. There is no
+    second transcript.
+    """
+
+    def __init__(
+        self,
+        context: Sequence[ModelMessage],
+        *,
+        transcript: list[ModelMessage] | None = None,
+        start: int = 0,
+    ) -> None:
+        self._context = list(context)
+        self._target = transcript
+        self._start = start
+        self._own = list(context)
+
+    @property
+    def messages(self) -> list[ModelMessage]:
+        """The request history: the visible context plus this step's turns."""
+        if self._target is None:
+            return self._own
+        return [*self._context, *self._target[self._start :]]
+
+    @messages.setter
+    def messages(self, value: Sequence[ModelMessage]) -> None:
+        if self._target is not None:
+            raise AttributeError(
+                "A step's messages are the session transcript; it has no "
+                "separate list to replace."
+            )
+        self._own = list(value)
+
+    @property
+    def target(self) -> list[ModelMessage]:
+        """The transcript this conversation appends to."""
+        return self._target if self._target is not None else self._own
+
+    @property
+    def start(self) -> int:
+        """Where this step began in the transcript."""
+        return self._start if self._target is not None else 0
+
+    def append(self, messages: Sequence[ModelMessage]) -> None:
+        self.target.extend(messages)
+
+
 class Conversation(Generic[T]):
-    """A model, its instructions, and the transcript of one conversation.
+    """A model, its prompt, and the transcript of one conversation.
 
     ``output_retries`` is the answer channel: the answer is a call to the
     ``answer`` tool (the endpoint enforces a tool's schema even when it ignores
@@ -314,25 +407,39 @@ class Conversation(Generic[T]):
     ``transport_retries`` is the provider SDK's resend for 429/5xx/connection
     failures — invisible, because it says nothing about the conversation.
     ``unusable_resends`` is the no-content resend above.
-    ``max_requests`` bounds one turn's model steps (including tool rounds) so a
-    model that never concludes fails instead of billing forever.
     """
 
+    # The effort every reasoning request asks for. Medium is enough for this
+    # work; thinking is what matters, not the level.
+    REASONING_EFFORT = "medium"
+
+    # A step may return a long generated module or a full structured result. The
+    # provider default is often small enough to truncate the JSON mid-string,
+    # which looks like a syntax error rather than a token limit.
+    _DEFAULT_MAX_TOKENS: ClassVar[int] = 16384
+
+    # The prompt a provider needs when the step opens the conversation: a
+    # request that ends on the instructions alone is answered with an empty
+    # completion.
+    OPENING_PROMPT: ClassVar[str] = "Start the conversation."
+
+    # lucidlint: ignore long-param-list the parameters are independent knobs; one production site names each
     def __init__(
         self,
         *,
         model: str,
         provider: ProviderType = "openrouter",
-        instructions: str,
+        prompt: str,
         output_type: Any,
         api_base: str | None = None,
         api_key_env: str | None = None,
         messages: Sequence[ModelMessage] = (),
+        transcript: list[ModelMessage] | None = None,
+        start: int = 0,
         output_retries: int = 2,
         transport_retries: int = 2,
         unusable_resends: int = 1,
-        max_requests: int = 12,
-        max_tokens: int = DEFAULT_MAX_TOKENS,
+        max_tokens: int | None = None,
         timeout_seconds: float = 30.0,
         temperature: float | None = None,
         extra_headers: Mapping[str, str] | None = None,
@@ -341,19 +448,24 @@ class Conversation(Generic[T]):
         deps: Any = None,
         thinking: bool = False,
         model_client: Model | None = None,
+        file_mode: bool = False,
+        output_validator: Callable[..., Any] | None = None,
+        budget: TurnBudget | None = None,
     ) -> None:
         self.model = model
-        self.messages: list[ModelMessage] = list(messages)
+        # The one transcript, and the visible projection this conversation
+        # starts from. For a workflow step the transcript is the session's;
+        # for a standalone conversation it is its own list.
+        self._history = Transcript(messages, transcript=transcript, start=start)
         self._provider = provider
         self._api_base = api_base
         self._api_key_env = api_key_env
-        self._instructions = instructions
+        self._prompt = prompt  # lucidlint: ignore duplicate-block each line initialises a distinct field
         self._output_type = output_type
         self._output_retries = output_retries
         self._transport_retries = transport_retries
         self._unusable_resends = unusable_resends
-        self._max_requests = max_requests
-        self._max_tokens = max_tokens
+        self._max_tokens = max_tokens if max_tokens is not None else self._DEFAULT_MAX_TOKENS
         self._timeout_seconds = timeout_seconds
         self._temperature = temperature
         self._extra_headers = dict(extra_headers) if extra_headers else None
@@ -361,14 +473,49 @@ class Conversation(Generic[T]):
         self._tools = tuple(_failed_as_result(tool) for tool in tools)
         self._deps = deps
         self._provider_log = _ProviderLog()
+        # The messages of a run that failed; send() records them, so the log
+        # keeps the model's reasoning and tool traffic when a run gives up.
+        self._failed_messages: list[ModelMessage] = []
         self._thinking = thinking
+        self._file_mode = file_mode
+        self._output_validator = output_validator
+        self._budget = budget
         # The injection seam for tests: a FunctionModel scripts a whole turn
         # without a network or a provider SDK. Production builds the real one
         # on the first send — constructing a step must not need a key — and
         # keeps it for the conversation's later turns.
         self._model: Model | None = model_client
 
-    def send(self, prompt: str | None = None, *, final_turn: bool = False) -> ModelTurn[T]:
+    @property
+    def messages(self) -> list[ModelMessage]:
+        """The request history: the visible context plus this step's turns."""
+        return self._history.messages
+
+    @messages.setter
+    def messages(self, value: Sequence[ModelMessage]) -> None:
+        self._history.messages = value
+
+    @property
+    def transcript(self) -> list[ModelMessage]:
+        """The one transcript this conversation writes to."""
+        return self._history.target
+
+    @property
+    def transcript_start(self) -> int:
+        """Where this step began in the transcript."""
+        return self._history.start
+
+    def bind_budget(self, budget: TurnBudget) -> None:
+        """Charge this conversation's model requests to a session budget."""
+        self._budget = budget
+
+    def send(
+        self,
+        prompt: str | None = None,
+        *,
+        final_turn: bool = False,
+        chat_off: bool = False,
+    ) -> ModelTurn[T]:
         """One turn: *prompt* (or the opening prompt), then the typed result.
 
         ``prompt`` may be ``None`` when the transcript already ends with a user
@@ -377,7 +524,12 @@ class Conversation(Generic[T]):
         would otherwise keep asking is told to answer with what it has.
         """
         if not prompt or not prompt.strip():
-            prompt = None if _has_user_turn(self.messages) else OPENING_PROMPT
+            has_user_turn = any(
+                isinstance(message, ModelRequest)
+                and any(isinstance(part, UserPromptPart) for part in message.parts)
+                for message in self.messages
+            )
+            prompt = None if has_user_turn else self.OPENING_PROMPT
 
         resender = _ResendUnusable(self._unusable_resends)
         if self._model is None:
@@ -387,43 +539,80 @@ class Conversation(Generic[T]):
                 api_base=self._api_base,
                 api_key_env=self._api_key_env,
             )
-            self._provider_log = _ProviderLog.attach(self._model)
+        self._provider_log = _ProviderLog.attach(self._model)
+        one_turn = final_turn or chat_off
+        output_type = (
+            (self._final_output_type or self._output_type)
+            if one_turn
+            else self._output_type
+        )
+        # A workflow step's answer is a tool call; a plain-text model call (an
+        # eval's user simulation) is not a structured answer and must not be
+        # forced through the tool schema. A file step returns the file itself:
+        # text or a binary file part, never a tool envelope.
+        if output_type is str:
+            output_spec: Any = str
+        elif self._file_mode:
+            output_spec = output_type
+        else:
+            output_spec = ToolOutput(
+                output_type, name=AgentAnswer.TOOL_NAME, strict=True
+            )
         agent: Agent[Any, T] = Agent(
             self._model,
             tools=self._tools,
-            output_type=ToolOutput(
-                (self._final_output_type or self._output_type) if final_turn else self._output_type,
-                name=ANSWER_TOOL,
-                strict=True,
-            ),
-            system_prompt=self._instructions
+            output_type=output_spec,
+            system_prompt=self._prompt
             + (
                 "\n\n## Final turn\n"
-                "No further turn will be offered. Answer now with what the user "
-                "has given: intent='success' with the complete result, or "
-                "intent='failure' if it cannot be produced. Do not ask another "
-                "question."
-                if final_turn
+                "No further turn will be offered. Return intent='success' with "
+                "the complete result and no message, or intent='failure' with "
+                "the reason it cannot be produced."
+                if final_turn and not self._file_mode
                 else ""
             ),
+            # lucidlint: ignore record-shape this is PydanticAI's retry-budget mapping, a library wire shape
             retries={"output": self._output_retries, "tools": self._output_retries},
-            capabilities=[resender],
+            capabilities=(
+                [resender, _SessionBudget(self._budget)]
+                if self._budget is not None
+                else [resender]
+            ),
         )
+        if self._output_validator is not None:
+            agent.output_validator(self._output_validator)
         try:
             result = self._run_with_transport_retries(agent, prompt, final_turn=final_turn)
         except UnexpectedModelBehavior as exc:
+            self._record_failed_run()
             raise MaxRetriesExceededError(
-                self._output_retries, reason=f"{exc}{self._provider_log.suffix()}"
+                self._output_retries,
+                reason=f"{_rejection(exc)}{self._provider_log.suffix()}",
             ) from exc
+        # lucidlint: ignore broad-except any failure after the run keeps its messages in the record
+        except Exception:
+            self._record_failed_run()
+            raise
 
+        output: Any = result.output
+        if isinstance(output, AgentAnswer):
+            output = as_turn(output)
+        elif isinstance(output, FinalAnswer):
+            output = as_final(output)
         turn = ModelTurn(
-            output=result.output,
+            output=output,
             messages=result.new_messages(),
             usage=result.usage,
             resends=tuple(resender.resends),
         )
-        self.messages.extend(turn.messages)
+        self._history.append(turn.messages)
         return turn
+
+    def _record_failed_run(self) -> None:
+        """Keep a failed run's turns in the transcript, then forget them."""
+        if self._failed_messages:
+            self._history.append(self._failed_messages)
+            self._failed_messages = []
 
     def _run_with_transport_retries(
         self, agent: Agent[Any, T], prompt: str | None, *, final_turn: bool = False
@@ -436,6 +625,7 @@ class Conversation(Generic[T]):
         place that knows the exception.
         """
         attempts = self._transport_retries + 1
+        self._failed_messages = []
         for attempt in range(attempts):
             try:
                 return asyncio.run(self._run_turn(agent, prompt, final_turn=final_turn))
@@ -454,24 +644,77 @@ class Conversation(Generic[T]):
         not leave sockets to the garbage collector.
         """
         async with agent:
-            return await agent.run(
+            history = list(self.messages)
+            has_instructions = any(
+                isinstance(message, ModelRequest)
+                and any(
+                    isinstance(part, SystemPromptPart)
+                    and FrameworkMessage.parse(
+                        part.content if isinstance(part.content, str) else ""
+                    )
+                    is None
+                    for part in message.parts
+                )
+                for message in history
+            )
+            if prompt is None and not has_instructions:
+                # When the model is given a history and no new prompt,
+                # PydanticAI does not add the agent's system prompt. The
+                # instructions are part of the request, not an optional extra.
+                # A framework system turn is not the instructions, so it does
+                # not suppress them.
+                history.insert(
+                    0, ModelRequest(parts=[SystemPromptPart(self._prompt)])
+                )
+            # The run is iterated, not awaited, so a failed run still leaves
+            # its turns in the record. A model that exhausts the session
+            # budget, or a provider that gives up, explains itself in the
+            # messages it produced; dropping them hides the reasoning.
+            async with agent.iter(
                 prompt,
-                message_history=list(self.messages),
+                message_history=history,
                 model_settings=self.model_settings(),
                 deps=self._deps,
-                usage_limits=UsageLimits(request_limit=self._max_requests),
-            )
+                # The session turn budget is the only limit. PydanticAI's
+                # default request_limit of 50 is not a product limit.
+                usage_limits=UsageLimits(request_limit=None),
+            ) as run:
+                try:
+                    async for _ in run:
+                        pass
+                # lucidlint: ignore broad-except a failed run keeps its messages whatever the cause
+                except BaseException:
+                    self._failed_messages = run.new_messages()
+                    raise
+                if run.result is None:
+                    raise UnexpectedModelBehavior(
+                        "The run ended without a result."
+                    )
+                return run.result
 
     def model_settings(self) -> ModelSettings:
         """The settings every request carries (budgets, limits, headers)."""
-        settings = ModelSettings(
-            max_tokens=self._max_tokens,
-            timeout=self._timeout_seconds,
-            max_retries=self._transport_retries,
-            thinking=self._thinking,
+        # A plain dict because the reasoning effort is a provider-specific key:
+        # PydanticAI's portable ``ModelSettings`` type does not name it, but the
+        # OpenAI model reads it, and a dynamic gateway route needs it.
+        settings: dict[str, Any] = dict(
+            ModelSettings(
+                max_tokens=self._max_tokens,
+                timeout=self._timeout_seconds,
+                max_retries=self._transport_retries,
+                thinking=self._thinking,
+            )
         )
         if self._temperature is not None:
             settings["temperature"] = self._temperature
+        # ``thinking=True`` is the portable switch, but PydanticAI only maps it
+        # to an effort for a model id its profile knows. A gateway route such as
+        # ``openai/dynamic/fallback2`` is unknown, so the request would carry no
+        # effort and the provider would reason not at all. Medium is enough for
+        # this work; the response's reasoning is then parsed from its
+        # ``reasoning``/``reasoning_content`` field.
+        if self._thinking and self._provider == "openai":
+            settings["openai_reasoning_effort"] = self.REASONING_EFFORT
         if self._extra_headers:
             settings["extra_headers"] = self._extra_headers
-        return settings
+        return cast(ModelSettings, settings)

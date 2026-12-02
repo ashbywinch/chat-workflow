@@ -13,6 +13,7 @@ from typing import Any
 
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import (
+    ModelRequest,
     ModelResponse,
     RetryFeedbackPart,
     RetryPromptPart,
@@ -22,7 +23,7 @@ from pydantic_ai.messages import (
     ToolReturnPart,
 )
 
-from chat_workflow import Conversation, FinalResponse, MaxRetriesExceededError, Success
+from chat_workflow import Conversation, FinalAnswer, MaxRetriesExceededError, Success
 from chat_workflow.models import AgentIntent
 from tests.conftest import make_conversation, make_valid_criteria
 from workflows.evaluation_criteria import EvaluationCriteria
@@ -395,13 +396,41 @@ class TestTheLastTurn(unittest.TestCase):
         with: the same answer that was accepted mid-conversation is rejected."""
         conversation = make_conversation(
             [{"intent": "continue", "message": "One more question?"}, VALID],
-            final_output_type=FinalResponse[EvaluationCriteria],
+            final_output_type=FinalAnswer[EvaluationCriteria],
         )
 
         turn = conversation.send("hello", final_turn=True)
 
         self.assertEqual(turn.output.intent, AgentIntent.SUCCESS)
         self.assertEqual(len(conversation.script.calls), 2)
+
+    def test_a_final_success_without_a_result_names_the_final_turn(self):
+        """The error says what to do on the last turn, not only that a result
+        is missing."""
+        from pydantic import ValidationError
+
+        with self.assertRaises(ValidationError) as context:
+            FinalAnswer[EvaluationCriteria](intent=AgentIntent.SUCCESS)
+
+        message = str(context.exception)
+        self.assertIn("This is the final turn", message)
+        self.assertIn("apply the user's last correction", message)
+        self.assertIn("return failure", message)
+
+    def test_a_final_success_cannot_carry_a_message(self):
+        from pydantic import ValidationError
+
+        with self.assertRaises(ValidationError) as context:
+            FinalAnswer[EvaluationCriteria](
+                intent=AgentIntent.SUCCESS,
+                message="Does that look right?",
+                result=make_valid_criteria(),
+            )
+
+        self.assertIn(
+            "A success carries its result and no message",
+            str(context.exception),
+        )
 
 
 class TestTheUserView(unittest.TestCase):
@@ -478,11 +507,79 @@ class TestRequestSettings(unittest.TestCase):
         settings = conversation.model_settings()
 
         self.assertNotIn("temperature", settings)
+        self.assertNotIn("openai_reasoning_effort", settings)
         self.assertEqual(settings["max_retries"], 2)
 
-    def test_the_request_limit_bounds_one_turn(self):
-        conversation = make_conversation([VALID], max_requests=1)
+    def test_thinking_on_the_gateway_asks_for_medium_effort(self):
+        """A gateway route has no profile, so the portable switch needs the effort."""
+        conversation = make_conversation(
+            [VALID], thinking=True, provider="openai"
+        )
+
+        settings = conversation.model_settings()
+
+        self.assertTrue(settings["thinking"])
+        self.assertEqual(settings["openai_reasoning_effort"], "medium")
+
+    def test_a_non_gateway_provider_leaves_the_effort_to_its_profile(self):
+        conversation = make_conversation(
+            [VALID], thinking=True, provider="openrouter"
+        )
+
+        settings = conversation.model_settings()
+
+        self.assertTrue(settings["thinking"])
+        self.assertNotIn("openai_reasoning_effort", settings)
+
+class TestStepContext(unittest.TestCase):
+    def test_a_step_starts_with_its_own_history(self):
+        """An earlier step's turn is in the log, not in this step's history."""
+        from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
+
+        from chat_workflow.conversation import Transcript
+
+        transcript: list[ModelMessage] = [
+            ModelResponse(parts=[TextPart("an earlier step")])
+        ]
+        history = Transcript([], transcript=transcript, start=len(transcript))
+
+        self.assertEqual(history.messages, [])
+
+        transcript.append(ModelResponse(parts=[TextPart("this step")]))
+
+        self.assertEqual(history.messages, [transcript[-1]])
+
+
+class TestOneTranscript(unittest.TestCase):
+    """A step writes to the session's transcript; there is no second copy."""
+
+    def test_a_step_writes_to_the_session_transcript(self):
+        shared: list[Any] = []
+        conversation = make_conversation([VALID], transcript=shared, start=0)
 
         conversation.send("hello")
 
-        self.assertEqual(len(conversation.script.calls), 1)
+        self.assertIs(conversation.transcript, shared)
+        self.assertGreater(len(shared), 0)
+        self.assertEqual(conversation.messages, shared)
+
+    def test_the_request_history_is_a_projection_plus_the_steps_turns(self):
+        prior = [
+            ModelRequest.user_text_prompt("earlier user"),
+            ModelResponse(parts=[TextPart("earlier assistant")]),
+        ]
+        shared = list(prior)
+        conversation = make_conversation(
+            [VALID], messages=prior, transcript=shared, start=len(shared)
+        )
+
+        self.assertEqual(conversation.messages, prior)
+
+        conversation.send("hello")
+
+        self.assertGreater(len(shared), len(prior))
+        self.assertEqual(conversation.messages[: len(prior)], prior)
+        self.assertEqual(
+            conversation.messages[len(prior) :],
+            shared[len(prior) :],
+        )

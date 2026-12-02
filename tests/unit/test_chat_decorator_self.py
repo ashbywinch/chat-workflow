@@ -12,14 +12,13 @@ Mirrors the pattern from workflows/evaluation_criteria/evaluation_criteria.py:43
 which uses Self as a classmethod return type.
 """
 
+# lucidlint: ignore-file fakefs importlib execs the temp module this test writes, which needs a real file
+
 import importlib.util
 import os
 import sys
 import tempfile
 import unittest
-from typing import TypeVar
-
-from pydantic import BaseModel
 
 
 class TestChatDecoratorSelfTypeError(unittest.TestCase):
@@ -43,7 +42,6 @@ class TestWorkflow:
     def generate(
         cls,
         context: str,
-        max_turns: int = 10,
     ) -> Self:
         \"\"\"You are a helpful assistant.\"\"\"
         pass
@@ -100,7 +98,7 @@ class DummyModel(BaseModel):
 
 
 @atomic_workflow
-def generate(context: str, max_turns: int = 10) -> ModelType:
+def generate(context: str) -> ModelType:
     \"\"\"You are a helpful assistant.\"\"\"
     pass
 """
@@ -142,7 +140,7 @@ class DummyModel(BaseModel):
 
 
 @atomic_workflow
-def generate(context: str, max_turns: int = 10) -> ModelType:
+def generate(context: str) -> ModelType:
     \"\"\"You are a helpful assistant.\"\"\"
     pass
 """
@@ -187,7 +185,7 @@ class DummyModel(BaseModel):
 
 
 @atomic_workflow
-def generate(context: str, max_turns: int = 10) -> ModelType:
+def generate(context: str) -> ModelType:
     \"\"\"You are a helpful assistant.\"\"\"
     pass
 """
@@ -217,54 +215,6 @@ def generate(context: str, max_turns: int = 10) -> ModelType:
                     "requires 'session' parameter",
                     error_msg,
                     f"Expected 'requires session parameter' in error, got: {error_msg}",
-                )
-            finally:
-                sys.path[:] = old_path
-
-    def test_typevar_bound_is_base_model(self):
-        """TypeVar bound is BaseModel."""
-        module_code = """
-from typing import TypeVar
-from pydantic import BaseModel, Field
-from chat_workflow import atomic_workflow
-
-ModelType = TypeVar("ModelType", bound=BaseModel)
-
-
-class DummyModel(BaseModel):
-    name: str = Field(description="A name")
-
-
-@atomic_workflow
-def generate(context: str, max_turns: int = 10) -> ModelType:
-    \"\"\"You are a helpful assistant.\"\"\"
-    pass
-"""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            module_path = os.path.join(tmpdir, "test_typevar_bound.py")
-            with open(module_path, "w") as f:
-                f.write(module_code)
-
-            spec = importlib.util.spec_from_file_location(
-                "test_typevar_bound",
-                module_path,
-            )
-            self.assertIsNotNone(spec, "Failed to create module spec")
-            self.assertIsNotNone(spec.loader, "Module spec has no loader")
-
-            mod = importlib.util.module_from_spec(spec)
-
-            project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-            old_path = sys.path.copy()
-            sys.path.insert(0, project_root)
-            try:
-                spec.loader.exec_module(mod)
-                model_type = mod.ModelType
-                self.assertIsInstance(model_type, TypeVar)
-                self.assertIs(
-                    model_type.__bound__,
-                    BaseModel,
-                    "TypeVar bound should be BaseModel",
                 )
             finally:
                 sys.path[:] = old_path

@@ -2,16 +2,22 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
 
+from .confirmation import ConfirmationContext
 from .conversation import Conversation
-from .debug import StreamingDebug
 from .exceptions import AtomicWorkflowFailedError
+from .file_artifact import FileOutput, FileResult
 from .model_provider import ProviderType
 from .models import Continue, Failure, Success, TurnResult
+from .streamingdebug import StreamingDebug
+from .turn_budget import TurnBudget
 
 TResult = TypeVar("TResult")
 
+__all__ = ["AtomicWorkflowConfig"]
+
 
 @dataclass
+# lucidlint: ignore duplicate-module the module holds exactly its namesake class; a module and its class are not copies
 class AtomicWorkflowConfig(Generic[TResult]):
     """Configuration for an :class:`AtomicWorkflow`.
 
@@ -25,17 +31,38 @@ class AtomicWorkflowConfig(Generic[TResult]):
     ``output_retries`` to 0: a malformed answer is a failure, not a draft.
     """
 
-    system_prompt: str
+    prompt: str
     # A model or a union alias: what the request's schema is built from, so it
     # is not `type[...]` — that is the point of the field.
     response_model: Any
-    max_turns: int
+    # The local conversation bound when an AtomicWorkflow is constructed
+    # directly, as unit tests do. In the normal path the session owns one
+    # budget shared by every step. ``None`` is no bound: the step ends on
+    # success or failure, never because a count ran out, so there is no final
+    # turn to force.
+    max_turns: int | None
     # Each turn's outcome reaches the handler that asked for it, so a handler
     # reads the fields that shape actually has: a continue has a message and
     # no result, a success the reverse.
     on_continue: Callable[[Continue], TurnResult[TResult]]
     on_success: Callable[[Success[TResult]], TurnResult[TResult]]
     on_failure: Callable[[Failure], AtomicWorkflowFailedError]
+    # The call frame: the step's name, and the user-facing parameters it was
+    # called with. The transcript records these so a multi-step run can be read
+    # as calls going in and out, not as one undifferentiated conversation.
+    step_name: str = "step"
+    step_inputs: dict[str, Any] | None = None
+    # The session-wide budget. A direct AtomicWorkflow without one gets a
+    # local budget from ``max_turns``.
+    budget: TurnBudget | None = None
+    # The step's own confirmation context. The step constructs and owns the
+    # confirmation part; the caller only supplies the channel, the accepted
+    # draft store, the key and the result type.
+    confirmation: ConfirmationContext | None = None
+    # A file step's target: the artifact type and the path it writes.
+    file_output: FileOutput | None = None
+    # The validator that produced the file; its artifact is the step's result.
+    file_result: FileResult | None = None
     initial_messages: list[dict[str, str]] | None = None
     debug: StreamingDebug | None = None
     model: str = "default-model"
@@ -48,7 +75,6 @@ class AtomicWorkflowConfig(Generic[TResult]):
     output_retries: int = 2
     transport_retries: int = 2
     unusable_resends: int = 1
-    max_requests: int = 12
     max_tokens: int = 16384
     request_timeout_seconds: float = 30.0
     extra_headers: dict[str, str] | None = None
