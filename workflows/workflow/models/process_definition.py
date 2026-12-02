@@ -24,24 +24,14 @@ class ProcessDefinition(LLMValidated):
     _validation_rules: ClassVar[list[str]] = [
         "Every step is a concrete action in the user's words, in the order the user does it.",
         "A step is not the name of the work as a whole; it is something the user does.",
-        "The participants may name the user as 'You'. In this conversation "
-        "that is the user's own role, not a placeholder, and it is valid "
-        "alongside other named participants. A role the user does themselves "
-        "is written '<role> (You)' — for example 'Expense Reporter (You)' — "
-        "so it reads as the user, not a separate person. It is optional: a "
-        "list of the other participants is complete without it.",
-        "The person in charge is the person or role that keeps the work moving. The user's own role is valid when they do the work end "
-        "to end; it is written '<role> (You)' (for example 'Freelance Writer "
-        "(You)'), or 'You' when there is no role name. A job title the user "
-        "states, such as 'Project Manager', is their own role and is "
-        "accepted with the user marker. It is not "
-        "the name of the work as a whole ('Meal Planning', 'Content Creation'), "
-        "a label that is only generic ('Manager', 'Coordinator'), "
-        "or a software product the user does not use. A role that names what "
-        "it coordinates is specific ('Meeting Minutes Coordinator'), not "
-        "generic. When the user names their own role as 'me', 'I', or "
-        "'myself', that is their answer and is accepted; do not demand a job "
-        "title. A separate coordinator is optional.",
+        "The person in charge is the person or role that keeps the work "
+        "moving. It is not the name of the work as a whole ('Meal Planning', "
+        "'Content Creation'), a label that is only generic ('Manager', "
+        "'Coordinator'), or a software product the user does not use. A role "
+        "that names what it coordinates is specific ('Meeting Minutes "
+        "Coordinator'), not generic. When the user names their own role as "
+        "'me', 'I', or 'myself', that is their answer and is accepted; do not "
+        "demand a job title. A separate coordinator is optional.",
     ]
 
     steps: Annotated[

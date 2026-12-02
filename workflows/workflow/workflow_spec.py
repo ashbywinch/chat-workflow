@@ -391,10 +391,14 @@ def _fallback_diagram(components: Any, outputs: Any) -> str:
 
 
 class WorkflowSpec(BlobSyncMixin, LLMValidated):
-    """A workflow specification.
+    """A workflow specification for a business process.
 
-    Describes a business process and the component specs it needs to be
-    implemented end to end. This is a design artifact, not a runtime workflow.
+    Business work is a process an organization runs — handling an expense
+    report, onboarding a new hire, producing meeting minutes — and each one
+    has a shape worth designing before it is built. People may also use
+    workflow specifications for personal tasks that follow the same shape,
+    such as planning a week of meals or preparing for a trip. This record is
+    the design of one such process, not a runtime workflow.
     """
 
     # The CLI command is named for the artifact the method creates (a
@@ -544,7 +548,8 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
 
     _validation_rules: ClassVar[list[str]] = [
         "All component names in `components` must be nouns",
-        "All component names must be concepts from the user's domain",
+        "All component names must be concepts from the user's domain, which "
+        "may be inferred from name or the component docstring",
         "Every input must be consumed by a component that needs it to make decisions",
     ]
 

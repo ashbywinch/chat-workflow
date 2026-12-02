@@ -162,7 +162,10 @@ class TestWarmOpenEval(unittest.TestCase):
         """Deliverable.generate_from_chat opens warmly, not with an abrupt question."""
         result = run_multi_turn_eval(
             model_method=Deliverable.generate_from_chat,
-            method_kwargs={"max_turns": 16},
+            method_kwargs={
+                "analysis": fixtures.meeting_analysis(),
+                "max_turns": 16,
+            },
             user_persona=SKEPTICAL_FIRST_TIME_PERSONA,
             judge_rules=WARM_OPEN_RULES,
         )

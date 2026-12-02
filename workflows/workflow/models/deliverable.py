@@ -132,4 +132,10 @@ class Deliverable(LLMValidated):
             "What the person has already told you about how their work happens",
         ] = None,
     ) -> Annotated[list[Deliverable], Field(min_length=1)]:
+        """Learn what the user makes, starting from what they already told you.
+
+        You help the user describe what they end up with so it can be built.
+        Start with one open question about what a finished one looks like, and
+        let the user describe it in their own words.
+        """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

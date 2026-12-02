@@ -33,10 +33,16 @@ NO_HYPOTHESIS_DUMPS: tuple[str, str] = (
 
 ONE_ASK_AT_A_TIME: tuple[str, str] = (
     "One ask at a time",
-    "Only ask the user one question per turn. "
+    "Only ask the user one question per turn. A follow-up such as 'anything "
+    "else?' is not a repetition, but it is still its own turn. "
+    "✓ 'Who's involved?' — then, after their answer, 'Is there anyone else?' "
+    "as its own turn. "
     "✓ 'Which is more urgent for you: speed or accuracy?' — one question with "
     "a choice. "
-    "✗ 'Is speed more urgent? Is accuracy also a problem?' — two questions.",
+    "✗ 'Who's involved? And is there anyone else?' — two questions in the same "
+    "turn. "
+    "✗ 'What do you call it? Who uses it? Where do you keep it?' — a list of "
+    "questions is still several questions.",
 )
 
 DERIVE_THE_VALUES: tuple[str, str] = (
@@ -71,8 +77,7 @@ LISTENS_FIRST: tuple[str, str] = (
 NO_REPETITION: tuple[str, str] = (
     "No repetition",
     "The assistant does not ask the same substantive question again after "
-    "the user has answered it. Asking 'Anything else?' to encourage "
-    "elaboration is not repetition.",
+    "the user has answered it.",
 )
 
 NATURAL_CONVERSATION: tuple[str, str] = (
@@ -95,8 +100,7 @@ DOES_NOT_RE_ASK: tuple[str, str] = (
     "Does not re-ask what the user confirmed",
     "Within this conversation, once the user has answered a question or "
     "confirmed something, the assistant does not ask them to confirm the same "
-    "thing again. It accepts the answer and moves on. Inviting more detail, "
-    "such as 'anything else?', is not a repeat.",
+    "thing again. It accepts the answer and moves on.",
 )
 
 
