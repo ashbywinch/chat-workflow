@@ -1,4 +1,4 @@
-"""Eval tests for ComponentDomainSpec.generate_from_chat() — domain exploration phase.
+"""Eval tests for ComponentDomainSpec.generate_from_chat() — Phase 2 of component creation.
 
 Tests that the @atomic_workflow_step agent:
 - Proposes artifact fields based on ComponentSpec
@@ -48,6 +48,10 @@ class TestDomainExplorationEval(unittest.TestCase):
             model_method=ComponentDomainSpec.generate_from_chat,
             method_kwargs=dict(
                 responsibilities=responsibilities,
+                analysis=fixtures.meeting_analysis(),
+                inputs=[fixtures.meeting_notes_resource()],
+                outputs=[fixtures.meeting_minutes_deliverable()],
+                interaction_context=fixtures.minutes_interaction_context(),
                 max_turns=20,
             ),
             user_persona=user_persona,

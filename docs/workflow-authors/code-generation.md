@@ -22,10 +22,10 @@ A companion convention ("one class per file") keeps the generated codebase organ
 The `Component.create()` flow is the primary consumer of code generation. It works like this:
 
 1. The LLM receives the full context of the component requirements (name, purpose, inputs, outputs, field types, validation rules, method signatures).
-2. The LLM designs the component and emits Python source code.
-3. `ComponentSourceCode`'s deterministic validator formats it with `ruff format`, then checks it with `ruff check` and the framework's own AST rules. A failure is a `ValidationError`, which PydanticAI feeds back to the model as an output retry.
-4. The model corrects the code; the step succeeds only when the validator passes.
-5. The validated code is written to disk at the component's `code_path`.
+2. The LLM writes the module with the bound file editor tools (`create_file`, `view_file`, `replace_in_file`, `insert_in_file`, `undo_edit`) and replies `done`. The final message is not the source. The generated `_validation_rules` are copied exactly from the design spec's `what_good_looks_like`; domain-knowledge criteria are agreed during the domain conversation, not invented here.
+3. The framework reads the file and `ComponentSourceCode`'s deterministic validator formats it with `ruff format`, then checks it with `ruff check` and the framework's own AST rules. A failure is a `ValidationError`, which PydanticAI feeds back to the model as an output retry.
+4. The model corrects the file with the same tools; the step succeeds only when the file on disk passes.
+5. The validated file is the component's `code_path`.
 
 The model does the semantic work (field types, docstrings, validation patterns). `ruff format` does the deterministic formatting. `ruff check` is a **gate**, not a fixer: a violation goes back to the model, so the model — not the framework — changes the program. There is no AST repair pass and no `ruff check --fix`.
 
@@ -176,7 +176,7 @@ from __future__ import annotations
 from typing import Annotated, ClassVar
 from pydantic import BaseModel, Field, model_validator
 from chat_workflow.annotations import Blob, Validation
-from chat_workflow.mixins import BlobSyncMixin, LLMValidated
+from chat_workflow import BlobSyncMixin, LLMValidated
 from chat_workflow import atomic_workflow_step
 
 
@@ -216,7 +216,7 @@ workflows/workflow/
   WorkflowSpec.py               # class WorkflowSpec(...)
   Component.py             # class Component(...)
   ComponentSpec.py  # class ComponentSpec(...)
-  GapAnalysis.py           # class GapAnalysis(...)
+  WorkflowInterface.py     # class WorkflowInterface(...)
   Resource.py              # class Resource(...)
   Deliverable.py            # class Deliverable(...)
   flows.py                 # composite/atomic workflow step orchestration functions

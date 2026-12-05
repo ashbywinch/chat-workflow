@@ -45,9 +45,13 @@ ONE_ASK_AT_A_TIME: tuple[str, str] = (
     "questions is still several questions.",
 )
 
-DERIVE_THE_VALUES: tuple[str, str] = (
-    "Derive the values",
-    "Derive the values yourself; do not ask the user to supply them.",
+INFER_WHAT_YOU_CAN: tuple[str, str] = (
+    "Infer what you can",
+    "Where the inputs and your domain knowledge let you reasonably infer a "
+    "value, infer it and ask the user whether the inference is correct. Where "
+    "they do not, have an open conversation about the artifact as a whole "
+    "first — not about its fields — and narrow to individual fields only "
+    "after that, if the user still has not covered them.",
 )
 
 COMPLETE_DRAFT_FROM_AGREED: tuple[str, str] = (
@@ -140,6 +144,18 @@ USES_USER_LABELS: tuple[str, str] = (
     "what a word means, it explains in plain words.",
 )
 
+# The section a chat-on-retry step gets in its prompt. The rejection itself is
+# already in the conversation; this states the two endings the step has.
+RETRY_POLICY: str = (
+    "## If the result is rejected\n"
+    "Your result is checked against its rules before the user sees it. If it "
+    "is rejected, the rejection is in the conversation. You have two endings: "
+    "if the conversation already holds what the rules need, correct the result "
+    "and return it again; if a required value is the user's and is missing, "
+    "return intent='continue' with the one question that gets it. Do not "
+    "invent a value and do not send the same result twice."
+)
+
 
 
 # The framework default. Every chat-on atomic workflow step gets these; an author's
@@ -150,7 +166,7 @@ DEFAULT_RULES: tuple[tuple[str, str], ...] = (
     NO_HYPOTHESIS_DUMPS,
     ONE_ASK_AT_A_TIME,
     COMPLETE_DRAFT_FROM_AGREED,
-    DERIVE_THE_VALUES,
+    INFER_WHAT_YOU_CAN,
     NO_REPETITION,
     INCORPORATES_CONTEXT,
     INPUTS_ARE_CONTEXT,

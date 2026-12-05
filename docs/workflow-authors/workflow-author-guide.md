@@ -28,7 +28,9 @@ def generate_essay_from_topic(
 4. Provides the parameters and details of the expected return type (including validation) to the LLM under the hood
 5. Returns the object that the LLM provides, or raises an exception if the LLM was unable to create a valid object.
 
-**Required parameters:** `session` - provides the I/O interface for user interaction.
+**Required parameters:** `session` is supplied by the caller as a keyword (`session=session`); the decorator consumes it. An atomic step does not need to declare it in the signature. A composite step does declare it, because its body runs and passes it to child steps.
+
+`chat_on_retry=True` (default off) lets a chat-on step repair a result its own rules reject: it fixes the result and resubmits, or returns `continue` with the one question that gets the missing fact. The validator's reasons are in the conversation and the framework adds the retry-policy section to the prompt. Without it, a rejected result ends the run.
 
 ### `@composite_workflow_step` - Composite functions
 
@@ -45,11 +47,59 @@ def generate_topic(session: Session) -> Topic:
 def generate_essay(
     session: Session,
 ) -> Essay:
-    topic = generate_topic(session)
-    return generate_essay_from_topic(topic, session)
+    topic = generate_topic(session=session)
+    return generate_essay_from_topic(topic, session=session)
 ```
 
 **CLI auto-discovery**: Functions decorated with `@composite_workflow_step` and exported from the module are automatically discovered by the CLI. Their parameters (excluding `session`, `io`, `state`, `debug`) become CLI options. The function name is converted to kebab-case for the command name (e.g., `generate_essay` → `generate-essay`).
+
+### Minimal component
+
+A component is a Pydantic model and one chat-on classmethod. The model is the
+artifact; the classmethod is the conversation that fills it. The framework
+supplies the prompt, confirmation and validation, so the method body is `...`.
+
+```python
+from typing import ClassVar
+
+from pydantic import Field
+
+from chat_workflow import LLMValidated, atomic_workflow_step
+
+
+class MinutesDraft(LLMValidated):
+    """Structured meeting minutes."""
+
+    meeting_date: str = Field(
+        ..., min_length=1, description="When the meeting took place"
+    )
+    decisions: list[str] = Field(default_factory=list)
+    action_items: list[str] = Field(default_factory=list)
+
+    _validation_rules: ClassVar[list[str]] = [
+        "Each decision states what was decided and why",
+    ]
+
+    @atomic_workflow_step
+    @classmethod
+    def create(cls, meeting_notes: str, attendee_list: str) -> MinutesDraft:
+        ...
+```
+
+Call it with the materials and the session:
+
+```python
+draft = MinutesDraft.create(
+    meeting_notes=notes,
+    attendee_list=attendees,
+    session=session,
+)
+```
+
+The signature is the component's business input; `session` is supplied by the
+caller and consumed by the decorator, so the method does not declare it. Use
+field constraints (`min_length`, `ge`, `le`) for rules a machine can check and
+`_validation_rules` for the qualitative ones.
 
 ## The session and the prompt
 
@@ -213,8 +263,8 @@ def generate_specification(
 def build_specification(
     topic: str = "", session: Session
 ) -> Specification:
-    reqs = gather_requirements(session)
-    return generate_specification(reqs, session)
+    reqs = gather_requirements(session=session)
+    return generate_specification(reqs, session=session)
 ```
 
 This makes each step testable in isolation and reusable across workflows.
@@ -480,7 +530,7 @@ from pathlib import Path
 from typing import Annotated
 from pydantic import BaseModel
 from chat_workflow.annotations import Blob
-from chat_workflow.mixins import BlobSyncMixin
+from chat_workflow import BlobSyncMixin
 
 class ArchitectureModel(BlobSyncMixin):
     title: str
@@ -511,7 +561,7 @@ Under the hood, `get_blob_fields()` inspects `model_fields` metadata for `Blob` 
 from typing import Annotated, ClassVar
 from pydantic import BaseModel
 from chat_workflow.annotations import Validation
-from chat_workflow.mixins import LLMValidated
+from chat_workflow import LLMValidated
 
 class ProjectPlan(LLMValidated):
     _validation_rules: ClassVar[list[str]] = [
@@ -545,7 +595,7 @@ from pathlib import Path
 from typing import Annotated, ClassVar
 from pydantic import BaseModel
 from chat_workflow.annotations import Blob, Validation
-from chat_workflow.mixins import BlobSyncMixin, LLMValidated
+from chat_workflow import BlobSyncMixin, LLMValidated
 
 class Specification(BlobSyncMixin, LLMValidated):
     _validation_rules: ClassVar[list[str]] = [
@@ -569,7 +619,7 @@ Real workflows combine the decorators, models, and refinement patterns into reus
 
 The framework uses a three-layer architecture for building components, each with distinct responsibilities:
 
-1. **WorkflowSpec** (architect) — `WorkflowSpec.create()` defines component boundaries and interfaces. It captures what components exist and how they connect, producing `ComponentSpec` for each one. The architecture is considered final before Component starts.
+1. **WorkflowSpec** (architect) — `WorkflowSpec.create()` runs one interface conversation (`WorkflowInterface.design_from_chat()`) that defines the components and the steps each performs. It produces a `ComponentSpec` contract for each one, and the composite assembles the spec deterministically. The architecture is considered final before Component starts.
 
 2. **Component** (designer) — `Component.create()` takes the architecture from WorkflowSpec and designs component internals through a multi-phase conversation with the user. It produces a complete design spec.
 
@@ -577,10 +627,10 @@ The framework uses a three-layer architecture for building components, each with
 
 The design flows through four phases inside `Component.create()`:
 
-- **Phase 1: Domain Exploration** (`ComponentDomainSpec.generate_from_chat()`) — Understands what the artifact IS and what makes it good in the user's domain. Returns a `ComponentDomainSpec`.
-- **Phase 2: Structural Design** (`ComponentStructure.generate_from_chat()`) — Translates domain concepts into Pydantic field definitions and `@model_validator` rules. Stays in domain language, never mentions Python types.
-- **Phase 3: User Context** (`ComponentInteractionContext.generate_from_chat()`) — Gathers the user's context and needs for the component, to frame the conversations it will have. Returns a `ComponentInteractionContext`.
-- **Phase 4: Code Generation** (`ComponentSourceCode.generate()`) — Statelessly translates the complete design spec into Python code. No user conversation about code.
+- **Phase 1: User Context** (`ComponentInteractionContext.generate_from_chat()`) — Gathers the user's priorities, where the assistant should offer its expertise, the tone they want, and their pain points. Returns a `ComponentInteractionContext`; it is input to the design that follows.
+- **Phase 2: Domain Exploration** (`ComponentDomainSpec.generate_from_chat()`) — Understands what the artifact IS and what makes it good in the user's domain, shaped by that context. A domain-knowledge quality criterion is proposed as one hypothesis and included only when the user agrees. Returns a `ComponentDomainSpec`.
+- **Phase 3: Structural Design** (`ComponentStructure.generate_from_chat()`) — Translates domain concepts into Pydantic field definitions and `@model_validator` rules, using the context where it names a preference. A record inside a field — an action item with an owner and a due date — is declared in `nested_models` and referenced by name in the field's `type_expr`; it is not left as `list[dict]`. Stays in domain language, never mentions Python types.
+- **Phase 4: Code Generation** (`ComponentSourceCode.generate()`) — Statelessly translates the complete design spec into Python code. No user conversation about code. The model writes the module with bound file editor tools (`create_file`, `view_file`, `replace_in_file`, `insert_in_file`, `undo_edit`), replies `done`, and the framework validates the file on disk. The generated `_validation_rules` are exactly the agreed `what_good_looks_like` entries; new criteria are agreed in Phase 2, not added here.
 
 Each phase has its own return type with its own validation rules. This keeps the cognitive load on the LLM manageable per step and makes each phase independently testable.
 
@@ -593,14 +643,13 @@ A `@composite_workflow_step` classmethod that orchestrates multiple `@atomic_wor
 The canonical example is `WorkflowSpec.create()` in `workflows/workflow/workflow_spec.py`. It chains several steps together:
 
 1. Generate a process analysis from a user's plain-English description
-2. Analyze inputs and outputs
-3. Identify components and resolve gaps
-4. Generate a Mermaid sequence diagram
-5. Refine the diagram through user feedback
-6. Materialize each component to disk
+2. Analyze outputs, then inputs
+3. Design the interface in one conversation: the components and the steps each performs
+4. Assemble the spec deterministically and render the diagram from the records
+5. Create each identified component from its contract
 
 ```python
-from chat_workflow import Session, atomic_workflow_step, composite_workflow_step
+from chat_workflow import Session, composite_workflow_step
 
 @composite_workflow_step
 @classmethod
@@ -609,20 +658,21 @@ def create(
     process_description: str = "",
     *,
     session: Session,
-    max_refinements: int = 3,
     existing_components: list[str] | None = None,
 ) -> WorkflowSpec:
     """Create a complete workflow artifact through conversation."""
 
     # Step 1: Understand the process
-    analysis = generate_from_chat(session=session)
+    analysis = ProcessDefinition.generate_from_chat(
+        process_description=process_description, session=session
+    )
 
-    # Step 2: Analyze inputs and outputs
+    # Step 2: What the user makes, and the material they already have
     outputs = Deliverable.generate_from_chat(analysis=analysis, session=session)
-    inputs = Resource.generate_from_chat(analysis=analysis, outputs=outputs, session=session)
+    inputs = Resource.generate_from_chat(deliverables=outputs, session=session)
 
-    # Step 3: Identify components, resolve gaps in a loop
-    components, gap_analysis = _resolve_gaps(
+    # Step 3: One conversation designs the interface
+    interface = WorkflowInterface.design_from_chat(
         analysis=analysis,
         inputs=inputs,
         outputs=outputs,
@@ -630,26 +680,28 @@ def create(
         session=session,
     )
 
-    # Step 4: Generate the diagram with refinement loop
-    workflow = cls._create_diagram(
+    # Step 4: The composite assembles; the diagram is a projection, not a step
+    workflow = cls.assemble(
         analysis=analysis,
-        components=components,
+        components=interface.components,
         inputs=inputs,
         outputs=outputs,
-        gap_analysis=gap_analysis,
-        session=session,
-        max_refinements=max_refinements,
     )
 
-    # Step 5: Create each identified component
-    for req in components:
-        component = ComponentModel.create(
+    # Step 5: Create each component from its contract
+    for req in workflow.components:
+        ComponentModel.create(
             requirements=req,
+            analysis=analysis,
+            inputs=inputs,
+            outputs=outputs,
             session=session,
         )
 
     return workflow
 ```
+
+The interface step is the one place the workflow's design is created. It returns a `WorkflowInterface` — the components, each with its steps — not the whole spec. `WorkflowSpec.assemble()` copies the records it was given and renders the diagram from them. The composite has no prompt, no confirmation and no validation: the interface step's own confirmation is the approval, and `WorkflowSpec`'s rules judge the assembled design.
 
 **When to use this pattern:** When you have a multi-step process where each step is a separate `@atomic_workflow_step` call and the steps must run in sequence. The `@composite_workflow_step` decorator injects a shared `Session` so each step gets the same I/O and state. The result is a single CLI command that hides all internal orchestration.
 
@@ -657,7 +709,9 @@ def create(
 
 A `@composite_workflow_step` classmethod that creates a single self-contained artifact through a multi-phase design conversation. It orchestrates four phases: domain exploration, structural design, interaction preferences, and code generation.
 
-The canonical example is `Component.create()` in `workflows/workflow/component.py`. It takes a `ComponentSpec` and produces a `Component` with a `code_path` pointing to a written file:
+The canonical example is `Component.create()` in `workflows/workflow/component.py`. It takes a `ComponentSpec` plus the workflow's `analysis`, `inputs` and `outputs`, and produces a `Component` with a `code_path` pointing to a written file.
+
+`ComponentSpec` is the contract the workflow owns: the artifact's name, purpose, scope, owner, material names copied exactly from the workflow inputs (`format`, never the role in `source`), the document or metric, and the process steps the component performs. A component is a domain noun — one artifact kind the person names, keeps, and can point at — not a nouned verb or agent noun such as "Emailer", "Sender", or "Manager". A step is a verb — something done to that artifact. Emailing, sending, reviewing, approving, publishing, filing, or updating an artifact is a step of the component that owns it, not a new component. The component never changes its contract; it may report that the contract is impossible. Each required input becomes one parameter on the generated `create` method.
 
 ```python
 from pathlib import Path
@@ -676,28 +730,37 @@ class Component(BaseModel):
     def create(
         cls,
         requirements: ComponentSpec,
+        analysis: ProcessDefinition,
+        inputs: list[Resource],
+        outputs: list[Deliverable],
         *,
         session: Session,
         output_dir: Path | None = None,
     ) -> Component:
         """Create and materialize one component from requirements."""
 
-        # Phase 1: Understand the domain concept
-        domain_spec = ComponentDomainSpec.generate_from_chat(
+        # Phase 1: Gather the user's context
+        interaction_context = ComponentInteractionContext.generate_from_chat(
             requirements=requirements,
+            analysis=analysis,
+            outputs=outputs,
             session=session,
         )
 
-        # Phase 2: Design the Pydantic structure
+        # Phase 2: Understand the domain concept
+        domain_spec = ComponentDomainSpec.generate_from_chat(
+            responsibilities=requirements,
+            analysis=analysis,
+            inputs=inputs,
+            outputs=outputs,
+            interaction_context=interaction_context,
+            session=session,
+        )
+
+        # Phase 3: Design the Pydantic structure
         structure = ComponentStructure.generate_from_chat(
             domain_spec=domain_spec,
-            session=session,
-        )
-
-        # Phase 3: Gather interaction preferences
-        interaction_context = ComponentInteractionContext.generate_from_chat(
-            domain_spec=domain_spec,
-            structure=structure,
+            interaction_context=interaction_context,
             session=session,
         )
 
@@ -706,6 +769,7 @@ class Component(BaseModel):
             domain_spec=domain_spec,
             structure=structure,
             interaction_context=interaction_context,
+            required_inputs=list(requirements.required_inputs),
         )
         generated = ComponentSourceCode.generate(
             design_spec=design_spec,
@@ -731,96 +795,34 @@ class Component(BaseModel):
 
 Each phase is a separate `@atomic_workflow_step` with its own return type and validation rules:
 
-- **Phase 1** (`ComponentDomainSpec.generate_from_chat()`) — Conversational. Probes what the artifact is, what makes it good, and what quality criteria matter. Returns a `ComponentDomainSpec` with the domain understanding.
-- **Phase 2** (`ComponentStructure.generate_from_chat()`) — Conversational. Translates domain concepts into Pydantic field definitions and `@model_validator` rules. Stays in domain language, never mentions Python types.
-- **Phase 3** (`ComponentInteractionContext.generate_from_chat()`) — Conversational. Gathers the user's context and needs for the component, to frame the conversations it will have. Returns a `ComponentInteractionContext`.
-- **Phase 4** (`ComponentSourceCode.generate()`) — Stateless. Takes the complete design spec and produces Python code. No user conversation about code.
+- **Phase 1** (`ComponentInteractionContext.generate_from_chat()`) — Conversational. Gathers the user's priorities, where the assistant should offer its expertise, the tone they want, and their pain points. Returns a `ComponentInteractionContext`.
+- **Phase 2** (`ComponentDomainSpec.generate_from_chat()`) — Conversational. Probes what the artifact is, what makes it good, and what quality criteria matter, shaped by the context. A domain-knowledge quality criterion is proposed as one hypothesis and included only when the user agrees. Returns a `ComponentDomainSpec` with the domain understanding.
+- **Phase 3** (`ComponentStructure.generate_from_chat()`) — Conversational. Translates domain concepts into Pydantic field definitions and `@model_validator` rules, using the context where it names a preference. A record inside a field is declared in `nested_models` and referenced by name; it is not `list[dict]`. Stays in domain language, never mentions Python types.
+- **Phase 4** (`ComponentSourceCode.generate()`) — Stateless. Takes the complete design spec and produces Python code. No user conversation about code. The generated `_validation_rules` are exactly the agreed `what_good_looks_like` entries; new criteria are agreed in Phase 2.
 
 The pattern separates the LLM conversations (Phases 1-3, each an `@atomic_workflow_step`) from the procedural work (verification, file writing, object construction) that happens in the `@composite_workflow_step` wrapper. Each phase has its own return type with its own validation rules, keeping the cognitive load on the LLM manageable per step.
 
 **When to use this pattern:** When each unit of work produces a file or other side effect on disk. The `@atomic_workflow_step` leaves handle the generative parts; the `@composite_workflow_step` parent handles orchestration, I/O, validation, and error recovery. This keeps each LLM conversation focused on one aspect of the design.
 
-### Gap Resolution Loop
+### The interface step and its confirmation
 
-A refinement loop that checks whether the user is satisfied by comparing the returned object to the previous one. If they are equal (no changes requested), the loop terminates.
+`WorkflowSpec.create()` no longer asks the model to re-emit the spec, and it has
+no separate refine pass. `WorkflowInterface.design_from_chat()` is one chat-on
+atomic step: it creates the components and their steps from the records, and
+returns a Pydantic model whose render includes the diagram. The framework shows
+that render and asks the user to accept it; a rejection is a turn in the same
+conversation. The composite then assembles the spec deterministically.
 
-The canonical example is `generate_reviewed_criteria()` in `workflows/evaluation_criteria/generate_reviewed_criteria.py`:
+The step is `chat_on_retry=True`: if its own rules reject the result, the model
+either fixes it from the conversation or asks the one question that gets the
+missing fact. The validator's reasons are in the conversation, the prompt
+carries the retry-policy section, and the session budget bounds the loop. There
+is no separate retry count.
 
-```python
-from chat_workflow import Session, atomic_workflow_step, composite_workflow_step
-
-@atomic_workflow_step
-def refine(
-    initial_object: Annotated[EvaluationCriteria, "Object to review"],
-) -> EvaluationCriteria:
-    """Review this object with the user. Ask if they want to change anything.
-    Return the object with any requested updates. If they are happy,
-    return the object unchanged."""
-    ...
-
-@composite_workflow_step
-def generate_reviewed_criteria(
-    context: str = "",
-    max_refinements: int = 3,
-    *,
-    session: Session,
-) -> EvaluationCriteria:
-    # Step 1: Generate the initial object
-    criteria = EvaluationCriteria.generate_from_chat(
-        context=context, session=session,
-    )
-
-    # Step 2: Refinement loop
-    for _ in range(max_refinements):
-        echo_criteria(criteria, echo=session.say)
-
-        refined = refine(
-            initial_object=criteria,
-            session=session,
-        )
-
-        # Termination: user made no changes
-        if refined.model_dump() == criteria.model_dump():
-            return refined
-
-        criteria = refined
-
-    # Fallback: return best effort after max iterations
-    return criteria
-```
-
-The same pattern appears in `WorkflowSpec._create_diagram()` in `workflows/workflow/workflow_spec.py`, where the loop also materializes blobs after each refinement to keep files on disk in sync:
-
-```python
-from pathlib import Path
-
-for _ in range(max_refinements):
-    refined = refine(initial_object=workflow, session=session)
-
-    if refined.model_dump() == workflow.model_dump():
-        return refined
-
-    workflow = refined
-    workflow.materialize_blobs(Path(tmp_dir))
-```
-
-A variant of this pattern resolves structural gaps rather than user satisfaction. The `_resolve_gaps()` function in `workflows/workflow/workflow_spec.py` loops until all missing components, integration gaps, and organizational gaps are empty:
-
-```python
-for _ in range(max_iterations):
-    components = ComponentSpec.generate_from_chat(...)
-    gaps = GapAnalysis.generate_from_chat(...)
-
-    if not gaps.missing_components and not gaps.integration_gaps:
-        return components, gaps
-
-    existing.extend(gaps.missing_components)
-
-# Best effort after max iterations
-return components, gaps
-```
-
-**When to use this pattern:** Any time a user needs to review and refine generated content. The equality check (`model_dump() == model_dump()`) is the key insight: it avoids asking "are you done?" and instead relies on the LLM returning the object unchanged when the user is satisfied. Use the structural variant when the loop should terminate based on data quality criteria rather than user preference.
+A generic refinement loop still exists for workflows that review an object that
+was already built — the evaluation-criteria example uses `refine()` — but
+`WorkflowSpec` does not: the step that creates the interface owns its own
+confirmation.
 
 ## Code Generation
 

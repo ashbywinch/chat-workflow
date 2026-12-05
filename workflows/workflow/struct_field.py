@@ -25,7 +25,11 @@ class StructField(Renderable):
     )
     type_expr: str = Field(
         ...,
-        description=("Python type expression as a string (e.g. 'str', 'list[str]', 'list[ActionItem]')"),
+        description=(
+            "Python type expression as a string (e.g. 'str', 'list[str]', "
+            "'list[ActionItem]'). A nested record is defined in the structure's "
+            "`nested_models` and referenced here by its name."
+        ),
         min_length=1,
     )
     field_def_kwargs: dict[str, str] = Field(

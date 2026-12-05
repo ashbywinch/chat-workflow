@@ -18,6 +18,7 @@ from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
 
 from .component_domain_field import ComponentDomainField
+from .component_interaction_context import ComponentInteractionContext
 from .component_spec import (
     ComponentSpec,
     component_class_name,
@@ -78,6 +79,13 @@ class ComponentDomainSpec(LLMValidated):
         "A requirement a program could decide exactly — a field is present, a "
         "date has a format, an owner is not empty — belongs in the fields and "
         "validators, not in what_good_looks_like.",
+        "Every entry in what_good_looks_like must be judgeable from the "
+        "artifact's own fields. A fact that lives outside the artifact — what "
+        "was actually said in the meeting, whether a correction was made, "
+        "whether a decision was missed — is not an entry: the artifact does "
+        "not carry that fact, so no reader of the finished object can check it. "
+        "Put a mechanically checkable condition in the fields and validators, "
+        "not in the list.",
     ]
 
     name: Annotated[
@@ -164,19 +172,41 @@ class ComponentDomainSpec(LLMValidated):
             ComponentSpec,
             "What this component is responsible for, in the user's words",
         ],
-        deliverables: Annotated[
-            list[Deliverable] | None,
-            "What the user makes, with the check they gave for it",
-        ] = None,
+        analysis: Annotated[
+            ProcessDefinition,
+            "The process this component is part of — its steps and participants",
+        ],
+        inputs: Annotated[
+            list[Resource],
+            "The workflow's inputs — the material a component may be given",
+        ],
+        outputs: Annotated[
+            list[Deliverable],
+            "What the user makes — the documents this work produces",
+        ],
+        interaction_context: Annotated[
+            ComponentInteractionContext,
+            "What the user said the assistant must prioritise, where it should "
+            "offer its expertise, the tone they want, and their pain points",
+        ],
     ) -> ComponentDomainSpec:
         """Derive the artifact's domain spec from the agreed responsibilities.
 
         This step defines the one artifact named in `responsibilities.name`. The
         the other components of the workflow have their own conversations;
-        do not describe them here. The responsibilities and any
-        deliverables are established. Derive this artifact's own fields, its
-        quality checks, and its expertise; do not ask the user to supply them.
+        do not describe them here. The responsibilities, the process, the
+        material, and what the user makes are established. Derive this
+        artifact's own fields, its quality checks, and its expertise from
+        them; do not ask the user to supply them.
         Keep the name exactly as given: do not reformat, split, or expand it.
+        Where your domain knowledge suggests a quality criterion the user did
+        not name, propose it as one concrete hypothesis and ask them to confirm
+        it. Only a criterion they agree to goes in `what_good_looks_like`; code
+        generation copies that list exactly.
+        Use the interaction context where it bears on the artifact: what the
+        user must prioritise and their pain points shape the fields and what
+        good looks like; where they want the assistant's expertise, the spec
+        must leave room for it.
         Do not ask the user to confirm it; return the complete spec for this
         one artifact and the framework shows it.
         """
@@ -184,3 +214,7 @@ class ComponentDomainSpec(LLMValidated):
 
 
 from .models.deliverable import Deliverable  # noqa: E402 — imported after the class to break the model cycle
+from .models.process_definition import (  # noqa: E402 — imported after the class to break the model cycle
+    ProcessDefinition,
+)
+from .models.resource import Resource  # noqa: E402 — imported after the class to break the model cycle

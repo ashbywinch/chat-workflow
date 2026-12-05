@@ -18,9 +18,12 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
+from chat_workflow import Session, SessionLog
 from tests.conftest import timeout
+from tests.evals import fixtures
 from tests.evals.helpers import (
     AgentIO,
+    capture_on_failure,
     make_config,
     make_tools,
     run_multi_turn_eval,
@@ -28,7 +31,6 @@ from tests.evals.helpers import (
 from workflows.workflow.component_domain_spec import ComponentDomainField, ComponentDomainSpec
 from workflows.workflow.component_interaction_context import ComponentInteractionContext
 from workflows.workflow.component_source_code import ComponentSourceCode
-from workflows.workflow.component_structure import ComponentStructure
 from workflows.workflow.design_spec import ComponentDesignSpec
 
 
@@ -74,11 +76,7 @@ def make_minutes_draft_design_spec() -> ComponentDesignSpec:
             ],
             expert_role="Meeting Minutes Administrator",
         ),
-        structure=ComponentStructure(
-            description=(
-                "Structured meeting minutes that capture what happened, decisions made, and action items assigned"
-            ),
-        ),
+        structure=fixtures.minutes_draft_structure(),
         interaction_context=ComponentInteractionContext(
             must_prioritize=["Always ask about decisions and action items early in the conversation"],
             auto_suggest=[
@@ -90,6 +88,7 @@ def make_minutes_draft_design_spec() -> ComponentDesignSpec:
                 "Users sometimes omit decisions that were made implicitly",
             ],
         ),
+        required_inputs=["meeting_notes", "attendee_list"],
     )
 
 
@@ -124,11 +123,12 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         output_path = Path(tmp.name) / "generated.py"
 
-        generated: ComponentSourceCode = ComponentSourceCode.generate(
-            design_spec=design_spec,
-            session=session,
-            output_path=output_path,
-        )
+        with capture_on_failure(session, label="component_source_code_codegen"):
+            generated: ComponentSourceCode = ComponentSourceCode.generate(
+                design_spec=design_spec,
+                session=session,
+                output_path=output_path,
+            )
 
         self.assertIsInstance(generated, ComponentSourceCode)
         self.assertGreater(len(generated.code), 0)
@@ -225,6 +225,16 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
                 ),
             }
 
+            generated_user_bot = AgentIO(persona_prompt=user_persona, config=config)
+            generated_session = Session(
+                io=generated_user_bot,
+                state=SessionLog(),
+                config=config,
+                budget=session.budget,
+                parent=session,
+            )
+            session.children.append(generated_session)
+
             result = run_multi_turn_eval(
                 model_method=workflow_method,
                 method_kwargs=dict(
@@ -233,10 +243,18 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
                     # a runaway guard, not a question-count bar, with room for
                     # one late correction after the draft.
                     max_turns=12,
+                    meeting_notes=(
+                        "Q3 marketing kickoff, 1 June 2026. Sarah, Mike, Lisa "
+                        "and Alex. Agreed: launch 1 August, budget $50,000. "
+                        "Sarah: creative brief by Friday. Mike: mockups next "
+                        "Wednesday. Lisa: engineering estimate by Thursday."
+                    ),
+                    attendee_list="Sarah (PM), Mike (Design), Lisa (Engineering), Alex",
                 ),
                 user_persona=user_persona,
                 judge_rules=judge_rules,
                 config=config,
+                session=generated_session,
             )
 
             # --- Step 6: Verify the result is a valid Pydantic model ---
@@ -252,7 +270,6 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
             # Clean up sys.modules; the TemporaryDirectory owns the file.
             with suppress(KeyError):
                 del sys.modules[module_name]
-
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

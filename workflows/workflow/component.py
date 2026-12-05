@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import re
 from pathlib import Path
 from typing import Any, ClassVar, Literal
@@ -7,6 +8,7 @@ from typing import Any, ClassVar, Literal
 from pydantic import Field, model_validator
 
 from chat_workflow import composite_workflow_step
+from chat_workflow.exceptions import ValidationError
 from chat_workflow.mixins import LLMValidated
 from chat_workflow.session import Session
 
@@ -16,6 +18,41 @@ from .component_interaction_context import ComponentInteractionContext
 from .component_spec import ComponentSpec
 from .component_structure import ComponentStructure
 from .design_spec import ComponentDesignSpec
+from .models.deliverable import Deliverable
+from .models.process_definition import ProcessDefinition
+from .models.resource import Resource
+
+
+def _parameter_name(name: str) -> str:
+    """The identifier the generator should give a required input."""
+    return "_".join(re.findall(r"[a-z0-9]+", name.lower()))
+
+
+def _check_generated_inputs(code: str, requirements: ComponentSpec) -> None:
+    """The generated create step must take the component's declared inputs.
+
+    The inputs are the one part of the specification the code can silently
+    drop: the schema describes the artifact, not the material it is made from.
+    """
+    expected = [_parameter_name(name) for name in requirements.required_inputs]
+    tree = ast.parse(code)
+    actual: list[str] | None = None
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ClassDef):
+            continue
+        for child in node.body:
+            if isinstance(child, ast.FunctionDef) and child.name == "create":
+                actual = [arg.arg for arg in child.args.args if arg.arg != "cls"]
+    if actual is None:
+        raise ValidationError(
+            "The generated component has no create method."
+        )
+    if actual != expected:
+        raise ValidationError(
+            "The generated create method does not take the component's inputs: "
+            f"expected {expected}, got {actual}. Each entry in "
+            "`required_inputs` is one parameter."
+        )
 
 
 def _generated_code(
@@ -217,10 +254,12 @@ class Component(LLMValidated):
     def create(
         cls,
         requirements: ComponentSpec,
+        analysis: ProcessDefinition,
+        inputs: list[Resource],
+        outputs: list[Deliverable],
         *,
         session: Session,
         output_dir: Path | None = None,
-        deliverables: list | None = None,
         domain_spec: Any = ComponentDomainSpec,
         structure: Any = ComponentStructure,
         interaction: Any = ComponentInteractionContext,
@@ -229,29 +268,38 @@ class Component(LLMValidated):
     ) -> Component:
         """Create ONE business component.
 
-        Explore the component's domain, design its structure, gather the
-        interaction context, generate its source code, and write it to disk.
+        Gather the interaction context, design the domain and structure from
+        it, generate the source code, and write it to disk.
 
         Args:
             requirements: The component requirements or responsibilities
+            analysis: The process the component belongs to — its steps and
+                participants
+            inputs: The workflow's inputs — the material a component may be given
+            outputs: What the user makes — the documents a component may produce
             session: The chat-workflow session
             output_dir: Directory to write the component file. Defaults to
                 current working directory / "workflows" / {name} /
         """
+        interaction_context = interaction.generate_from_chat(
+            requirements=requirements,
+            analysis=analysis,
+            outputs=outputs,
+            session=session,
+        )
+
         domain_spec = domain_spec.generate_from_chat(
             responsibilities=requirements,
-            deliverables=deliverables,
+            analysis=analysis,
+            inputs=inputs,
+            outputs=outputs,
+            interaction_context=interaction_context,
             session=session,
         )
 
         structure = structure.generate_from_chat(
             domain_spec=domain_spec,
-            session=session,
-        )
-
-        interaction_context = interaction.generate_from_chat(
-            domain_spec=domain_spec,
-            structure=structure,
+            interaction_context=interaction_context,
             session=session,
         )
 
@@ -259,6 +307,7 @@ class Component(LLMValidated):
             domain_spec=domain_spec,
             structure=structure,
             interaction_context=interaction_context,
+            required_inputs=list(requirements.required_inputs),
         )
 
         if output_dir is None:
@@ -269,6 +318,7 @@ class Component(LLMValidated):
         generated = _generated_code(
             design_spec, session, source, output_path=code_path
         )
+        _check_generated_inputs(generated.code, requirements)
 
         return cls(
             # The user's name for the artifact, not the class identifier:

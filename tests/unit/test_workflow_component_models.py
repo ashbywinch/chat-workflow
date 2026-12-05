@@ -11,7 +11,7 @@ from workflows.workflow.component import Component
 from workflows.workflow.component_spec import ComponentSpec
 from workflows.workflow.models import (
     Deliverable,
-    GapAnalysis,
+    ProcessDefinition,
     Resource,
 )
 from workflows.workflow.workflow_spec import WorkflowSpec
@@ -21,24 +21,28 @@ class TestWorkflowModel(unittest.TestCase):
     def make_valid_workflow(self) -> WorkflowSpec:
         return WorkflowSpec.model_construct(
             name="Order Processing Workflow",
+            analysis=ProcessDefinition(
+                steps=["Manage orders"],
+                orchestrating_component="Order Manager",
+                participants=["Order Manager", "Inventory"],
+            ),
             diagram=(
                 "sequenceDiagram\n"
-                "participant Order Management: Order Processing\n"
-                "participant Inventory System: Stock Check\n"
-                "Order Management: Order Processing->>Inventory System: Stock Check: "
-                "Check availability"
+                'participant Order as "Order"\n'
+                'participant Inventory as "Inventory"\n'
+                "Order->>Order: Manage orders\n"
+                "Order->>Inventory: Send the final Test"
             ),
             inputs=[
                 Resource(
                     source="Customer",
-                    format="JSON",
-                    validation_criteria="Must include items",
+                    format="Customer details",
                 )
             ],
             outputs=[
                 Deliverable(
-            name="Test",
-            description="Test",
+                    name="Test",
+                    description="Test",
                     consumer="Inventory",
                     format="Event",
                     success_criteria="Items reserved",
@@ -52,18 +56,12 @@ class TestWorkflowModel(unittest.TestCase):
                     purpose="Manage orders",
                     scope_description="Manage orders",
                     required_inputs=["Customer details"],
+                    steps=["Manage orders"],
                     document="a report",
                     owner_role="Owner",
                 )
             ],
-            gap_analysis=GapAnalysis(
-                missing_components=[],
-                missing_steps=[],
-                integration_gaps=[],
-                organizational_gaps=[],
-                recommendations=[],
-            ),
-            architectural_validation="All components properly owned",
+            trigger_conditions="",
         )
 
     def test_get_blob_fields_finds_diagram(self):
@@ -82,21 +80,7 @@ class TestWorkflowModel(unittest.TestCase):
 
     def test_validation_rules_collected(self):
         rules = WorkflowSpec.collect_all_rules()
-        # Should include per-field Validation rules AND per-model _validation_rules
-        self.assertTrue(any("must be nouns" in r for r in rules))
-
-    def test_participant_naming_is_deterministic(self):
-        good = 'sequenceDiagram\n    participant NoteTaker as "Note Taker"'
-        self.assertEqual(WorkflowSpec._validate_diagram_syntax(good), good)
-
-        with self.assertRaises(ValueError):
-            WorkflowSpec._validate_diagram_syntax(
-                'sequenceDiagram\n    participant You as "You"'
-            )
-        with self.assertRaises(ValueError):
-            WorkflowSpec._validate_diagram_syntax(
-                'sequenceDiagram\n    participant A as "Minutes: Capture the whole meeting"'
-            )
+        self.assertTrue(any("Every step" in r for r in rules))
 
     def test_missing_required_field(self):
         with self.assertRaises(ValidationError):
@@ -138,9 +122,19 @@ class TestComponentSpecName(unittest.TestCase):
         )
 
     def test_concrete_artifact_names_are_accepted(self):
-        for name in ("MeetingNotes", "Meeting Minutes", "Approval Record", "Invoice"):
+        for name in ("MeetingNotes", "Meeting Minutes", "Approval Record", "Invoice", "Order"):
             with self.subTest(name=name):
                 self.assertEqual(self.make_spec(name).name, name)
+
+    def test_agent_noun_is_rejected(self):
+        with self.assertRaises(ValidationError) as ctx:
+            self.make_spec("Meeting Minutes Emailer")
+        self.assertIn("agent noun", str(ctx.exception))
+
+    def test_compound_agent_noun_is_rejected(self):
+        with self.assertRaises(ValidationError) as ctx:
+            self.make_spec("DomainNounEmailer")
+        self.assertIn("agent noun", str(ctx.exception))
 
     def test_activity_name_is_rejected(self):
         with self.assertRaises(ValidationError) as ctx:

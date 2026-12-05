@@ -46,6 +46,7 @@ __all__ = [
     "load",
     "render",
     "render_call_trace",
+    "render_session_tree",
 ]
 
 
@@ -182,6 +183,31 @@ def render(
     if result is not None:
         parts.append(_structured_result_entry(result, audience))
     return "\n---\n".join(f"[{kind}]\n{text}" for kind, text in parts)
+
+
+def render_session_tree(
+    session: Any,
+    *,
+    audience: Audience = "all",
+) -> str:
+    """Render a session and its children, each with its own final result.
+
+    This is the generic transcript of a session tree: the CLI can export it,
+    an eval can record it, and a nested run reads as the calls it made. Each
+    session contributes its own conversation and its own result; a child's
+    result is never rendered against the parent's conversation.
+    """
+    parts: list[str] = []
+    for item in session.walk():
+        text = render(
+            item.state.messages,
+            audience=audience,
+            result=item.state.final_result,
+            segments=item.state.segments,
+        )
+        if text:
+            parts.append(text)
+    return "\n---\n".join(parts)
 
 
 def _user_segment_entries(
@@ -337,23 +363,20 @@ def render_call_trace(
     session: Any,
     *,
     result: Any = None,
-    given: dict[str, Any] | None = None,  # lucidlint: ignore record-shape the given context is the eval's kwargs
     title: str | None = None,
 ) -> str:
     """Render a session tree as the call trace a judge reads.
 
-    Each atomic step is a frame with its input, the turns it added, and its
-    output. Messages outside a step's segment are the caller's own turns. A
-    child session indents under its parent, so a longer conversation reads as
-    calls going in and out rather than one undifferentiated transcript.
+    Every step is a frame with its input, the turns it owns, the calls it made,
+    and its output. An atomic call's turns are its message slice; a composite's
+    are the gaps between the calls it made. A child session indents under its
+    parent, so a longer conversation reads as calls going in and out rather
+    than one undifferentiated transcript.
     """
     lines: list[str] = []
     if title:
         lines.append(f"Call trace: {title}")
-    if given:
-        lines.append("Input:")
-        lines.extend(_indented_json(given, "  "))
-    _append_trace_frames(session, lines, depth=0)
+    _append_session_frames(session, lines, depth=0)
     if result is not None:
         lines.append("")
         lines.append("Result:")
@@ -361,24 +384,77 @@ def render_call_trace(
     return "\n".join(lines)
 
 
-def _append_trace_frames(session: Any, lines: list[str], *, depth: int) -> None:
+def _append_session_frames(session: Any, lines: list[str], *, depth: int) -> None:
     indent = "  " * depth
     messages = session.state.messages
+    calls = session.state.calls
     cursor = 0
-    for segment in session.state.segments:
-        if segment.start > cursor:
-            _append_caller_turns(messages[cursor : segment.start], lines, indent)
-        _append_step_frame(
-            segment,
-            messages[segment.start : segment.end],
-            lines,
-            indent,
-        )
-        cursor = segment.end
+    for index, call in enumerate(calls):
+        if call.depth != 0:
+            continue
+        if call.start > cursor:
+            _append_caller_turns(messages[cursor : call.start], lines, indent)
+        _append_call_frame(index, calls, messages, lines, depth)
+        cursor = call.end
     if cursor < len(messages):
         _append_caller_turns(messages[cursor:], lines, indent)
     for child in session.children:
-        _append_trace_frames(child, lines, depth=depth + 1)
+        _append_session_frames(child, lines, depth=depth + 1)
+
+
+def _append_call_frame(
+    index: int,
+    calls: Sequence[Any],
+    messages: Sequence[ModelMessage],
+    lines: list[str],
+    depth: int,
+) -> None:
+    call = calls[index]
+    indent = "  " * depth
+    name = call.step or "step"
+    kind = "chat" if call.chat else "chat-off"
+    lines.append(f"{indent}→ {name} ({kind})")
+    lines.append(f"{indent}  Input:")
+    lines.extend(_indented_json(call.inputs or {}, f"{indent}    "))
+    lines.append(f"{indent}  Conversation:")
+    if call.chat:
+        text = _own_conversation(call, calls, messages)
+        if text:
+            lines.extend(f"{indent}    {line}" for line in text.splitlines())
+        else:
+            lines.append(f"{indent}    (no turns)")
+    else:
+        lines.append(f"{indent}    (chat-off; no user turns)")
+    for child_index in call.children:
+        _append_call_frame(child_index, calls, messages, lines, depth + 1)
+    lines.append(f"{indent}  Output:")
+    if call.output is None:
+        lines.append(f"{indent}    (none)")
+    else:
+        lines.extend(_indented_json(call.output, f"{indent}    "))
+    lines.append(f"{indent}← {name}")
+
+
+def _own_conversation(
+    call: Any,
+    calls: Sequence[Any],
+    messages: Sequence[ModelMessage],
+) -> str:
+    """The turns a call owns: its span minus the spans of its direct calls."""
+    ranges: list[tuple[int, int]] = []
+    cursor = call.start
+    for child_index in call.children:
+        child = calls[child_index]
+        if child.start > cursor:
+            ranges.append((cursor, child.start))
+        cursor = max(cursor, child.end)
+    if cursor < call.end:
+        ranges.append((cursor, call.end))
+    parts = [
+        render(messages[start:end], audience="user")
+        for start, end in ranges
+    ]
+    return "\n---\n".join(part for part in parts if part)
 
 
 def _append_caller_turns(
@@ -391,34 +467,6 @@ def _append_caller_turns(
         return
     lines.append(f"{indent}[caller]")
     lines.extend(f"{indent}  {line}" for line in text.splitlines())
-
-
-def _append_step_frame(
-    segment: TranscriptSegment,
-    messages: Sequence[ModelMessage],
-    lines: list[str],
-    indent: str,
-) -> None:
-    name = segment.step or "step"
-    kind = "chat" if segment.chat else "chat-off"
-    lines.append(f"{indent}→ {name} ({kind})")
-    lines.append(f"{indent}  Input:")
-    lines.extend(_indented_json(segment.inputs or {}, f"{indent}    "))
-    lines.append(f"{indent}  Conversation:")
-    if segment.chat:
-        text = render(messages, audience="user")
-        if text:
-            lines.extend(f"{indent}    {line}" for line in text.splitlines())
-        else:
-            lines.append(f"{indent}    (no turns)")
-    else:
-        lines.append(f"{indent}    (chat-off; no user turns)")
-    lines.append(f"{indent}  Output:")
-    if segment.output is None:
-        lines.append(f"{indent}    (none)")
-    else:
-        lines.extend(_indented_json(segment.output, f"{indent}    "))
-    lines.append(f"{indent}← {name}")
 
 
 def _indented_json(value: Any, indent: str) -> list[str]:

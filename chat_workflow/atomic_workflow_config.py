@@ -79,6 +79,10 @@ class AtomicWorkflowConfig(Generic[TResult]):
     request_timeout_seconds: float = 30.0
     extra_headers: dict[str, str] | None = None
     temperature: float | None = None
+    # Whether a rejected result may be repaired in conversation instead of
+    # ending the run. Off by default: a rejection is final unless the step
+    # opts in, and a chat-on-retry step is told the two endings it has.
+    chat_on_retry: bool = False
     # The answer shapes used on the last allowed turn (no `continue`).
     final_response_model: Any = None
     # The step's own tools: plain functions whose signature is the schema the

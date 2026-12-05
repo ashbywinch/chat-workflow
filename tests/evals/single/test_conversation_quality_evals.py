@@ -13,7 +13,7 @@ from workflows.workflow.models import (
     ProcessDefinition,
     Resource,
 )
-from workflows.workflow.models.gap_analysis import GapAnalysis
+from workflows.workflow.workflow_spec import WorkflowInterface
 
 # ── Personas ──
 
@@ -195,22 +195,21 @@ class TestJargonFreeEval(unittest.TestCase):
         self.assertIsInstance(result, list)
 
     @timeout(900)
-    def test_gap_analysis_jargon_free(self):
-        """GapAnalysis conversation uses plain language, not field names."""
+    def test_interface_jargon_free(self):
+        """The interface conversation uses plain language, not field names."""
         analysis = fixtures.meal_planning_analysis()
-
-        requirements = [fixtures.weekly_meal_plan_spec()]
         result = run_multi_turn_eval(
-            model_method=GapAnalysis.generate_from_chat,
+            model_method=WorkflowInterface.design_from_chat,
             method_kwargs={
-                "components": requirements,
                 "analysis": analysis,
-                "max_turns": 16,
+                "inputs": [fixtures.family_dietary_preferences()],
+                "outputs": [fixtures.weekly_meal_plan_deliverable()],
+                "max_turns": 24,
             },
             user_persona=CONFUSED_USER_PERSONA,
             judge_rules=JARGON_FREE_RULES,
         )
-        self.assertIsInstance(result, GapAnalysis)
+        self.assertIsInstance(result, WorkflowInterface)
 
 
 if __name__ == "__main__":

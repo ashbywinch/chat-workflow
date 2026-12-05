@@ -6,6 +6,7 @@ and that the stored form round-trips byte-for-byte.
 """
 
 import unittest
+from typing import override
 
 from pydantic_ai.messages import (
     ModelRequest,
@@ -19,7 +20,10 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
-from chat_workflow.transcript import dump, entries, load, render
+from chat_workflow.models import Confirmation, Yes
+from chat_workflow.session import Session, UserIO
+from chat_workflow.session_log import SessionLog
+from chat_workflow.transcript import dump, entries, load, render, render_session_tree
 from tests.conftest import make_valid_criteria
 
 
@@ -249,6 +253,53 @@ class TestRetryArtifacts(unittest.TestCase):
                 ("assistant", "same words"),
                 ("assistant", "after"),
             ],
+        )
+
+
+class _IO(UserIO):
+    @override
+    def display(self, message: str) -> None:
+        pass
+
+    @override
+    def prompt(self, label: str) -> str:
+        return ""
+
+    @override
+    def confirm(self) -> Confirmation:
+        return Yes()
+
+
+class TestSessionTree(unittest.TestCase):
+    """A tree renders each session with its own conversation and result."""
+
+    def test_a_child_conversation_is_its_own_block(self):
+        parent = Session(io=_IO(), state=SessionLog())
+        parent.state.messages = [
+            ModelRequest.user_text_prompt("parent question"),
+            ModelResponse(parts=[TextPart("parent answer")]),
+        ]
+        parent.state.final_result = {"phase": "parent"}
+
+        child = Session(io=_IO(), state=SessionLog(), parent=parent)
+        parent.children.append(child)
+        child.state.messages = [
+            ModelRequest.user_text_prompt("child question"),
+            ModelResponse(parts=[TextPart("child answer")]),
+        ]
+        child.state.final_result = {"phase": "child"}
+
+        text = render_session_tree(parent)
+
+        self.assertIn("parent question", text)
+        self.assertIn("parent answer", text)
+        self.assertIn('"phase": "parent"', text)
+        self.assertIn("child question", text)
+        self.assertIn("child answer", text)
+        self.assertIn('"phase": "child"', text)
+        self.assertLess(text.index("parent answer"), text.index("child question"))
+        self.assertLess(
+            text.index('"phase": "parent"'), text.index('"phase": "child"')
         )
 
 

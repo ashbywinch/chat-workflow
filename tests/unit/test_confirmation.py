@@ -87,6 +87,17 @@ class TestConfirms(unittest.TestCase):
         self.assertFalse(confirms(list[_Notes]))
 
 
+class TestConfirmationInstructions(unittest.TestCase):
+    def test_the_instruction_states_the_two_endings(self):
+        self.assertIn("kind='yes'", ConfirmationContext.INSTRUCTIONS)
+        self.assertIn("kind='no'", ConfirmationContext.INSTRUCTIONS)
+        self.assertIn("specific change", ConfirmationContext.INSTRUCTIONS)
+        self.assertIn(
+            "Do not answer kind='no' while saying the proposal is correct",
+            ConfirmationContext.INSTRUCTIONS,
+        )
+
+
 class TestProposeAndConfirm(unittest.TestCase):
     def _policy(self, session: _Session, key: str = "step"):
         self.messages = []

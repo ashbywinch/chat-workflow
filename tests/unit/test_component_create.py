@@ -12,13 +12,15 @@ from typing import override
 from pyfakefs.fake_filesystem_unittest import TestCase
 
 from chat_workflow import Session, SessionLog
+from chat_workflow.exceptions import ValidationError
 from chat_workflow.session import UserIO
 from tests.conftest import FakeConfig
-from workflows.workflow.component import Component
+from workflows.workflow.component import Component, _check_generated_inputs
 from workflows.workflow.component_domain_spec import ComponentDomainField, ComponentDomainSpec
 from workflows.workflow.component_interaction_context import ComponentInteractionContext
 from workflows.workflow.component_spec import ComponentSpec
 from workflows.workflow.component_structure import ComponentStructure
+from workflows.workflow.models import Deliverable, ProcessDefinition, Resource
 
 
 class _IO(UserIO):
@@ -50,6 +52,32 @@ def _requirements() -> ComponentSpec:
     )
 
 
+def _analysis() -> ProcessDefinition:
+    return ProcessDefinition(
+        steps=["Take meeting notes", "Write the minutes"],
+        orchestrating_component="You",
+        participants=["You"],
+    )
+
+
+def _inputs() -> list[Resource]:
+    return [Resource(source="Raw notes", format="Free text")]
+
+
+def _outputs() -> list[Deliverable]:
+    return [
+        Deliverable(
+            name="Meeting Minutes",
+            description="The record of a meeting.",
+            consumer="Meeting attendees",
+            format="A document",
+            success_criteria="Every decision is recorded.",
+            integration_points="Attendees receive it and read it.",
+            storage_requirements="The shared folder.",
+        )
+    ]
+
+
 def _domain() -> ComponentDomainSpec:
     return ComponentDomainSpec(
         name="MeetingMinutes",
@@ -67,7 +95,12 @@ def _domain() -> ComponentDomainSpec:
 
 
 class _Generated:
-    code = "class MeetingMinutes:\n    pass\n"
+    code = (
+        "class MeetingMinutes:\n"
+        "    @classmethod\n"
+        "    def create(cls, raw_notes: str) -> \"MeetingMinutes\":\n"
+        "        ...\n"
+    )
 
 
 class _FakeDomainSpec:
@@ -97,13 +130,13 @@ class _FakeSource:
     def generate(*, output_path: Path, **_kwargs):
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(_Generated.code)
-        return SimpleNamespace(path=output_path)
+        return SimpleNamespace(path=output_path, code=_Generated.code)
 
 
 class _NoRuleJudge(TestCase):
     """Construct real records without the LLM judge, using the documented skip flag."""
 
-    _MODELS = (ComponentSpec, ComponentDomainSpec, Component)
+    _MODELS = (ComponentSpec, ComponentDomainSpec, Component, ProcessDefinition, Resource, Deliverable)
 
     @override
     def setUp(self) -> None:
@@ -122,6 +155,9 @@ class TestComponentCreate(_NoRuleJudge):
     def _create(self):
         return Component.create(
             _requirements(),
+            _analysis(),
+            _inputs(),
+            _outputs(),
             session=_session(),
             output_dir=Path("/out"),
             domain_spec=_FakeDomainSpec,
@@ -139,3 +175,18 @@ class TestComponentCreate(_NoRuleJudge):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class TestGeneratedInputs(unittest.TestCase):
+    """The generated create step takes the component's declared inputs."""
+
+    def test_the_declared_input_is_a_parameter(self):
+        _check_generated_inputs(_Generated.code, _requirements())
+
+    def test_a_missing_parameter_names_the_mismatch(self):
+        code = _Generated.code.replace("raw_notes: str", "context: str")
+
+        with self.assertRaises(ValidationError) as ctx:
+            _check_generated_inputs(code, _requirements())
+
+        self.assertIn("expected ['raw_notes'], got ['context']", str(ctx.exception))

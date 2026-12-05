@@ -36,7 +36,7 @@ import pydantic_ai
 from pydantic import ValidationError
 from pydantic_ai import Agent, AgentRunResult, RetryModelRequest, ToolFailed
 from pydantic_ai.capabilities import AbstractCapability
-from pydantic_ai.exceptions import ModelHTTPError, UnexpectedModelBehavior
+from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UnexpectedModelBehavior
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
@@ -64,6 +64,18 @@ T = TypeVar("T")
 # the upstream failed, so the call is transport-retried like a 503. A 400 with
 # any other body is the request's fault and is raised unchanged.
 _UPSTREAM_FAILURE_CODES = frozenset({2005})
+
+
+def _is_malformed_response(exc: ModelAPIError) -> bool:
+    """The provider returned a body that is not the JSON it promised.
+
+    A gateway error page or a truncated body arrives as a decode failure after
+    a successful HTTP status, so the SDK's status-based retry does not fire.
+    Resending is safe: the request never reached the model.
+    """
+    return isinstance(exc.__cause__, json.JSONDecodeError) or (
+        "failed to decode response as json" in str(exc).lower()
+    )
 
 
 def _is_upstream_failure(exc: ModelHTTPError) -> bool:
@@ -491,6 +503,11 @@ class Conversation(Generic[T]):
         """The request history: the visible context plus this step's turns."""
         return self._history.messages
 
+    @property
+    def prompt(self) -> str:
+        """The step's system prompt, exactly as sent."""
+        return self._prompt
+
     @messages.setter
     def messages(self, value: Sequence[ModelMessage]) -> None:
         self._history.messages = value
@@ -622,15 +639,22 @@ class Conversation(Generic[T]):
         PydanticAI retries the statuses that mean "try again" (429, 5xx). The
         gateway uses a 400 with its own code for the same situation, which
         PydanticAI rightly treats as the caller's fault; this class is the one
-        place that knows the exception.
+        place that knows the exception. A body that is not the promised JSON is
+        a transport failure too: the request never reached the model, so it is
+        resent.
         """
         attempts = self._transport_retries + 1
         self._failed_messages = []
         for attempt in range(attempts):
             try:
                 return asyncio.run(self._run_turn(agent, prompt, final_turn=final_turn))
-            except ModelHTTPError as exc:
-                if not _is_upstream_failure(exc) or attempt + 1 >= attempts:
+            except ModelAPIError as exc:
+                retryable = (
+                    _is_upstream_failure(exc)
+                    if isinstance(exc, ModelHTTPError)
+                    else _is_malformed_response(exc)
+                )
+                if not retryable or attempt + 1 >= attempts:
                     raise
         raise AssertionError("unreachable: the last attempt raises")
 

@@ -5,7 +5,9 @@ sign off: the step's own prompt and turns are the conversation.
 """
 
 import unittest
-from typing import override
+from typing import Any, cast, override
+
+from pydantic_ai.usage import RunUsage
 
 from chat_workflow import Session, SessionLog
 from chat_workflow.atomic_workflow import AtomicWorkflow
@@ -177,6 +179,28 @@ class TestRunSession(unittest.TestCase):
 
         self.assertEqual(result, "done")
         self.assertEqual(session.state.final_result, "done")
+
+    def test_a_segment_records_the_prompt_the_step_sent(self):
+        """The run record can show the prompt without reconstructing it."""
+        workflow = cast(Any, _StubWorkflow())
+        log = SessionLog()
+
+        log.record_atomic(workflow)
+
+        self.assertEqual(log.calls[-1].prompt, "the prompt the step sent")
+
+
+class _StubWorkflow:
+    """The attributes a recorded step exposes; only the prompt is asserted."""
+
+    initial_message_count = 0
+    chat = True
+    step_name = "Step.create"
+    step_inputs: dict[str, object] = {}
+    usage = RunUsage()
+    turn_count = 0
+    model = "test"
+    prompt = "the prompt the step sent"
 
 
 if __name__ == "__main__":

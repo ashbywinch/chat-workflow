@@ -41,6 +41,8 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
     @timeout(1200)
     def test_end_to_end_generated_component(self):
         """Full pipeline: ComponentSpec → Component.create() → import → run → judge."""
+        from tests.evals import fixtures
+
         config = make_config()
         responsibilities = make_minutes_draft_responsibilities()
 
@@ -79,6 +81,9 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
             with capture_on_failure(design_session, label="component_create"):
                 component = Component.create(
                     requirements=responsibilities,
+                    analysis=fixtures.meeting_analysis(),
+                    inputs=[fixtures.meeting_notes_resource()],
+                    outputs=[fixtures.meeting_minutes_deliverable()],
                     session=design_session,
                     output_dir=Path(tmpdir),
                 )
@@ -184,7 +189,18 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
                     model_method=workflow_method,
                     # Questions, a draft, its confirmation and the success
                     # turn; this is a runaway guard, not a question count.
-                    method_kwargs=dict(max_turns=10),
+                    method_kwargs=dict(
+                        max_turns=10,
+                        meeting_notes=(
+                            "Q3 marketing kickoff, 1 June 2026. Sarah, Mike, "
+                            "Lisa and Alex. Agreed: launch 1 August, budget "
+                            "$50,000. Sarah: creative brief by Friday. Mike: "
+                            "mockups next Wednesday. Lisa: estimate by Thursday."
+                        ),
+                        attendee_list=(
+                            "Sarah (PM), Mike (Design), Lisa (Engineering), Alex"
+                        ),
+                    ),
                     user_persona=user_persona,
                     judge_rules=judge_rules,
                     config=config,

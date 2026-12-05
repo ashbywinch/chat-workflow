@@ -14,7 +14,7 @@ from __future__ import annotations
 import hashlib
 import re
 from pathlib import Path
-from typing import Any, ClassVar, Literal, Self, override
+from typing import Any, ClassVar, Self, override
 
 from pydantic import BaseModel, Field
 from pydantic import ValidationError as PydanticValidationError
@@ -22,7 +22,7 @@ from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.messages import BinaryImage
 
 from .exceptions import ValidationError
-from .file_editor import StrReplaceEditor
+from .file_editor import EditorTools, FileEditorTools, StrReplaceEditor
 from .mixins import LLMValidated
 from .models import AgentAnswer, AgentIntent, FinalAnswer
 
@@ -254,7 +254,7 @@ class FileContent(BaseModel):
         "",
         description=(
             "The complete file content. Leave empty when you edited the file "
-            "with str_replace_editor."
+            "with the file editor tools."
         ),
     )
 
@@ -262,13 +262,14 @@ class FileContent(BaseModel):
 class FileOutput:
     """The file a file step writes, and the transport that captures it."""
 
-    __slots__ = ("artifact_type", "path", "_parts", "_editor")
+    __slots__ = ("artifact_type", "path", "_parts", "_editor", "_tools")
 
     def __init__(self, *, artifact_type: type[FileArtifact], path: Path) -> None:
         self.artifact_type = artifact_type
         self.path = Path(path)
         self._parts: list[str] = []
         self._editor = StrReplaceEditor(self.path)
+        self._tools = FileEditorTools(self._editor, self.path)
 
     @property
     def mode(self) -> str:
@@ -296,9 +297,20 @@ class FileOutput:
     def result(self, content: str | bytes) -> FileArtifact:
         """The artifact this answer produced.
 
-        Empty content means the model edited the file and the file stands; it
-        is read from disk, never overwritten with the empty answer.
+        A structured answer carries the content. A tool answer writes the file
+        through the editor/write tools: the final message is a completion
+        signal, not the content, so the file on disk is the result. An empty
+        structured answer means the model edited the file and the file stands.
         """
+        if self.transport == "tool":
+            if self.mode == "text":
+                if not self.path.exists():
+                    raise ValidationError(
+                        f"The file was not created. Use the file editor tools "
+                        f"to create {self.path}."
+                    )
+                return self.artifact_type.load(path=self.path)
+            return self.artifact_type.write(self.content(), path=self.path)
         if not content and self.path.exists():
             return self.artifact_type.load(path=self.path)
         return self.artifact_type.write(content, path=self.path)
@@ -307,10 +319,20 @@ class FileOutput:
         """The rejection the model receives, with the editor hint for text."""
         if self.mode != "text":
             return message
+        if self.transport == "tool":
+            return (
+                message
+                + f"\n\nThe file is at {self.path}. Use the file editor tools "
+                "(`view_file`, `create_file`, `replace_in_file`, "
+                "`insert_in_file`, `undo_edit`) to inspect and edit it, then "
+                "reply `done`."
+            )
         return (
             message
-            + f"\n\nThe file is at {self.path}. Use the `str_replace_editor` "
-            "tool to view and edit it, then return success with an empty content."
+            + f"\n\nThe file is at {self.path}. Use the file editor tools "
+            "(`view_file`, `create_file`, `replace_in_file`, `insert_in_file`, "
+            "`undo_edit`) to inspect and edit it, then return success with an "
+            "empty content."
         )
 
     def reset(self) -> None:
@@ -340,57 +362,41 @@ class FileOutput:
 
         return write_file
 
-    def editor_tool(self) -> Any:
-        """The str_replace_editor tool bound to this file."""
-
-        # lucidlint: ignore long-param-list the common str_replace_editor command shape
-        def str_replace_editor(
-            command: Literal[
-                "view", "create", "str_replace", "insert", "undo_edit"
-            ],
-            path: str,
-            file_text: str | None = None,
-            insert_line: int | None = None,
-            new_str: str | None = None,
-            old_str: str | None = None,
-            view_range: list[int] | None = None,
-        ) -> str:
-            """View, create, or edit a text file.
-
-            Commands:
-            - view: show the file with line numbers; optional view_range [start, end].
-            - create: create or replace the file with file_text.
-            - str_replace: replace the unique old_str with new_str.
-            - insert: insert new_str after insert_line (0 is the beginning).
-            - undo_edit: revert the last edit.
-            """
-            return self._editor.run(
-                command=command,
-                path=path,
-                file_text=file_text,
-                insert_line=insert_line,
-                new_str=new_str,
-                old_str=old_str,
-                view_range=view_range,
-            )
-
-        return str_replace_editor
+    def editor_tools(self) -> EditorTools:
+        """The editor tools bound to this file, one per action."""
+        return self._tools.all()
 
     def prompt_instructions(self) -> str:
+        path = f"The file is at {self.path}."
         if self.transport == "structured":
             return (
-                "Return the complete file content in the `content` field of "
-                "the success result. If the file is rejected, use the "
-                "`str_replace_editor` tool to inspect and edit it, then return "
-                "success with an empty content."
+                path
+                + " Return the complete file content in the `content` field of "
+                "the success result. If the file is rejected, use the file "
+                "editor tools to inspect and edit it, then return success with "
+                "an empty content."
             )
         if self.transport == "tool":
+            if self.mode == "text":
+                return (
+                    path
+                    + " Create and edit the file with the file editor tools "
+                    "(`view_file`, `create_file`, `replace_in_file`, "
+                    "`insert_in_file`, `undo_edit`). When it is correct, reply "
+                    "`done`. The file on disk is the result; do not return its "
+                    "contents in your answer."
+                )
             return (
-                "Call the `write_file` tool once with the complete file "
-                "content. Include every line and its newline; do not split "
-                "the file or put it in a message."
+                path
+                + " Call the `write_file` tool once with the complete file "
+                "content. Include every line and its newline; do not split the "
+                "file or put it in a message. When it is complete, reply "
+                "`done`. The file on disk is the result."
             )
         return (
-            "Return the complete contents of the file and nothing else. "
-            "Do not return JSON, an intent, a message, or a Markdown fence."
+            path
+            + " Return the complete contents of the file as your answer and "
+            "nothing else. Do not return JSON, an intent, a message, or a "
+            "Markdown fence. Use the file editor tools to create, inspect, or "
+            "repair the file; when it is correct, return its complete contents."
         )

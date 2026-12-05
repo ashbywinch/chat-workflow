@@ -20,13 +20,20 @@ from .conversation_rules import SELF_ONLY_ROLE
 _ABSTRACT_ACTIVITY_NAMES = frozenset(
     {
         "approval",
-        "distribution",
-        "review",
+        "archiving",
         "analysis",
+        "distribution",
+        "emailing",
+        "filing",
         "planning",
-        "tracking",
-        "reporting",
         "processing",
+        "publishing",
+        "reporting",
+        "review",
+        "reviewing",
+        "sending",
+        "tracking",
+        "updating",
     }
 )
 
@@ -34,6 +41,62 @@ _ABSTRACT_ACTIVITY_NAMES = frozenset(
 # produces. "MeetingNotesWorkflow" and "Review Process" are containers for
 # work; the artifact is "MeetingNotes" and "Review Notes".
 _ABSTRACT_PROCESS_SUFFIXES = frozenset({"workflow", "process", "system"})
+
+# Agent nouns name the person or tool that does the work, not the artifact.
+# "Emailer" and "Meeting Minutes Emailer" are the activity nouned; the
+# artifact is "Minutes Email" or "Meeting Minutes". A domain noun is a thing
+# the person names, keeps, and can point at, not the agent that acts on it.
+_AGENT_NOUNS = frozenset(
+    {
+        "approver",
+        "archiver",
+        "assistant",
+        "automator",
+        "builder",
+        "checker",
+        "coordinator",
+        "creator",
+        "distributor",
+        "editor",
+        "emailer",
+        "expert",
+        "filer",
+        "forwarder",
+        "generator",
+        "handler",
+        "helper",
+        "manager",
+        "notifier",
+        "organizer",
+        "planner",
+        "processor",
+        "publisher",
+        "receiver",
+        "reporter",
+        "reviewer",
+        "scheduler",
+        "sender",
+        "specialist",
+        "submitter",
+        "tracker",
+        "updater",
+        "validator",
+    }
+)
+
+
+def _agent_noun_error(value: str) -> str | None:
+    """The reason a name is an agent noun, not an artifact; None when it is not."""
+    folded = value.casefold()
+    for agent in _AGENT_NOUNS:
+        if folded == agent or (folded.endswith(agent) and len(folded) > len(agent)):
+            return (
+                f"'{value}' names the activity or the person doing it (the "
+                f"agent noun '{agent}'), not the artifact. Name the domain "
+                "thing the work produces, for example 'Meeting Minutes', "
+                "'Minutes Email', 'Approval Record'."
+            )
+    return None
 
 
 def component_class_name(value: str) -> str:
@@ -53,6 +116,9 @@ def concrete_artifact_name_error(value: str) -> str | None:
         return None
     last = words[-1]
     folded = last.casefold()
+    agent_error = _agent_noun_error(last)
+    if agent_error:
+        return agent_error
     if folded in _ABSTRACT_ACTIVITY_NAMES:
         return (
             f"'{value}' ends with the activity '{folded}'. Name the artifact "
@@ -124,6 +190,21 @@ class ComponentSpec(LLMValidated):
         "keeps that kind of thing; do not replace the user with a domain "
         "assumption. Propose likely people from domain knowledge and confirm "
         "them.",
+        "Each entry in `required_inputs` copies the material name of one "
+        "workflow input exactly — the input's `format`, not where it comes "
+        "from (`source`). A role, person, system, or place is never a required "
+        "input; it is where the material comes from. Do not rename, shorten, "
+        "or describe the material; the coverage check compares the names.",
+        "A component is a domain noun: one artifact kind, the thing someone "
+        "names, keeps, and can point at. It is not a nouned verb or an agent "
+        "noun — 'Emailer', 'Sender', 'Notifier', 'Approver', 'Reviewer', "
+        "'Manager' — which names the activity or the person doing it. A step "
+        "is a verb: something done to that artifact. Any action on the "
+        "artifact — emailing, sending, reviewing, approving, publishing, "
+        "filing, archiving, updating — is a step of the component that owns "
+        "the artifact, not a new component. A new component exists only when "
+        "the work produces a distinct artifact kind with its own name, "
+        "audience, or record.",
     ]
 
     name: Annotated[
@@ -131,7 +212,12 @@ class ComponentSpec(LLMValidated):
         UserLabel(phrase="what you call it", aliases="name", guard=False),
     ] = Field(
         ...,
-        description="The name of the component, in the user's words.",
+        description=(
+            "The name of the component, in the user's words — a domain noun "
+            "naming the artifact, not a verb, a nouned verb, or an agent noun "
+            "(e.g. 'Meeting Minutes', not 'Write Minutes', 'Email Minutes', or "
+            "'Minutes Emailer')."
+        ),
         min_length=1,
     )
     purpose: Annotated[
@@ -185,7 +271,20 @@ class ComponentSpec(LLMValidated):
     ] = Field(
         ...,
         description=(
-            "Names of inputs this component needs from other components or from outside the workflow"
+            "Material names copied exactly from the workflow's inputs (each "
+            "input's `format`) for every material this component needs. A "
+            "role or person is where the material comes from, not an input."
+        ),
+    )
+    steps: Annotated[
+        list[str],
+        UserLabel(phrase="the steps it does", aliases=("steps",)),
+    ] = Field(
+        default_factory=list,
+        description=(
+            "The process steps this component performs, copied from the "
+            "analysis in the user's words. Every step of the process has "
+            "exactly one component; this component performs at least one."
         ),
     )
     document: Annotated[

@@ -583,3 +583,31 @@ class TestOneTranscript(unittest.TestCase):
             conversation.messages[len(prior) :],
             shared[len(prior) :],
         )
+
+
+class TestMalformedResponse(unittest.TestCase):
+    """A body that is not the promised JSON is a transport failure."""
+
+    def test_a_decode_failure_is_retryable(self):
+        from pydantic_ai.exceptions import ModelAPIError
+
+        from chat_workflow.conversation import _is_malformed_response
+
+        cause = json.JSONDecodeError("Expecting value", "", 0)
+        error = ModelAPIError(
+            model_name="test", message="Failed to decode response as JSON: Expecting value"
+        )
+        error.__cause__ = cause
+
+        self.assertTrue(_is_malformed_response(error))
+
+    def test_another_api_error_is_not_retryable(self):
+        from pydantic_ai.exceptions import ModelAPIError
+
+        from chat_workflow.conversation import _is_malformed_response
+
+        self.assertFalse(
+            _is_malformed_response(
+                ModelAPIError(model_name="test", message="authentication failed")
+            )
+        )

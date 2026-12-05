@@ -26,6 +26,7 @@ class TestResumeComponentGeneration(unittest.TestCase):
 
     @timeout(900)
     def test_resume_from_checkpoint(self):
+        from tests.evals import fixtures
         from tests.evals.helpers import AgentIO, make_config, make_tools
         from tests.evals.personas import MEETING_MINUTES_PERSONA
         from workflows.workflow.component import Component
@@ -61,6 +62,9 @@ class TestResumeComponentGeneration(unittest.TestCase):
                 try:
                     component = Component.create(
                         requirements=spec,
+                        analysis=fixtures.meeting_analysis(),
+                        inputs=[fixtures.meeting_notes_resource()],
+                        outputs=[fixtures.meeting_minutes_deliverable()],
                         session=session,
                         output_dir=Path(tmpdir),
                     )

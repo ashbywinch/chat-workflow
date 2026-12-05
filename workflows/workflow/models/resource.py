@@ -33,11 +33,6 @@ class Resource(LLMValidated):
         "material, not a contradictory one such as a database. A list the user "
         "keeps only in their head ('mental list', 'in my head') is a valid "
         "form when that is where they keep it.",
-        "The check is one the user can apply to the finished thing — it says "
-        "what must be there, not how they gather it, and not an after-the-fact "
-        "outcome like 'no one complains'. A statement that every named part is "
-        "represented in the finished thing ('every shelf and drawer has an "
-        "entry') is a check on the thing, not an outcome.",
         "A thing must not depend on itself.",
         "A document or piece of information they already have is an input the "
         "work consumes or transforms, never the deliverable the work produces, "
@@ -72,21 +67,6 @@ class Resource(LLMValidated):
     ] = Field(
         default_factory=list,
         description="Other things it needs first",
-    )
-    validation_criteria: Annotated[
-        str,
-        UserLabel(
-            phrase="how you know you have everything",
-            aliases=("validation criteria", "criteria"),
-        ),
-    ] = Field(
-        ...,
-        description=(
-            "A check the user can apply when the resource is produced to know "
-            "nothing is missing — not a restatement of how they gather it and "
-            "not an after-the-fact outcome"
-        ),
-        min_length=1,
     )
 
     @atomic_workflow_step(conversation_validation_rules=[NO_EXECUTOR_MODE])

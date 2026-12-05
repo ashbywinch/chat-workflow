@@ -1,6 +1,17 @@
+"""The session's transcript: one message log and the call tree over it.
+
+A session records every step invocation as a call frame, so the log can be
+read as a tree of calls rather than one undifferentiated conversation. An
+atomic call also owns a message slice; a composite's own turns are the gaps
+between the calls it made.
+"""
+
+# lucidlint: ignore-file class-module the call tree, its slices and the log are one record model
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from pydantic_ai.messages import ModelMessage
@@ -9,26 +20,48 @@ from pydantic_ai.usage import RunUsage
 if TYPE_CHECKING:
     from .atomic_workflow import AtomicWorkflow
 
-__all__ = ["SessionLog", "TranscriptSegment", "record_atomic_workflow"]
+__all__ = ["SessionLog", "StepCall", "TranscriptSegment"]
+
+
+@dataclass
+class StepCall:
+    """One step invocation in the session's call tree.
+
+    Every step — atomic or composite — is a call: its name, the inputs it was
+    given, the result it returned, and the calls it made. ``depth`` places it
+    in the tree; the depth-0 call is the session's root and owns its result.
+    ``start``/``end`` locate the call in the message list; the messages inside
+    that span which no child owns are the call's own turns.
+    """
+
+    step: str | None = None
+    inputs: dict[str, Any] | None = None
+    output: Any = None
+    chat: bool = True
+    depth: int = 0
+    parent: int | None = None
+    start: int = 0
+    end: int = 0
+    prompt: str | None = None
+    # A file step writes its target before validating it. The path is kept even
+    # when validation fails, so a rejected file is preserved for diagnosis.
+    files: tuple[Path, ...] = ()
+    children: list[int] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
 class TranscriptSegment:
-    """One atomic step's slice of the session transcript.
+    """The message slice an atomic step's conversation occupies.
 
-    A session's messages are the concatenation of several steps' transcripts.
-    ``chat`` says whether the step had a user of its own: a chat-off step's
-    turns are internal and never appeared in the conversation. ``step``,
-    ``inputs`` and ``output`` make the slice a call frame: what the step was
-    called with, what it said, and what it returned.
+    The call frame (:class:`StepCall`) carries the name, inputs and output;
+    this record only locates the slice and says whether the step had a user.
+    ``call`` is the frame's index in :attr:`SessionLog.calls`.
     """
 
     start: int
     end: int
     chat: bool = True
-    step: str | None = None
-    inputs: dict[str, Any] | None = None
-    output: Any = None
+    call: int | None = None
 
 
 @dataclass
@@ -37,14 +70,18 @@ class SessionLog:
 
     ``messages`` is the transcript — PydanticAI's message list, thinking, tool
     traffic and retry prompts included — not a hand-built rendering of it.
-    ``segments`` marks which slice of it belongs to which step, so the user view
-    can be projected per step instead of treating the concatenation as one
-    conversation. ``usage`` is the run's token and request total across every
-    step.
+    ``calls`` is the run's call tree: every step, atomic or composite, with its
+    inputs, output and the calls it made. ``segments`` marks the message slice
+    each atomic call owns, so the user view can be projected per step instead
+    of treating the concatenation as one conversation. ``final_result`` is the
+    depth-0 call's result. ``usage`` is the run's token and request total.
     """
 
     messages: list[ModelMessage] = field(default_factory=list)
+    calls: list[StepCall] = field(default_factory=list)
     segments: list[TranscriptSegment] = field(default_factory=list)
+    # Indices of the calls currently running, innermost last.
+    open_calls: list[int] = field(default_factory=list)
     usage: RunUsage = field(default_factory=RunUsage)
     model: str = "unknown"  # TODO: this is not type safe
     turn_count: int = 0
@@ -55,32 +92,96 @@ class SessionLog:
     # again: an unchanged draft finishes.
     confirmed: dict[str, str] = field(default_factory=dict)
 
+    def open_call(
+        self,
+        *,
+        step: str | None,
+        inputs: dict[str, Any] | None,  # lucidlint: ignore record-shape the step's inputs are its parameters
+        chat: bool,
+    ) -> int:
+        """Open a call frame and return its index in ``calls``.
 
-def record_atomic_workflow[T](
-    log: SessionLog,
-    workflow: AtomicWorkflow[T],
-    *,
-    result: Any = None,
-) -> None:
-    """Record an atomic workflow's segment in the session transcript.
-
-    The step writes its turns to the session transcript as it goes; this
-    records the slice they occupy and the step's usage. There is no second
-    transcript to fold in. The segment also records the step's name, inputs and
-    output, so the transcript can be read as a call trace rather than one
-    undifferentiated conversation.
-    """
-    start = getattr(workflow, "initial_message_count", 0)
-    log.segments.append(
-        TranscriptSegment(
-            start=start,
-            end=len(log.messages),
-            chat=getattr(workflow, "chat", True),
-            step=getattr(workflow, "step_name", None),
-            inputs=getattr(workflow, "step_inputs", None),
-            output=getattr(result, "result", None),
+        The frame nests under the call that is running, if any. A call's depth
+        is the size of the open stack, so the depth-0 call is the session's root.
+        """
+        parent = self.open_calls[-1] if self.open_calls else None
+        index = len(self.calls)
+        self.calls.append(
+            StepCall(
+                step=step,
+                inputs=inputs,
+                chat=chat,
+                depth=len(self.open_calls),
+                parent=parent,
+                start=len(self.messages),
+            )
         )
-    )
-    log.usage.incr(workflow.usage)
-    log.turn_count += workflow.turn_count
-    log.model = workflow.model
+        if parent is not None:
+            self.calls[parent].children.append(index)
+        self.open_calls.append(index)
+        return index
+
+    def close_call(
+        self,
+        index: int,
+        *,
+        output: Any,
+        prompt: str | None = None,
+        files: tuple[Path, ...] = (),
+    ) -> None:
+        """Close a call frame: record its output and result ownership.
+
+        A depth-0 call is the session's root, so its output is the session's
+        final result. A nested call leaves ``final_result`` to its root.
+        """
+        call = self.calls[index]
+        call.end = len(self.messages)
+        call.output = output
+        call.prompt = prompt
+        call.files = files
+        if self.open_calls and self.open_calls[-1] == index:
+            self.open_calls.pop()
+        if call.depth == 0:
+            self.final_result = output
+
+    def record_atomic(
+        self,
+        workflow: AtomicWorkflow[Any],
+        *,
+        result: Any = None,
+    ) -> None:
+        """Close the running atomic call and record its slice and usage.
+
+        The wrapper opens the frame before the turn loop; this closes it with
+        the slice the loop wrote and the step's usage. Called directly (outside
+        a wrapper), it opens a root frame first, so a hand-run workflow is
+        recorded the same way.
+        """
+        index = self.open_calls[-1] if self.open_calls else None
+        if index is None:
+            index = self.open_call(
+                step=getattr(workflow, "step_name", None),
+                inputs=getattr(workflow, "step_inputs", None),
+                chat=getattr(workflow, "chat", True),
+            )
+        call = self.calls[index]
+        file_output = getattr(workflow, "file_output", None)
+        path = getattr(file_output, "path", None)
+        files = (path,) if isinstance(path, Path) and path.exists() else ()
+        self.close_call(
+            index,
+            output=getattr(result, "result", None),
+            prompt=getattr(workflow, "prompt", None),
+            files=files,
+        )
+        self.segments.append(
+            TranscriptSegment(
+                start=call.start,
+                end=call.end,
+                chat=call.chat,
+                call=index,
+            )
+        )
+        self.usage.incr(workflow.usage)
+        self.turn_count += workflow.turn_count
+        self.model = workflow.model

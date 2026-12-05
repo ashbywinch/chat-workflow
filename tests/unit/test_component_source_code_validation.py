@@ -9,9 +9,10 @@ Also tests that new _validation_rules entries are collected.
 """
 
 # lucidlint: ignore-file fakefs validating a component runs `ruff` as a subprocess over the candidate
-# module (reading this repo's pyproject.toml) and resolves each generated import with
-# importlib.util.find_spec — a faked filesystem would defeat exactly what these tests assert
+# module (reading this repo's pyproject.toml) and imports it in a subprocess — a faked filesystem
+# would defeat exactly what these tests assert
 
+import hashlib
 import tempfile
 import unittest
 import uuid
@@ -35,17 +36,30 @@ from tests.sample_code import (
     SECOND_ARTIFACT_CODE,
     VALID_COMPONENT_CODE,
 )
-from workflows.workflow.component_source_code import ComponentSourceCode, _ruff_import_sort
+from workflows.workflow.component_source_code import (
+    ComponentSourceCode,
+    _ruff_import_sort,
+    _validation_rules_error,
+)
 
 
 class _DeterministicOnly(ComponentSourceCode):
     """The real model with the LLM judge switched off at its documented seam.
 
     These tests assert the deterministic rules; a judge call would need an API
-    key and would answer the wrong question.
+    key and would answer the wrong question. The import itself is deterministic
+    too, but it costs a subprocess per snippet, so it is off here and covered by
+    the tests that use ``_DeterministicWithImports``.
     """
 
     _skip_llm_validation = True
+    _skip_import_check = True
+
+
+class _DeterministicWithImports(_DeterministicOnly):
+    """The deterministic rules, with the real import check left on."""
+
+    _skip_import_check = False
 
 
 _TMP = tempfile.TemporaryDirectory()
@@ -439,9 +453,36 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _source(_DeterministicOnly, code)
+            _source(_DeterministicWithImports, code)
 
-        self.assertIn("cannot be resolved", str(ctx.exception))
+        self.assertIn("fails when imported", str(ctx.exception))
+        self.assertIn("chat_workflow.workflow", str(ctx.exception))
+
+    def test_a_name_missing_from_a_real_module_is_rejected(self):
+        """A module that exists but does not export the name is an import error."""
+        from chat_workflow.exceptions import ValidationError
+
+        code = VALID_COMPONENT_CODE.replace(
+            "from chat_workflow import atomic_workflow_step",
+            "from chat_workflow.mixins import atomic_workflow_step",
+        )
+
+        with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
+            _source(_DeterministicWithImports, code)
+
+        self.assertIn("fails when imported", str(ctx.exception))
+        self.assertIn("cannot import name 'atomic_workflow_step'", str(ctx.exception))
+
+    def test_a_repeated_validation_reuses_the_cached_import_result(self):
+        """The import runs once per distinct module; the digest is the key."""
+        cleaned = ComponentSourceCode.clean_content(VALID_COMPONENT_CODE)
+        digest = hashlib.sha256(cleaned.encode()).hexdigest()
+        ComponentSourceCode._loadable_cache.pop(digest, None)
+
+        _source(_DeterministicWithImports, VALID_COMPONENT_CODE)
+
+        self.assertIn(digest, ComponentSourceCode._loadable_cache)
+        self.assertIsNone(ComponentSourceCode._loadable_cache[digest])
 
     def test_an_invented_dependency_is_still_rejected(self):
         """Rewriting is for known aliases only; a made-up package still fails."""
@@ -453,7 +494,7 @@ class MinutesDraft(BaseModel):
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _source(_DeterministicOnly, code)
+            _source(_DeterministicWithImports, code)
 
         self.assertIn("invented_package_xyz", str(ctx.exception))
 
@@ -729,3 +770,85 @@ class TestDeterministicSourceChecks(unittest.TestCase):
             _source(_DeterministicOnly, code)
 
         self.assertIn("tuple", str(ctx.exception).lower())
+
+
+class TestGeneratedRulesMatchTheDesign(unittest.TestCase):
+    """The generated rules are the agreed criteria, not new ones."""
+
+    def test_an_exact_copy_passes(self):
+        code = 'class Draft:\n    _validation_rules = ["a", "b"]\n'
+        self.assertIsNone(_validation_rules_error(code, ["a", "b"]))
+
+    def test_an_added_rule_is_named(self):
+        code = 'class Draft:\n    _validation_rules = ["a", "b"]\n'
+        error = _validation_rules_error(code, ["a"])
+        self.assertIsNotNone(error)
+        self.assertIn("added: b", error)
+
+    def test_a_missing_rule_is_named(self):
+        code = 'class Draft:\n    _validation_rules = ["a"]\n'
+        error = _validation_rules_error(code, ["a", "b"])
+        self.assertIsNotNone(error)
+        self.assertIn("missing: b", error)
+
+    def test_a_reordered_rule_is_named(self):
+        code = 'class Draft:\n    _validation_rules = ["b", "a"]\n'
+        error = _validation_rules_error(code, ["a", "b"])
+        self.assertIsNotNone(error)
+        self.assertIn("order or wording changed", error)
+
+    def test_a_placeholder_is_rejected(self):
+        code = (
+            "class Draft:\n"
+            '    _validation_rules = ["<each what_good_looks_like entry>"]\n'
+        )
+        error = _validation_rules_error(code, ["a"])
+        self.assertIsNotNone(error)
+        self.assertIn("added", error)
+
+    def test_no_rules_when_none_are_expected_passes(self):
+        self.assertIsNone(_validation_rules_error("class Draft:\n    pass\n", []))
+
+    def test_a_missing_list_is_named(self):
+        error = _validation_rules_error("class Draft:\n    pass\n", ["a"])
+        self.assertIsNotNone(error)
+        self.assertIn("missing: a", error)
+
+
+class TestPublicBaseModelImport(unittest.TestCase):
+    """The public import surface is a BaseModel source for the AST fallback."""
+
+    def test_llmvalidated_imported_from_chat_workflow_is_an_artifact(self):
+        code = (
+            "from __future__ import annotations\n"
+            "\n"
+            "from typing import ClassVar\n"
+            "\n"
+            "from pydantic import BaseModel, Field\n"
+            "\n"
+            "from chat_workflow import LLMValidated, atomic_workflow_step\n"
+            "\n"
+            "\n"
+            "class Draft(LLMValidated):\n"
+            "    \"\"\"A draft.\"\"\"\n"
+            "\n"
+            "    _validation_rules: ClassVar[list[str]] = [\"A rule\"]\n"
+            "    items: list[Item] = Field(\n"
+            "        default_factory=list, description=\"The items\"\n"
+            "    )\n"
+            "\n"
+            "    @atomic_workflow_step\n"
+            "    @classmethod\n"
+            "    def create(cls, notes: str) -> Draft:\n"
+            "        ...\n"
+            "\n"
+            "\n"
+            "class Item(BaseModel):\n"
+            "    \"\"\"A nested record.\"\"\"\n"
+            "\n"
+            "    description: str = Field(..., min_length=1)\n"
+        )
+
+        component = _source(_DeterministicOnly, code)
+
+        self.assertIn("class Draft", component.code)

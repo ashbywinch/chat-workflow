@@ -11,8 +11,9 @@ from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.rendering import Renderable
 
-from .component_domain_spec import ComponentDomainSpec
-from .component_structure import ComponentStructure
+from .component_spec import ComponentSpec
+from .models.deliverable import Deliverable
+from .models.process_definition import ProcessDefinition
 
 
 class ComponentInteractionContext(Renderable):
@@ -107,24 +108,31 @@ class ComponentInteractionContext(Renderable):
     @classmethod
     def generate_from_chat(
         cls,
-        domain_spec: Annotated[
-            ComponentDomainSpec,
+        requirements: Annotated[
+            ComponentSpec,
             (
-                "The domain specification — what the artifact means in the user's"
-                " world, its fields, and what makes it excellent"
+                "The component requirements — the artifact this assistant helps"
+                " the user create, its purpose, its scope, and who owns it"
             ),
         ],
-        structure: Annotated[
-            ComponentStructure,
-            ("The structural design — what fields and rules the artifact follows"),
+        analysis: Annotated[
+            ProcessDefinition,
+            "The process this component is part of — its steps and participants",
+        ],
+        outputs: Annotated[
+            list[Deliverable],
+            "What the user makes — the documents this work produces",
         ],
     ) -> ComponentInteractionContext:
-        """We are at the start of the design process of an AI assistant that
-        will help the user create artifacts of the type described in
-        domain_spec.
+        """We are designing an AI assistant that will help the user create the
+        artifact described in `requirements`, inside the process described in
+        `analysis`.
 
         Gather context about the user's needs, to provide a high level frame
-        around the work this assistant will do.
+        around the work this assistant will do. The answers shape the design
+        that follows: what the artifact must prioritise, where the assistant
+        should offer its expertise, the tone it should take, and the pain
+        points it should relieve.
 
         Start with an unstructured conversation about the high level context
         of their immediate need for help with this task. Don't get derailed

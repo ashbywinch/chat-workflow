@@ -8,7 +8,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from pydantic import BaseModel, Field
 from pydantic_ai.messages import ModelRequest
@@ -20,8 +20,14 @@ from chat_workflow import (
     Session,
     SessionLog,
 )
+from chat_workflow.confirmation import ConfirmationContext
 from chat_workflow.conversation_rules import NO_REPETITION
-from chat_workflow.transcript import entries, render, render_call_trace
+from chat_workflow.session import UserIO
+from chat_workflow.transcript import (
+    entries,
+    render_call_trace,
+    render_session_tree,
+)
 from chat_workflow.turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
 
 
@@ -147,7 +153,7 @@ def _looks_garbled(text: str) -> bool:
     return len(words) >= 5 and weird / len(words) > 0.4
 
 
-class AgentIO:
+class AgentIO(UserIO):
     """UserIO implementation backed by an LLM — plays a realistic user role.
 
     The user bot is a :class:`~chat_workflow.conversation.Conversation` with a
@@ -198,6 +204,7 @@ class AgentIO:
         """
         return self._conversation.messages
 
+    @override
     def display(self, message: str) -> None:
         """Capture what the workflow agent said."""
         self.outputs.append(message)
@@ -211,6 +218,7 @@ class AgentIO:
             if len(self._conversation.messages) > 16:
                 self._conversation.messages = self._conversation.messages[-16:]
 
+    @override
     def confirm(self) -> Confirmation:
         """Choose yes, or no with a reason, as a structured answer.
 
@@ -220,7 +228,7 @@ class AgentIO:
         conversation = Conversation(
             model=self.config.model,
             provider=self.config.provider,
-            prompt=self.persona_prompt,
+            prompt=self.persona_prompt + "\n\n" + ConfirmationContext.INSTRUCTIONS,
             output_type=Confirmation,
             messages=list(self._conversation.messages),
             api_base=self.config.api_base,
@@ -234,6 +242,7 @@ class AgentIO:
         turn = conversation.send(None)
         return turn.output
 
+    @override
     def prompt(self, label: str) -> str:
         """Generate the user's reply, resampling a corrupted completion.
 
@@ -383,36 +392,18 @@ def _jsonable(value: Any) -> Any:
 
 def format_transcript(
     session: Session,
-    result: Any = None,
     *,
     audience: str | None = None,
-    given: dict[str, Any] | None = None,
 ) -> str:
     """Render the session tree's transcript, or the subset a person saw.
 
     ``audience="user"`` keeps only the turns a person saw. ``None`` keeps the
     full audit view, including thinking, tool traffic and retry prompts.
-    ``given`` is the non-session context the step received; the judge needs it
-    to tell "you already told me" apart from "you said nothing".
     """
-    parts: list[str] = []
-    if given:
-        parts.append(
-            "[given]\n"
-            "Context the user already provided in earlier phases. It is "
-            "established fact, not something the assistant invented.\n"
-            + json.dumps(_jsonable(given), indent=2)
-        )
-    for item in session.walk():
-        text = render(
-            item.state.messages,
-            audience="user" if audience == "user" else "all",
-            result=result if item is session else item.state.final_result,
-            segments=item.state.segments,
-        )
-        if text:
-            parts.append(text)
-    return "\n---\n".join(parts)
+    return render_session_tree(
+        session,
+        audience="user" if audience == "user" else "all",
+    )
 
 
 def _has_conversation(session: Session) -> bool:
@@ -422,6 +413,26 @@ def _has_conversation(session: Session) -> bool:
         for item in session.walk()
         for kind, _ in entries(item.state.messages)
     )
+
+
+def save_success_transcript(
+    session: Session,
+    label: str,
+) -> Path | None:
+    """Write the full audit transcript of a passing run, when asked.
+
+    ``CHAT_WORKFLOW_SAVE_TRANSCRIPT`` is the explicit switch: the normal suite
+    does not write files on success. The transcript is the audit view —
+    thinking, tool traffic and framework corrections included — so a reader can
+    spot nonsense the judge's rules did not name.
+    """
+    if not os.environ.get("CHAT_WORKFLOW_SAVE_TRANSCRIPT"):
+        return None
+    outdir = _DEFAULT_TRANSCRIPT_DIR
+    outdir.mkdir(parents=True, exist_ok=True)
+    path = outdir / f"success-{label}-{int(time.time())}.txt"
+    path.write_text(render_session_tree(session))
+    return path
 
 
 # The judge's structured verdict is authoritative. A failure is a failure even
@@ -441,6 +452,8 @@ class RunRecord:
     provider: str | None = None
     tokens: int = 0
     duration_s: float | None = None
+    prompts: list[dict[str, Any]] | None = None
+    files: list[str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -455,22 +468,79 @@ class RunRecord:
             "tokens": self.tokens,
             "duration_s": self.duration_s,
             "transcript": self.transcript,
+            "prompts": self.prompts,
+            "files": self.files,
         }
 
 
+def _session_prompts(session: Session) -> list[dict[str, Any]]:
+    """The prompt each step sent, tagged with its attempt number."""
+    prompts: list[dict[str, Any]] = []
+    for item in session.walk():
+        attempts: dict[str | None, int] = {}
+        for call in item.state.calls:
+            if not call.prompt:
+                continue
+            attempts[call.step] = attempts.get(call.step, 0) + 1
+            prompts.append(
+                {
+                    "step": call.step,
+                    "attempt": attempts[call.step],
+                    "prompt": call.prompt,
+                }
+            )
+    return prompts
+
+
+def _session_files(session: Session) -> list[Path]:
+    """Every file a step wrote, in session order, including rejected files."""
+    files: list[Path] = []
+    for item in session.walk():
+        for call in item.state.calls:
+            candidates = [
+                *call.files,
+                getattr(call.output, "path", None),
+            ]
+            for path in candidates:
+                if isinstance(path, Path) and path not in files:
+                    files.append(path)
+    return files
+
+
 def _session_events(session: Session) -> list[dict[str, Any]]:
-    """Flatten the transcript of a session tree, tagging each entry."""
+    """Flatten the transcript, tagging each entry with its step and attempt."""
     events: list[dict[str, Any]] = []
     for item in session.walk():
-        for kind, text in entries(item.state.messages):
-            event: dict[str, Any] = {
-                "type": kind,
-                "content": text,
-                "session": item.id,
-            }
-            if item.title:
-                event["title"] = item.title
-            events.append(event)
+        segments = item.state.segments
+        calls = item.state.calls
+        attempts: dict[str | None, int] = {}
+        for index, message in enumerate(item.state.messages):
+            segment = next(
+                (entry for entry in segments if entry.start <= index < entry.end),
+                None,
+            )
+            step = (
+                calls[segment.call].step
+                if segment is not None and segment.call is not None
+                else None
+            )
+            attempt = None
+            if step:
+                attempts[step] = attempts.get(step, 0) + 1
+                attempt = attempts[step]
+            for kind, text in entries([message]):
+                event: dict[str, Any] = {
+                    "type": kind,
+                    "content": text,
+                    "session": item.id,
+                }
+                if step:
+                    event["step"] = step
+                if attempt is not None:
+                    event["attempt"] = attempt
+                if item.title:
+                    event["title"] = item.title
+                events.append(event)
     return events
 
 
@@ -481,7 +551,6 @@ def capture_on_failure(
     result: Any = None,
     judge_result: JudgeResult | None = None,
     started_at: float | None = None,
-    given: dict[str, Any] | None = None,
 ):
     """Write the run record and a human transcript when the block fails.
 
@@ -492,11 +561,19 @@ def capture_on_failure(
     try:
         yield
     except BaseException as exc:
-        transcript = format_transcript(session, result=result, given=given)
+        transcript = render_session_tree(session)
         env_dir = os.environ.get("CHAT_WORKFLOW_TRANSCRIPT_DIR")
         outdir = Path(env_dir) if env_dir else _DEFAULT_TRANSCRIPT_DIR
         outdir.mkdir(parents=True, exist_ok=True)
         ts = int(time.time())
+
+        files: list[str] = []
+        for path in _session_files(session):
+            if not path.exists():
+                continue
+            target = outdir / f"{label}-{ts}-{path.name}"
+            target.write_bytes(path.read_bytes())
+            files.append(target.name)
 
         record = RunRecord(
             test=label,
@@ -512,6 +589,8 @@ def capture_on_failure(
             provider=getattr(session.config, "provider", None),
             tokens=getattr(session.state.usage, "total_tokens", 0),
             duration_s=(time.time() - started_at) if started_at else None,
+            prompts=_session_prompts(session),
+            files=files,
         )
 
         tx_path = outdir / f"{label}-{ts}.txt"
@@ -562,6 +641,7 @@ def run_multi_turn_eval(
     judge: Callable = llm_judge,
     config: Config | None = None,
     test_name: str | None = None,
+    session: Session | None = None,
 ) -> Any:
     """Run a multi-turn workflow eval with an LLM user bot and optional LLM judge.
 
@@ -573,12 +653,18 @@ def run_multi_turn_eval(
         model_method: The @atomic_workflow or @composite_workflow classmethod to test
         method_kwargs: Keyword args to pass to model_method. The harness creates
             the root session and runs the step under the session budget.
-        user_persona: Persona prompt for the AgentIO user bot
+        user_persona: Persona prompt for the AgentIO user bot. Ignored when
+            ``session`` is supplied; the session already has its user channel.
         judge_rules: Dict mapping rule labels to descriptions.
             Defaults to DEFAULT_JUDGE_RULES.
         judge: The judge function. Callable[[dict[str, str], str, Config], JudgeResult].
             Defaults to llm_judge. Pass None to skip judging.
         config: Config instance. Defaults to make_config().
+        session: A consumer session to run in. When omitted, the harness
+            creates a root session with an ``AgentIO`` user bot. A supplied
+            session may be a child of the session that created the artifact;
+            the failure record is written at the tree's root, so it holds both
+            the artifact prompt and this conversation.
     """
     # The transcript and usage belong to the Session; no second token counter.
     config = config or make_config()
@@ -587,8 +673,6 @@ def run_multi_turn_eval(
     )
     judge_rules = {**step_rules, **(judge_rules or {})}
 
-    user_bot = AgentIO(persona_prompt=user_persona, config=config)
-
     # The harness owns the root session and passes it to the step; a session
     # in method_kwargs belongs to a prebuilt harness, not to this run.
     kwargs = {
@@ -596,15 +680,19 @@ def run_multi_turn_eval(
     }
     # A test's max_turns is the whole-session guard, not a step parameter.
     max_turns = kwargs.pop("max_turns", DEFAULT_SESSION_MAX_TURNS)
-    given = {
-        key: value
-        for key, value in kwargs.items()
-        if value is not None
-    }
 
-    # Create session — state.messages records the conversation.
-    session = make_tools(user_bot, config=config)
-    session.budget = TurnBudget(max_turns)
+    if session is None:
+        user_bot = AgentIO(persona_prompt=user_persona, config=config)
+        session = make_tools(user_bot, config=config)
+        session.budget = TurnBudget(max_turns)
+    elif session.budget is None:
+        session.budget = TurnBudget(max_turns)
+
+    # The record is the whole tree: a generated conversation may be a child of
+    # the session that created the artifact, and the failure must show both.
+    record_session = session
+    while record_session.parent is not None:
+        record_session = record_session.parent
 
     # Auto-detect unittest test method name from call stack if not provided.
     # Do this before running so failure labels are useful.
@@ -638,10 +726,9 @@ def run_multi_turn_eval(
             result = run_step(session=session)
     except BaseException as exc:
         with capture_on_failure(
-            session,
+            record_session,
             label=test_name or "conversation",
             started_at=started_at,
-            given=given,
         ):
             if isinstance(exc, Exception):
                 raise AssertionError(f"[workflow failed] {exc}") from exc
@@ -649,10 +736,9 @@ def run_multi_turn_eval(
 
     if result is None:
         with capture_on_failure(
-            session,
+            record_session,
             label=test_name or "conversation",
             started_at=started_at,
-            given=given,
         ):
             raise AssertionError("[no typed result] workflow returned None")
 
@@ -676,22 +762,19 @@ def run_multi_turn_eval(
 
     if not _has_conversation(session):
         with capture_on_failure(
-            session,
+            record_session,
             label=test_name or "conversation",
             result=result,
             started_at=started_at,
-            given=given,
         ):
             raise AssertionError(
                 "[no conversation] workflow returned a result without any "
                 "assistant/user turns"
             )
 
-    transcript = format_transcript(session, result=result, given=given)
     judge_transcript = render_call_trace(
         session,
         result=result,
-        given=given,
         title=model_method.__name__,
     )
 
@@ -705,13 +788,12 @@ def run_multi_turn_eval(
         judge_result = judged
         if len(judged.verdicts) != len(judge_rules):
             with capture_on_failure(
-                session,
+                record_session,
                 label=test_name or "conversation",
                 result=result,
                 judge_result=judge_result,
                 started_at=started_at,
-                given=given,
-            ):
+                ):
                 raise AssertionError(
                     "[judge malformed] expected "
                     f"{len(judge_rules)} verdicts, got {len(judged.verdicts)}"
@@ -721,20 +803,15 @@ def run_multi_turn_eval(
         ]
 
     # Save the human transcript on success too when env var is set
-    if os.environ.get("CHAT_WORKFLOW_SAVE_TRANSCRIPT"):
-        outdir = _DEFAULT_TRANSCRIPT_DIR
-        outdir.mkdir(parents=True, exist_ok=True)
-        tx_path = outdir / f"success-{test_name or 'conversation'}-{int(time.time())}.txt"
-        tx_path.write_text(transcript)
+    save_success_transcript(record_session, test_name or "conversation")
 
     if failures:
         with capture_on_failure(
-            session,
+            record_session,
             label=test_name or "conversation",
             result=result,
             judge_result=judge_result,
             started_at=started_at,
-            given=given,
         ):
             raise AssertionError(
                 f"[judge failed] {len(failures)}/{len(judge_rules)} rules failed:\n"

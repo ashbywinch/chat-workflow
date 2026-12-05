@@ -1,343 +1,148 @@
-"""Tests for WorkflowSpec._generate_diagram and the diagram contract."""
+"""The deterministic diagram and the assembled spec.
+
+The diagram is a projection of the record, not a model-authored artifact: the
+same interface always produces the same picture. These tests decide the
+renderer and the assembly, not a text contract.
+"""
 
 import unittest
+from pathlib import Path
 
-from chat_workflow.exceptions import ValidationError
+from pyfakefs.fake_filesystem_unittest import Patcher
+
 from workflows.workflow.component_spec import ComponentSpec
-from workflows.workflow.models import Deliverable, Resource
+from workflows.workflow.models import Deliverable, ProcessDefinition, Resource
 from workflows.workflow.workflow_spec import (
+    WorkflowDesign,
     WorkflowSpec,
-    _repair_diagram_outcome,
-    _validate_diagram_structure,
+    _primary_output,
+    _workflow_name,
 )
 
 
-def _make_components() -> list[ComponentSpec]:
+def _components() -> list[ComponentSpec]:
     return [
         ComponentSpec(
-            name="Order",
-            purpose="Manage orders",
-            scope_description="Manage orders",
-            required_inputs=["Details"],
-            document="a report",
-            owner_role="Owner",
+            name="Meeting Notes",
+            purpose="Capture the raw notes.",
+            scope_description="Not the minutes.",
+            required_inputs=["Raw notes"],
+            steps=["Take meeting notes"],
+            document="raw meeting notes",
+            owner_role="Note Taker",
         ),
         ComponentSpec(
-            name="Warehouse",
-            purpose="Store orders",
-            scope_description="Store orders",
-            required_inputs=["Items"],
-            document="a report",
-            owner_role="Owner",
+            name="Meeting Minutes",
+            purpose="Write the minutes.",
+            scope_description="Not the agenda.",
+            required_inputs=["Raw notes"],
+            steps=["Write the minutes", "Review the minutes"],
+            document="meeting minutes",
+            owner_role="Note Taker",
         ),
     ]
 
 
-def _make_inputs() -> list[Resource]:
-    return [
-        Resource(
-            source="Customer",
-            format="JSON",
-            validation_criteria="Must have items",
-        )
-    ]
+def _analysis() -> ProcessDefinition:
+    return ProcessDefinition(
+        steps=["Take meeting notes", "Write the minutes", "Review the minutes"],
+        orchestrating_component="Note Taker",
+        participants=["Note Taker", "Meeting Attendees"],
+    )
 
 
-def _make_outputs() -> list[Deliverable]:
+def _inputs() -> list[Resource]:
+    return [Resource(source="Note Taker", format="Raw notes")]
+
+
+def _outputs() -> list[Deliverable]:
     return [
         Deliverable(
-            name="Test",
-            description="Test",
-            consumer="Inventory",
-            format="Event",
-            success_criteria="Items reserved",
-            integration_points="API",
-            storage_requirements="DB",
+            name="Meeting Minutes",
+            description="The record of the meeting.",
+            consumer="Meeting Attendees",
+            format="A document",
+            success_criteria="Every decision has an owner.",
+            integration_points="They receive it by email.",
+            storage_requirements="Shared drive",
         )
     ]
 
 
+def _diagram() -> str:
+    return WorkflowDesign(None, _components(), _inputs(), _outputs()).render_diagram()
 
-class TestDiagramStructure(unittest.TestCase):
-    """The diagram's mechanical contract, with the repair in the message."""
 
-    def _check(self, diagram: str) -> None:
-        _validate_diagram_structure(
-            diagram, _make_components(), _make_outputs(), _make_inputs()
+class TestRenderer(unittest.TestCase):
+    def test_it_is_a_multiline_sequence_diagram(self):
+        diagram = _diagram()
+
+        self.assertTrue(diagram.startswith("sequenceDiagram\n"))
+        self.assertIn('participant', diagram)
+        self.assertIn("Take meeting notes", diagram)
+        self.assertIn("Write the minutes", diagram)
+        self.assertIn('participant MeetingMinutes as "Meeting Minutes"', diagram)
+        self.assertIn('participant Input1 as "Note Taker"', diagram)
+        self.assertIn('participant Consumer1 as "Meeting Attendees"', diagram)
+
+    def test_the_final_arrow_is_the_outcome_to_the_consumer(self):
+        diagram = _diagram()
+
+        self.assertIn("Send the final Meeting Minutes", diagram)
+        self.assertIn('as "Meeting Attendees"', diagram)
+
+    def test_the_same_record_renders_the_same_diagram(self):
+        self.assertEqual(_diagram(), _diagram())
+
+    def test_an_interface_without_outputs_still_shows_the_flow(self):
+        diagram = WorkflowDesign(None, _components(), [], []).render_diagram()
+
+        self.assertIn("Write the minutes", diagram)
+        self.assertNotIn("Send the final", diagram)
+
+
+class TestAssembly(unittest.TestCase):
+    def test_the_spec_copies_the_records_and_renders_the_diagram(self):
+        spec = WorkflowSpec.assemble(
+            analysis=_analysis(),
+            components=_components(),
+            inputs=_inputs(),
+            outputs=_outputs(),
         )
 
-    def test_a_complete_diagram_passes(self):
-        self._check(
-            "sequenceDiagram\n"
-            'participant Order as "Order"\n'
-            'participant Inventory as "Inventory"\n'
-            "Order->>Inventory: reservation\n"
-            "Inventory-->>Order: confirmed\n"
-            "alt item unavailable\n"
-            "Order->>Inventory: backorder\n"
-            "else available\n"
-            "Order->>Inventory: confirm\n"
-            "end\n"
-            "Order->>Inventory: outcome"
+        self.assertEqual(spec.analysis, _analysis())
+        self.assertEqual(spec.inputs, _inputs())
+        self.assertEqual(spec.outputs, _outputs())
+        self.assertEqual(spec.components, _components())
+        self.assertEqual(spec.diagram, _diagram())
+
+    def test_the_name_is_the_primary_artifact(self):
+        self.assertEqual(_workflow_name(_outputs(), _analysis()), "Meeting Minutes Workflow")
+
+    def test_the_primary_output_prefers_the_external_consumer(self):
+        outputs = [
+            {"name": "Private Notes", "consumer": "You"},
+            {"name": "Meeting Minutes", "consumer": "Meeting Attendees"},
+        ]
+        self.assertEqual(
+            _primary_output(outputs, _components()),
+            ("Meeting Minutes", "Meeting Attendees"),
         )
 
-    def test_a_long_message_needs_a_break(self):
-        with self.assertRaises(ValidationError) as ctx:
-            self._check(
-                "sequenceDiagram\n"
-                'participant Order as "Order"\n'
-                'participant Inventory as "Inventory"\n'
-                "Order->>Inventory: a message that is clearly far too long to fit on one line of the diagram\n"
-                "Inventory-->>Order: ack\n"
-                "opt may happen\n"
-                "Order->>Inventory: more\n"
-                "end\n"
-                "Order->>Inventory: outcome"
-            )
-
-        self.assertIn("<br/>", str(ctx.exception))
-
-    def test_a_missing_return_flow_names_the_repair(self):
-        with self.assertRaises(ValidationError) as ctx:
-            self._check(
-                "sequenceDiagram\n"
-                'participant Order as "Order"\n'
-                'participant Warehouse as "Warehouse"\n'
-                'participant Inventory as "Inventory"\n'
-                "alt choice\n"
-                "Order->>Warehouse: one\n"
-                "else other\n"
-                "Order->>Warehouse: two\n"
-                "end\n"
-                "Order->>Inventory: outcome"
-            )
-
-        self.assertIn("return flow", str(ctx.exception))
-
-    def test_a_return_flow_after_the_outcome_names_the_order(self):
-        with self.assertRaises(ValidationError) as ctx:
-            self._check(
-                "sequenceDiagram\n"
-                'participant Order as "Order"\n'
-                'participant Inventory as "Inventory"\n'
-                "Order->>Inventory: outcome\n"
-                "Inventory-->>Order: ack\n"
-                "opt may happen\n"
-                "Order->>Inventory: more\n"
-                "end\n"
-                "Inventory-->>Order: ack again"
-            )
-
-        self.assertIn("before the outcome", str(ctx.exception))
-
-    def test_a_self_loop_outcome_names_the_repair(self):
-        with self.assertRaises(ValidationError) as ctx:
-            self._check(
-                "sequenceDiagram\n"
-                'participant Order as "Order"\n'
-                'participant Inventory as "Inventory"\n'
-                "Order->>Inventory: start\n"
-                "Inventory-->>Order: ack\n"
-                "opt may happen\n"
-                "Order->>Inventory: more\n"
-                "end\n"
-                "Order->>Order: done"
-            )
-
-        self.assertIn("self-loop", str(ctx.exception))
-
-    def test_the_outcome_goes_to_the_consumer(self):
-        with self.assertRaises(ValidationError) as ctx:
-            self._check(
-                "sequenceDiagram\n"
-                'participant Order as "Order"\n'
-                'participant Inventory as "Inventory"\n'
-                "Order->>Inventory: start\n"
-                "Inventory-->>Order: ack\n"
-                "opt may happen\n"
-                "Order->>Inventory: more\n"
-                "end\n"
-                "Inventory->>Order: done"
-            )
-
-        self.assertIn("consumer", str(ctx.exception))
-
-    def test_a_missing_decision_point_names_the_repair(self):
-        with self.assertRaises(ValidationError) as ctx:
-            self._check(
-                "sequenceDiagram\n"
-                'participant Order as "Order"\n'
-                'participant Inventory as "Inventory"\n'
-                "Order->>Inventory: start\n"
-                "Inventory-->>Order: ack"
-            )
-
-        self.assertIn("decision point", str(ctx.exception))
-
-    def test_an_undeclared_participant_names_it(self):
-        with self.assertRaises(ValidationError) as ctx:
-            self._check(
-                "sequenceDiagram\n"
-                'participant Order as "Order"\n'
-                "opt may happen\n"
-                "Order->>Ghost: start\n"
-                "end"
-            )
-
-        self.assertIn("Ghost", str(ctx.exception))
-        self.assertIn("not declared", str(ctx.exception))
-
-    def test_a_consumer_may_be_shortened(self):
-        outputs = _make_outputs()
-        outputs[0] = outputs[0].model_copy(
-            update={"consumer": "Meeting attendees and absent invitees"}
+    # lucidlint: ignore fakefs Patcher is used in this test; the detector scans the method, not the context manager
+    def test_the_diagram_is_materialized(self):
+        spec = WorkflowSpec.assemble(
+            analysis=_analysis(),
+            components=_components(),
+            inputs=_inputs(),
+            outputs=_outputs(),
         )
-        _validate_diagram_structure(
-            "sequenceDiagram\n"
-            'participant Order as "Order"\n'
-            'participant Attendees as "Meeting attendees"\n'
-            "Order->>Attendees: start\n"
-            "Attendees-->>Order: ack\n"
-            "opt may happen\n"
-            "Order->>Attendees: more\n"
-            "end\n"
-            "Order->>Attendees: outcome",
-            _make_components(),
-            outputs,
-            _make_inputs(),
-        )
-
-    def test_a_single_word_consumer_may_be_shortened(self):
-        outputs = _make_outputs()
-        outputs[0] = outputs[0].model_copy(update={"consumer": "My team"})
-        _validate_diagram_structure(
-            "sequenceDiagram\n"
-            'participant Order as "Order"\n'
-            'participant Team as "Team"\n'
-            "Order->>Team: start\n"
-            "Team-->>Order: ack\n"
-            "opt may happen\n"
-            "Order->>Team: more\n"
-            "end\n"
-            "Order->>Team: outcome",
-            _make_components(),
-            outputs,
-            _make_inputs(),
-        )
-
-    def test_a_consumer_with_punctuation_matches_its_prefix(self):
-        outputs = _make_outputs()
-        outputs[0] = outputs[0].model_copy(
-            update={"consumer": "Meeting attendees, who use the action items"}
-        )
-        _validate_diagram_structure(
-            "sequenceDiagram\n"
-            'participant Order as "Order"\n'
-            'participant Attendees as "Meeting attendees"\n'
-            "Order->>Attendees: start\n"
-            "Attendees-->>Order: ack\n"
-            "opt may happen\n"
-            "Order->>Attendees: more\n"
-            "end\n"
-            "Order->>Attendees: outcome",
-            _make_components(),
-            outputs,
-            _make_inputs(),
-        )
-
-    def test_a_consumer_with_a_possessive_matches_its_party(self):
-        outputs = _make_outputs()
-        outputs[0] = outputs[0].model_copy(
-            update={"consumer": "meeting attendees and my boss"}
-        )
-        _validate_diagram_structure(
-            "sequenceDiagram\n"
-            'participant Order as "Order"\n'
-            'participant AttendeesAndBoss as "Meeting Attendees and Boss"\n'
-            "Order->>AttendeesAndBoss: start\n"
-            "opt may happen\n"
-            "Order->>AttendeesAndBoss: more\n"
-            "end\n"
-            "Order->>AttendeesAndBoss: outcome",
-            _make_components(),
-            outputs,
-            _make_inputs(),
-        )
-
-    def test_a_participant_outside_the_record_names_the_known_ones(self):
-        with self.assertRaises(ValidationError) as ctx:
-            self._check(
-                "sequenceDiagram\n"
-                'participant Ghost as "Ghost"\n'
-                'participant Order as "Order"\n'
-                "Ghost->>Order: start\n"
-                "Order-->>Ghost: ack\n"
-                "opt may happen\n"
-                "Ghost->>Order: more\n"
-                "end\n"
-                "Ghost->>Order: outcome"
-            )
-
-        self.assertIn("Ghost", str(ctx.exception))
-        self.assertIn("not a component", str(ctx.exception))
-
-
-class TestDiagramRepair(unittest.TestCase):
-    """The final arrow is mechanical; the framework fixes its shape."""
-
-    def test_a_self_loop_outcome_is_repaired_to_the_consumer(self):
-        diagram = (
-            "sequenceDiagram\n"
-            'participant Order as "Order"\n'
-            'participant Inventory as "Inventory"\n'
-            "Order->>Order: start\n"
-            "Inventory-->>Order: ack\n"
-            "opt may happen\n"
-            "Order->>Order: more\n"
-            "end\n"
-            "Order->>Order: done"
-        )
-
-        repaired = _repair_diagram_outcome(diagram, _make_outputs())
-
-        self.assertIn("Order->>Inventory: Send the final Test", repaired)
-        _validate_diagram_structure(
-            repaired, _make_components(), _make_outputs(), _make_inputs()
-        )
-
-    def test_the_model_repairs_the_outcome_before_validation(self):
-        # The judge is switched off at its documented seam; the repair, not
-        # the judgement, is the subject.
-        original = WorkflowSpec._skip_llm_validation
-        WorkflowSpec._skip_llm_validation = True
-        self.addCleanup(setattr, WorkflowSpec, "_skip_llm_validation", original)
-
-        diagram = (
-            "sequenceDiagram\n"
-            'participant Order as "Order"\n'
-            'participant Inventory as "Inventory"\n'
-            "Order->>Order: start\n"
-            "Inventory-->>Order: ack\n"
-            "opt may happen\n"
-            "Order->>Order: more\n"
-            "end\n"
-            "Order->>Order: done"
-        )
-
-        spec = WorkflowSpec.model_validate(
-            {
-                "name": "Test Workflow",
-                "diagram": diagram,
-                "inputs": [item.model_dump() for item in _make_inputs()],
-                "outputs": [item.model_dump() for item in _make_outputs()],
-                "components": [item.model_dump() for item in _make_components()],
-                "architectural_validation": "One owner, one artifact.",
-            }
-        )
-
-        self.assertIn("Order->>Inventory: Send the final Test", spec.diagram)
-
-
+        with Patcher():
+            spec.materialize_blobs(Path("/workflows"))
+            path = spec.get_blob_path("diagram")
+            self.assertIsNotNone(path)
+            self.assertEqual(path.suffix, ".mmd")
+            self.assertIn("sequenceDiagram", path.read_text())
 
 
 if __name__ == "__main__":

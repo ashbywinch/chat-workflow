@@ -13,12 +13,33 @@ input to a step tests the wrong thing.
 
 from __future__ import annotations
 
+from workflows.workflow.component_interaction_context import (
+    ComponentInteractionContext,
+)
 from workflows.workflow.component_spec import ComponentSpec
+from workflows.workflow.component_structure import ComponentStructure
 from workflows.workflow.models import (
     Deliverable,
     ProcessDefinition,
     Resource,
 )
+from workflows.workflow.struct_field import StructField
+
+
+def minutes_interaction_context() -> ComponentInteractionContext:
+    """What the note-taker wants the assistant to prioritise and avoid."""
+    return ComponentInteractionContext(
+        must_prioritize=[
+            "Capture every decision with its rationale, not only the decision.",
+        ],
+        auto_suggest=[
+            "Propose action-item owners and due dates from what was discussed.",
+        ],
+        tone_preference="Plain, direct, and brief.",
+        user_pain_points=[
+            "Sketchy notes lose the reason behind a decision.",
+        ],
+    )
 
 
 def meeting_minutes_deliverable() -> Deliverable:
@@ -46,10 +67,6 @@ def meeting_notes_resource() -> Resource:
     return Resource(
         source="Note Taker",
         format="Free-text notes",
-        validation_criteria=(
-            "Contains the meeting date, the attendee list, and at least one "
-            "discussion topic."
-        ),
     )
 
 
@@ -58,9 +75,6 @@ def family_dietary_preferences() -> Resource:
         source="Family members",
         format="List of dietary preferences",
         dependencies=[],
-        validation_criteria=(
-            "Lists every dietary restriction for each family member by name."
-        ),
     )
 
 
@@ -141,6 +155,123 @@ def weekly_meal_plan_spec() -> ComponentSpec:
         document="a report",
         owner_role="Home Cook (You)",
         incidental_notes="",
+    )
+
+
+def minutes_draft_structure() -> ComponentStructure:
+    """The structure a MinutesDraft design produces, including its task record."""
+    return ComponentStructure(
+        description=(
+            "Structured meeting minutes that capture what happened, decisions "
+            "made, and action items assigned"
+        ),
+        fields=[
+            StructField(
+                name="meeting_date",
+                type_expr="str",
+                field_type_hint="date",
+                field_description="When the meeting took place",
+                field_def_kwargs={
+                    "description": "When the meeting took place",
+                    "min_length": "1",
+                },
+            ),
+            StructField(
+                name="attendees",
+                type_expr="list[str]",
+                field_type_hint="list of person names",
+                field_description="People who attended the meeting",
+                field_def_kwargs={
+                    "description": "People who attended the meeting",
+                    "min_length": "1",
+                },
+            ),
+            StructField(
+                name="key_decisions",
+                type_expr="list[str]",
+                field_type_hint="list of decision descriptions",
+                field_description="Important decisions made during the meeting",
+                field_def_kwargs={
+                    "description": "Important decisions made during the meeting",
+                    "min_length": "1",
+                },
+            ),
+            StructField(
+                name="action_items",
+                type_expr="list[ActionItem]",
+                field_type_hint=(
+                    "list of action items (description, owner, due date, status)"
+                ),
+                field_description="Action items with owners and due dates",
+                field_def_kwargs={
+                    "description": (
+                        "Action items with owners and due dates; each has a "
+                        "description, an owner, a due date, and a status"
+                    ),
+                    "min_length": "1",
+                },
+            ),
+            StructField(
+                name="next_meeting_date",
+                type_expr="str | None",
+                field_type_hint="optional date",
+                field_description="Date of the next meeting, if scheduled",
+                field_def_kwargs={
+                    "description": "Date of the next meeting, if scheduled",
+                    "default": "None",
+                },
+            ),
+        ],
+        nested_models=[
+            ComponentStructure(
+                name="ActionItem",
+                description="A task assigned during the meeting.",
+                base_class="BaseModel",
+                fields=[
+                    StructField(
+                        name="description",
+                        type_expr="str",
+                        field_type_hint="what needs to be done",
+                        field_description="What needs to be done",
+                        field_def_kwargs={
+                            "description": "What needs to be done",
+                            "min_length": "1",
+                        },
+                    ),
+                    StructField(
+                        name="owner",
+                        type_expr="str",
+                        field_type_hint="person responsible",
+                        field_description="Who is responsible",
+                        field_def_kwargs={
+                            "description": "Who is responsible",
+                            "min_length": "1",
+                        },
+                    ),
+                    StructField(
+                        name="due_date",
+                        type_expr="str",
+                        field_type_hint="when it is due",
+                        field_description="When it is due",
+                        field_def_kwargs={
+                            "description": "When it is due",
+                            "min_length": "1",
+                        },
+                    ),
+                    StructField(
+                        name="status",
+                        type_expr="str",
+                        field_type_hint="whether it is open or done",
+                        field_description="Whether the item is open or done",
+                        field_def_kwargs={
+                            "description": "Whether the item is open or done",
+                            "min_length": "1",
+                        },
+                    ),
+                ],
+            )
+        ],
+        extra_imports=["from pydantic import BaseModel"],
     )
 
 

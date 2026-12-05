@@ -15,6 +15,7 @@ from .atomic_workflow_config import AtomicWorkflowConfig
 from .confirmation import ConfirmationContext
 from .conversation import Conversation
 from .conversation_rules import DEFAULT_RULES as _DEFAULT_CONVERSATION_RULES
+from .conversation_rules import RETRY_POLICY
 from .exceptions import AtomicWorkflowFailedError
 from .file_artifact import FileArtifact, FileOutput, FileResult
 from .models import AgentAnswer, FinalAnswer, Success, TurnResult
@@ -122,6 +123,7 @@ def _build_prompt(
     return_type: Any,
     conversation_rules: dict[str, str],
     chat: bool,
+    chat_on_retry: bool = False,
     file_output: FileOutput | None = None,
 ) -> str:
     """Build the step's prompt from the step and its rules.
@@ -165,6 +167,9 @@ def _build_prompt(
     if validation_section:
         sections.append(validation_section)
 
+    if chat and chat_on_retry:
+        sections.append(RETRY_POLICY)
+
     if file_output is None:
         sections.extend(_turn_policy_sections(chat, return_type))
 
@@ -175,14 +180,15 @@ def _opening_section() -> str:
     """The start-of-step instruction; the step's docstring chooses the move."""
     return (
         "## Start of the step\n"
-        "Say in one sentence what this step is doing and why. Then make "
-        "your first substantive move: state what you can already see from the "
-        "inputs as fact — do not turn it into a question. If you still need "
-        "something, ask only the one question the step needs. Do not ask the "
-        "user to name a thing the inputs already name, and do not ask them to "
-        "supply or confirm something the inputs already contain. Do not return "
-        "the complete result in the first response unless the inputs already "
-        "contain all of it and the user has confirmed it."
+        "Your first turn has one substantive move: say in one sentence what "
+        "this step is doing and why — what it turns the inputs into — and then "
+        "state what you can already see from the inputs as fact. Do not turn "
+        "either part into a question. If you still need something, ask only "
+        "the one question the step needs. Do not ask the user to name a thing "
+        "the inputs already name, and do not ask them to supply or confirm "
+        "something the inputs already contain. Do not return the complete "
+        "result in the first response unless the inputs already contain all "
+        "of it and the user has confirmed it."
     )
 
 
@@ -269,6 +275,7 @@ def _setup_atomic_workflow(
     step_inputs: dict[str, Any] | None = None,  # lucidlint: ignore record-shape the step's inputs are its parameters
     confirmation: ConfirmationContext | None = None,
     file_output: FileOutput | None = None,
+    chat_on_retry: bool = False,
 ) -> AtomicWorkflow:
     """Create and configure an AtomicWorkflow on the session's transcript.
 
@@ -289,10 +296,10 @@ def _setup_atomic_workflow(
         final_output_type = FinalAnswer[actual_return_type]
     step_tools = list(tools)
     if file_output is not None:
-        if file_output.transport == "tool":
-            step_tools.append(file_output.tool())
         if file_output.artifact_type.mode == "text":
-            step_tools.append(file_output.editor_tool())
+            step_tools.extend(file_output.editor_tools())
+        elif file_output.transport == "tool":
+            step_tools.append(file_output.tool())
 
     conversation = Conversation(
         model=session.config.model,
@@ -312,6 +319,13 @@ def _setup_atomic_workflow(
             sys.maxsize
             if file_output is not None
             else getattr(session.config, "max_retries", 2)
+        ),
+        # A tool-written file's final message is a completion signal; an empty
+        # message is not "no answer" when the file on disk is the result.
+        unusable_resends=(
+            0
+            if file_output is not None and file_output.transport == "tool"
+            else 1
         ),
         transport_retries=getattr(session.config, "max_retries", 2),
         timeout_seconds=session.config.request_timeout_seconds,
@@ -362,6 +376,7 @@ def _setup_atomic_workflow(
             confirmation=confirmation,
             file_output=file_output,
             file_result=file_step.result if file_step else None,
+            chat_on_retry=chat_on_retry,
         ),
         chat=chat,
     )
@@ -384,6 +399,7 @@ def atomic_workflow(
     # lucidlint: ignore record-shape the pairs come from the shared rule catalogue
     conversation_validation_rules: list[tuple[str, str]] | None = None,
     chat: bool = True,
+    chat_on_retry: bool = False,
     result_validator: Callable[[Any, dict[str, Any]], str | None] | None = None,
 ) -> Callable[..., Any]:
     """Auto-orchestrates an LLM atomic workflow using its docstring as system prompt.
@@ -403,7 +419,16 @@ def atomic_workflow(
     and returns the error the model must correct, or None. The error is fed
     back as a framework turn; the wrong draft is never shown.
 
+    ``chat_on_retry`` (default off) lets a chat-on step repair a rejected
+    result in the conversation: it either fixes the result and resubmits, or
+    asks the user for the one missing fact. A step without it ends on the
+    rejection.
     """
+    if chat_on_retry and not chat:
+        raise TypeError(
+            "chat_on_retry requires a chat-on step: a chat-off step has no "
+            "user to ask."
+        )
     author_rules = conversation_validation_rules or []
     merged_rules: dict[str, str] = dict(_DEFAULT_CONVERSATION_RULES)
     for label, description in author_rules:
@@ -447,6 +472,7 @@ def atomic_workflow(
                 return_type=actual_return_type,
                 conversation_rules=merged_rules,
                 chat=chat,
+                chat_on_retry=chat_on_retry,
                 file_output=file_output,
             )
             if getattr(session, "budget", None) is None:
@@ -457,6 +483,8 @@ def atomic_workflow(
             if debug is None and session.config.debug:
                 debug = StreamingDebug()
 
+            step_inputs = dict(kwargs)
+
             workflow = _setup_atomic_workflow(
                 prompt,
                 actual_return_type,
@@ -465,8 +493,8 @@ def atomic_workflow(
                 chat=chat,
                 tools=tools,
                 deps=deps,
-                step_name=f.__name__,
-                step_inputs=dict(kwargs),
+                step_name=f.__qualname__,
+                step_inputs=step_inputs,
                 confirmation=ConfirmationContext(
                     io=session.device,
                     confirmed=session.state.confirmed,
@@ -474,10 +502,19 @@ def atomic_workflow(
                     result_type=actual_return_type,
                 ),
                 file_output=file_output,
+                chat_on_retry=chat_on_retry,
             )
             _attach_result_validator(
                 workflow,
                 result_validator=result_validator,
+            )
+            # Open the frame immediately before the turn loop, so a setup
+            # failure leaves no dangling call. The loop's own recorder closes
+            # it; a depth-0 call becomes the session's result.
+            session.state.open_call(
+                step=f.__qualname__,
+                inputs=step_inputs,
+                chat=chat,
             )
             result = session._run_atomic(workflow=workflow, chat=chat)
             state.initial_result = result
@@ -501,6 +538,12 @@ def atomic_workflow(
     return _decorator
 
 
+# A composite's own inputs are the business parameters it was called with.
+# Filesystem targets and the session are plumbing: they shape where the run
+# writes, not what the run was asked to make.
+_COMPOSITE_PLUMBING = frozenset({"session", "output_dir", "cwd"})
+
+
 def composite_workflow(func: Callable[..., Any]) -> Callable[..., Any]:
     """Passes through to the wrapped function. Caller must provide ``session=``."""
 
@@ -512,7 +555,25 @@ def composite_workflow(func: Callable[..., Any]) -> Callable[..., Any]:
         if session is not None:
             if getattr(session, "budget", None) is None:
                 session.budget = TurnBudget(DEFAULT_SESSION_MAX_TURNS)
-            return raw_func(*args, **kwargs)
+            # A composite is a call like any other; it just owns its turns in
+            # the gaps between the calls it makes. A depth-0 call becomes the
+            # session's result; a nested one leaves that to its root.
+            index = session.state.open_call(
+                step=raw_func.__qualname__,
+                inputs={
+                    key: value
+                    for key, value in kwargs.items()
+                    if key not in _COMPOSITE_PLUMBING
+                },
+                chat=True,
+            )
+            try:
+                result = raw_func(*args, **kwargs)
+            except BaseException:  # lucidlint: ignore broad-except close the frame first
+                session.state.close_call(index, output=None)
+                raise
+            session.state.close_call(index, output=result)
+            return result
 
         raise TypeError(
             f"Composite workflow '{raw_func.__name__}' requires 'session' parameter"

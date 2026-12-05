@@ -62,6 +62,19 @@ class _StructuredReport(TextFileArtifact):
         return None
 
 
+class _ToolReport(TextFileArtifact):
+    extension = ".md"
+    media_type = "text/markdown"
+    transport = "tool"
+
+    @classmethod
+    @override
+    def validate_content(cls, content: str | bytes) -> str | None:
+        if not str(content).lstrip().startswith("# "):
+            return "The report must start with a heading (# ...)."
+        return None
+
+
 @atomic_workflow(chat=False)
 def write_report(
     topic: str,
@@ -81,6 +94,36 @@ def write_structured_report(
     output_path: Path,
 ) -> _StructuredReport:
     """Write one short report about {topic}. Return the content."""
+    ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
+
+
+@atomic_workflow(chat=False)
+def write_tool_report(
+    topic: str,
+    *,
+    session: Session,
+    output_path: Path,
+) -> _ToolReport:
+    """Write one short report about {topic}. Create the file with the tools."""
+    ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
+
+
+def _mentions_topic(artifact: _Report, inputs: dict[str, object]) -> str | None:
+    """A step-owned check: the report must mention the topic it was given."""
+    topic = inputs.get("topic")
+    if not isinstance(topic, str) or topic in artifact.text:
+        return None
+    return f"The report must mention '{topic}'."
+
+
+@atomic_workflow(chat=False, result_validator=_mentions_topic)
+def write_topic_report(
+    topic: str,
+    *,
+    session: Session,
+    output_path: Path,
+) -> _Report:
+    """Write one short report about {topic}. Return only the file content."""
     ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 
@@ -160,6 +203,92 @@ class TestFileStep(unittest.TestCase):
 
             self.assertEqual(result.text, "# Good.\n")
 
+    def test_a_step_result_validator_runs_on_a_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.md"
+            session = _session(
+                [
+                    "# A report about something else.\n",
+                    "# A report about the weather.\n",
+                ]
+            )
+
+            result = write_topic_report(
+                topic="the weather", session=session, output_path=path
+            )
+
+            self.assertEqual(result.text, "# A report about the weather.\n")
+            record = render(session.state.messages, audience="all")
+            self.assertIn("The report must mention 'the weather'", record)
+
+    def test_a_file_step_gives_failure_one_turn(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.md"
+            session = _session(
+                [
+                    {"intent": "failure", "message": "I cannot write it."},
+                    {"intent": "success", "result": {"content": "# Good.\n"}},
+                ]
+            )
+
+            result = write_structured_report(
+                topic="the weather", session=session, output_path=path
+            )
+
+            self.assertEqual(result.text, "# Good.\n")
+            record = render(session.state.messages, audience="all")
+            self.assertIn("You returned failure", record)
+
+    def test_a_tool_file_is_the_file_on_disk_not_the_final_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.md"
+            session = _session(
+                [
+                    ModelResponse(
+                        parts=[
+                            ToolCallPart(
+                                tool_name="create_file",
+                                args={"file_text": "# A tool report.\n"},
+                            )
+                        ]
+                    ),
+                    "done",
+                ]
+            )
+
+            result = write_tool_report(
+                topic="the weather", session=session, output_path=path
+            )
+
+            self.assertEqual(result.text, "# A tool report.\n")
+            self.assertEqual(path.read_text(), "# A tool report.\n")
+
+    def test_a_tool_file_must_exist_before_the_final_message(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.md"
+            session = _session(
+                [
+                    "done",
+                    ModelResponse(
+                        parts=[
+                            ToolCallPart(
+                                tool_name="create_file",
+                                args={"file_text": "# A tool report.\n"},
+                            )
+                        ]
+                    ),
+                    "done",
+                ]
+            )
+
+            result = write_tool_report(
+                topic="the weather", session=session, output_path=path
+            )
+
+            self.assertEqual(result.text, "# A tool report.\n")
+            record = render(session.state.messages, audience="all")
+            self.assertIn("The file was not created", record)
+
     def test_an_empty_answer_does_not_truncate_the_file(self):
         """Empty content means the file stands; it never erases an edit."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -171,10 +300,8 @@ class TestFileStep(unittest.TestCase):
                     ModelResponse(
                         parts=[
                             ToolCallPart(
-                                tool_name="str_replace_editor",
+                                tool_name="replace_in_file",
                                 args={
-                                    "command": "str_replace",
-                                    "path": str(path),
                                     "old_str": "Draft without a heading",
                                     "new_str": "# Good report",
                                 },
@@ -208,18 +335,23 @@ class TestFileStep(unittest.TestCase):
 
             record = render(session.state.messages, audience="all")
             self.assertIn("The report must start with a heading", record)
+            # The rejected file is preserved for diagnosis, not discarded with
+            # the failed artifact.
+            self.assertEqual(session.state.calls[-1].files, (path,))
 
-    def test_the_output_path_is_not_a_prompt_parameter(self):
+    def test_the_path_is_in_the_file_output_section_not_the_parameters(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.md"
             session = _session(["# A short report."])
 
             write_report(topic="the weather", session=session, output_path=path)
 
-            prompt = session.state.messages[0]
-            # The system prompt is the first request; the path must not leak
-            # into it as a parameter the model is asked to fill.
-            self.assertNotIn(str(path), str(prompt))
+            prompt = str(session.state.messages[0])
+            # The model needs the file location; it must not be a parameter it
+            # is asked to fill.
+            self.assertIn(str(path), prompt)
+            parameters = prompt.split("## Parameters", 1)[1]
+            self.assertNotIn(str(path), parameters)
 
 
 if __name__ == "__main__":

@@ -35,10 +35,10 @@ Chat Workflow is a Python library that enables LLM workflow authors to generate 
 | `workflows/workflow/component.py` | `Component` — orchestrator with 4-phase `create()` |
 | `workflows/workflow/component_spec.py` | `ComponentSpec` — interface from WorkflowSpec to Component |
 | `workflows/workflow/component_source_code.py` | `ComponentSourceCode` — stateless code executor |
-| `workflows/workflow/domain_spec.py` | `ComponentDomainSpec` — Phase 1 output (domain understanding) |
-| `workflows/workflow/structure.py` | `ComponentStructure` — Phase 2 output (Pydantic structure) |
-| `workflows/workflow/interaction_context.py` | `ComponentInteractionContext` — Phase 3 output (interaction preferences) |
-| `workflows/workflow/design_spec.py` | `ComponentDesignSpec` — composite of all 3 phases, input to Phase 4 |
+| `workflows/workflow/component_domain_spec.py` | `ComponentDomainSpec` — Phase 2 output (domain understanding) |
+| `workflows/workflow/component_structure.py` | `ComponentStructure` — Phase 3 output (Pydantic structure) |
+| `workflows/workflow/component_interaction_context.py` | `ComponentInteractionContext` — Phase 1 output (the user's context) |
+| `workflows/workflow/design_spec.py` | `ComponentDesignSpec` — the 3 design outputs plus the component's required inputs; input to Phase 4 |
 
 Example workflows live in the `workflows/` directory.
 
@@ -58,7 +58,7 @@ Example workflows live in the `workflows/` directory.
 
 The framework uses a three-layer architecture for building components, each with distinct responsibilities:
 
-1. **WorkflowSpec** (architect) — `WorkflowSpec.create()` defines component boundaries and interfaces. It captures what components exist and how they connect, producing `ComponentSpec` for each one. The architecture is considered final before Component starts.
+1. **WorkflowSpec** (architect) — `WorkflowSpec.create()` runs one interface conversation (`WorkflowInterface.design_from_chat()`) that defines the components and the steps each performs. It produces a `ComponentSpec` contract for each one, and the composite assembles the spec deterministically. The architecture is considered final before Component starts.
 
 2. **Component** (designer) — `Component.create()` takes the architecture from WorkflowSpec and designs component internals through a multi-phase conversation with the user. It produces a complete design spec.
 
@@ -68,9 +68,9 @@ The framework uses a three-layer architecture for building components, each with
 
 `Component.create()` orchestrates four phases, each a separate `@atomic_workflow_step` with its own return type and validation rules:
 
-- **Phase 1: Domain Exploration** (`ComponentDomainSpec.generate_from_chat()`) — Understands what the artifact IS and what makes it good in the user's domain. Returns a `ComponentDomainSpec`.
-- **Phase 2: Structural Design** (`ComponentStructure.generate_from_chat()`) — Translates domain concepts into Pydantic field definitions and `@model_validator` rules. Returns a `ComponentStructure`.
-- **Phase 3: Interaction Preferences** (`ComponentInteractionContext.generate_from_chat()`) — Explores how the user wants the assistant to behave during creation. Returns a `ComponentInteractionContext`.
+- **Phase 1: User Context** (`ComponentInteractionContext.generate_from_chat()`) — Gathers the user's priorities, where the assistant should offer its expertise, the tone they want, and their pain points. Returns a `ComponentInteractionContext`; it is input to the design that follows.
+- **Phase 2: Domain Exploration** (`ComponentDomainSpec.generate_from_chat()`) — Understands what the artifact IS and what makes it good in the user's domain, shaped by that context. Returns a `ComponentDomainSpec`.
+- **Phase 3: Structural Design** (`ComponentStructure.generate_from_chat()`) — Translates domain concepts into Pydantic field definitions and `@model_validator` rules, using the context where it names a preference. Returns a `ComponentStructure`.
 - **Phase 4: Code Generation** (`ComponentSourceCode.generate()`) — Statelessly translates the complete design spec into Python code. Returns a `ComponentSourceCode`.
 
 Each phase has its own return type with its own validation rules. This keeps the cognitive load on the LLM manageable per step and makes each phase independently testable.
@@ -91,7 +91,7 @@ The architecture follows these principles. Because we are building a **system th
 
 6. **Pydantic is the Gatekeeper** — Catch bad LLM output at construction time. Never write fallback logic, workarounds, or fuzzy matching to handle incorrect output. The correct response to bad LLM output is always: improve the prompt.
 
-**Information flow** — ``WorkflowSpec.create()`` produces ``ComponentSpec`` (name, purpose, scope, inputs, type). ``Component.create()`` runs multi-phase design: ``DomainSpec.generate_from_chat()`` → ``Structure.generate_from_chat()`` → ``InteractionContext.generate_from_chat()`` → ``ComponentSourceCode.generate()``. Each phase has its own return type and validation. The generated component is a Pydantic BaseModel with its own ``@atomic_workflow_step`` method for creating business artifacts.
+**Information flow** — ``WorkflowSpec.create()`` produces ``ComponentSpec`` (name, purpose, scope, inputs, type). ``Component.create()`` takes that spec plus the workflow's ``analysis``, ``inputs`` and ``outputs``, then runs multi-phase design: ``InteractionContext.generate_from_chat()`` → ``DomainSpec.generate_from_chat()`` → ``Structure.generate_from_chat()`` → ``ComponentSourceCode.generate()``. Each phase has its own return type and validation. The generated component is a Pydantic BaseModel with its own ``@atomic_workflow_step`` method for creating business artifacts.
 
 ### File Responsibilities
 

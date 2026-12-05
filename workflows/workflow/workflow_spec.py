@@ -5,28 +5,16 @@ import tempfile
 from pathlib import Path
 from typing import Annotated, Any, ClassVar, NamedTuple, override
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field
 
 from chat_workflow import Session, atomic_workflow_step, composite_workflow_step
-from chat_workflow.annotations import Blob, Validation
+from chat_workflow.annotations import Blob
 from chat_workflow.exceptions import ValidationError
 from chat_workflow.mixins import BlobSyncMixin, LLMValidated
+from chat_workflow.rendering import RenderContext, render_result
 
-from .component_spec import ComponentSpec
-from .models import (
-    Deliverable,
-    GapAnalysis,
-    ProcessDefinition,
-    Resource,
-)
-from .models.gap_analysis import GapAnalysis as _GapAnalysis
-
-_PARTICIPANT_LINE = re.compile(r'^participant\s+(?P<alias>\w+)\s+as\s+"(?P<label>[^"]+)"\s*$')
-_ARROW_LINE = re.compile(
-    r"^(?P<source>\w+)\s*(?P<arrow>-->>|->>|-->|->|--x|-x)\s*"
-    r"(?P<target>\w+)\s*:\s*(?P<label>.+)$"
-)
-_BLOCK_LINE = re.compile(r"^(alt|opt)\b")
+from .component_spec import ComponentSpec, component_class_name
+from .models import Deliverable, ProcessDefinition, Resource
 
 # Determiners and possessives do not change which party a name refers to.
 _NAME_DETERMINERS = frozenset(
@@ -35,7 +23,8 @@ _NAME_DETERMINERS = frozenset(
 
 
 def _normalise_name(name: str) -> str:
-    """Compare a diagram label with a record name without case/spacing/punctuation noise."""
+    """Compare a name without case, spacing or punctuation noise."""
+    name = re.sub(r"<br\s*/?>", " ", name, flags=re.IGNORECASE)
     return re.sub(r"[\s_\-.,;:!?()/]+", " ", name.strip().casefold()).strip()
 
 
@@ -44,161 +33,36 @@ def _name_words(name: str) -> list[str]:
     return [word for word in _normalise_name(name).split() if word not in _NAME_DETERMINERS]
 
 
-def _matches_known(path: str, known: set[str]) -> bool:
-    """A participant may shorten a record phrase, not invent a new one."""
-    words = _name_words(path)
-    for name in known:
-        name_words = _name_words(name)
-        if words == name_words:
-            return True
-        # A shortened party keeps at least two words when it is a prefix of
-        # the record phrase.
-        if len(words) >= 2 and name_words[: len(words)] == words:
-            return True
-        # A single head noun may shorten the phrase: "Team" for "My team",
-        # "Attendees" for "Meeting attendees". Generic words are not parties.
-        if (
-            len(words) == 1
-            and words[0] not in {"you", "i", "we", "they", "user", "system", "actor"}
-            and name_words
-            and name_words[-1] == words[0]
-        ):
+def _same_step(left: str, right: str) -> bool:
+    """Two phrasings name the same step when their identifying words agree."""
+    a, b = set(_name_words(left)), set(_name_words(right))
+    if not a or not b:
+        return False
+    return a == b or a <= b or b <= a
+
+
+def _matches_any(value: str, candidates: list[str]) -> bool:
+    """Whether a value means one of the candidates, allowing a shortened name."""
+    words = set(_name_words(value))
+    if not words:
+        return False
+    for candidate in candidates:
+        if not candidate.strip():
+            continue
+        candidate_words = set(_name_words(candidate))
+        if words == candidate_words or words <= candidate_words or candidate_words <= words:
             return True
     return False
 
 
-# lucidlint: ignore complexity,large-function the validator is one pass over the diagram's lines
-def _validate_diagram_structure(
-    diagram: str,
-    components: list[ComponentSpec],
-    outputs: list[Deliverable],
-    inputs: list[Resource],
-) -> None:
-    """Check the diagram's mechanical contract and name the repair.
+def _input_matches(required: str, resource: Resource) -> bool:
+    """Whether a component copied the material name of this workflow input exactly.
 
-    The model writes this diagram from the record. The rules below are facts
-    about the text, so a wrong diagram fails here with the line to fix instead
-    of reaching an LLM judge that can only say it is wrong. Semantic ownership
-    stays with the judge; syntax, participants, flow, a decision point, the
-    return flow and the outcome are decided here.
+    The input is the material in ``resource.format``; ``resource.source`` is
+    where it comes from — a person, role, system, or place — and is never
+    itself a required input.
     """
-    participants: dict[str, str] = {}
-    arrows: list[tuple[str, str, str]] = []
-    blocks: list[str] = []
-    for line in diagram.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("%%"):
-            continue
-        participant = _PARTICIPANT_LINE.match(stripped)
-        if participant:
-            participants[participant.group("alias")] = participant.group("label")
-            continue
-        if _BLOCK_LINE.match(stripped):
-            blocks.append(stripped.split()[0])
-            continue
-        arrow = _ARROW_LINE.match(stripped)
-        if arrow:
-            arrows.append((arrow.group("source"), arrow.group("target"), arrow.group("label")))
-
-    if not participants:
-        raise ValidationError(
-            'The diagram declares no participants. Declare each one as '
-            '`participant <Path> as "<Component Path>"`.'
-        )
-    undeclared = sorted({name for source, target, _ in arrows for name in (source, target)} - set(participants))
-    if undeclared:
-        raise ValidationError(
-            "The diagram uses participant(s) that are not declared: "
-            + ", ".join(undeclared)
-            + '. Declare each as `participant <Path> as "<Component Path>"`.'
-        )
-    if not arrows:
-        raise ValidationError(
-            "The diagram has no messages. Show the work as arrows from one "
-            "participant to another, starting at the entry point."
-        )
-    if not any(source != target for source, target, _ in arrows):
-        raise ValidationError(
-            "Every message is a self-loop; the diagram shows no hand-off "
-            "between participants. Show at least one message from one "
-            "participant to another."
-        )
-    if not blocks:
-        raise ValidationError(
-            "The diagram has no decision point. Add an `alt` block with an "
-            "`else` branch for a choice, or an `opt` block for a step that may "
-            "or may not happen."
-        )
-    for _, _, message in arrows:
-        if len(message) > 60 and "<br/>" not in message:
-            raise ValidationError(
-                f"The message '{message[:60]}' is long; split it with `<br/>` "
-                "at a natural break."
-            )
-
-    known = (
-        {_normalise_name(component.name) for component in components}
-        | {_normalise_name(component.owner_role) for component in components}
-        | {_normalise_name(output.name) for output in outputs}
-        | {_normalise_name(output.consumer) for output in outputs}
-        | {_normalise_name(resource.source) for resource in inputs}
-    )
-    for label in participants.values():
-        path = label.strip()
-        if not _matches_known(path, known):
-            raise ValidationError(
-                f"The participant '{path}' is not a component, a component's "
-                "owner, an input, or an output in this workflow. Use one of: "
-                + ", ".join(sorted(known))
-                + "."
-            )
-
-    pairs = {(source, target) for source, target, _ in arrows}
-    consumers = {_normalise_name(output.consumer) for output in outputs}
-    consumer_aliases = {
-        alias
-        for alias, label in participants.items()
-        if any(
-            _matches_known(label.strip(), {consumer})
-            for consumer in consumers
-        )
-    }
-    # A consumer receives the outcome; it is not a participant that exchanges
-    # work with the component. A solo process plus its consumer needs no
-    # artificial return arrow; a return flow is required only when more than
-    # one work-exchanging participant remains.
-    if len(set(participants) - consumer_aliases) > 1 and not any(
-        (target, source) in pairs for source, target, _ in arrows
-    ):
-        raise ValidationError(
-            "With more than one participant, the diagram needs a return flow: "
-            "an arrow back to a participant who sent work earlier."
-        )
-    source, target, _ = arrows[-1]
-    if source == target:
-        raise ValidationError(
-            "The last message is a self-loop. Send the outcome to the "
-            "participant who receives the work, not back to the same one."
-        )
-    target_path = participants[target].strip()
-    if consumers and any(
-        _matches_known(target_path, {consumer}) for consumer in consumers
-    ):
-        return
-    if (target, source) in pairs:
-        raise ValidationError(
-            "The last message is the return flow. Put the return flow before "
-            "the outcome; the final message must be the send to the output's "
-            "consumer"
-            + (f" ({', '.join(sorted(consumers))})." if consumers else ".")
-        )
-    if consumers:
-        raise ValidationError(
-            f"The last message goes to '{target_path}', not to the output's "
-            "consumer. Send the outcome to one of: "
-            + ", ".join(sorted(consumers))
-            + "."
-        )
+    return _normalise_name(required) == _normalise_name(resource.format)
 
 
 def _item_field(items: Any, field: str) -> list[str]:
@@ -218,14 +82,7 @@ class PrimaryOutput(NamedTuple):
     consumer: str
 
 
-class GapResolution(NamedTuple):
-    """The components a gap pass produced, and the gaps it found."""
-
-    components: list[ComponentSpec]
-    gap_analysis: GapAnalysis
-
-
-# lucidlint: ignore data-clump components and outputs are the diagram's two input collections; four helpers read them
+# components and outputs are the flow's two input collections; four helpers read them
 def _primary_output(outputs: Any, components: Any = None) -> PrimaryOutput | None:
     """The output the final arrow should carry, and its consumer.
 
@@ -257,137 +114,416 @@ def _primary_output(outputs: Any, components: Any = None) -> PrimaryOutput | Non
     return PrimaryOutput(*pairs[0])
 
 
-_GENERIC_PARTICIPANTS = frozenset(
-    {"you", "i", "we", "they", "user", "system", "actor"}
-)
+def _workflow_name(outputs: Any, analysis: ProcessDefinition) -> str:
+    """A deterministic workflow name: the primary artifact, then 'Workflow'."""
+    primary = _primary_output(outputs)
+    base = primary.name if primary else (analysis.orchestrating_component or "Business")
+    base = base.strip()
+    return base if base.lower().endswith("workflow") else f"{base} Workflow"
 
 
-def _repair_generic_participants(diagram: str, components: Any, outputs: Any) -> str:
-    """Give a participant that is a pronoun a real component or consumer name.
+def _alias(value: str, taken: set[str]) -> str:
+    """A Mermaid participant alias: one word, unique in the diagram."""
+    base = "".join(character for character in value if character.isalnum())[:30]
+    if not base:
+        base = "Actor"
+    if base[0].isdigit():
+        base = "A" + base
+    candidate = base
+    suffix = 2
+    while candidate in taken:
+        candidate = f"{base}{suffix}"
+        suffix += 1
+    taken.add(candidate)
+    return candidate
 
-    The model sometimes writes `participant You as "You"`. The contract
-    requires a component or artifact path; the alias can stay, so only the
-    label's path is replaced.
+
+def _message(text: str) -> str:
+    """A diagram message on one readable line."""
+    clean = re.sub(r"\s+", " ", text).strip()
+    if len(clean) > 90:
+        clean = clean[:87].rstrip() + "..."
+    return clean
+
+
+def _input_target(
+    components: list[ComponentSpec], resource: Resource
+) -> ComponentSpec:
+    """The component that first works on an input."""
+    for component in components:
+        if any(_input_matches(required, resource) for required in component.required_inputs):
+            return component
+    return components[0]
+
+
+class _Participants(NamedTuple):
+    """The aliases a diagram declared, and their declaration lines."""
+
+    components: dict[str, str]
+    inputs: dict[str, str]
+    consumers: dict[str, str]
+    lines: list[str]
+
+
+class WorkflowDesign(NamedTuple):
+    """The records a workflow design is made from.
+
+    The process, the components, the inputs and the outputs are one design
+    value: coverage reads them together and the diagram is a projection of
+    them. ``analysis`` is None only when the interface is rendered before the
+    records are joined.
     """
-    component_names = [
-        name
-        for name in _item_field(components, "name")
-        if name.strip().casefold() not in _GENERIC_PARTICIPANTS
-    ]
-    component = component_names[0] if component_names else "Artifact"
-    lines: list[str] = []
-    for line in diagram.splitlines():
-        match = _PARTICIPANT_LINE.match(line.strip())
-        if not match:
-            lines.append(line)
-            continue
-        alias, label = match.group("alias"), match.group("label")
-        path = label.strip()
-        if path.casefold() not in _GENERIC_PARTICIPANTS:
-            lines.append(line)
-            continue
-        # A component or artifact path is always safe. The consumer can be
-        # the user ("I", "You"), which would still fail the contract.
-        lines.append(f'    participant {alias} as "{component}"')
-    return "\n".join(lines)
 
+    analysis: ProcessDefinition | None
+    components: list[ComponentSpec]
+    inputs: list[Resource]
+    outputs: list[Deliverable]
 
-# lucidlint: ignore complexity one repair pass over the diagram's lines and participants
-def _repair_diagram_outcome(diagram: str, outputs: Any, components: Any = None) -> str:
-    """Make the final message the outcome to the consumer.
+    def coverage_errors(self) -> list[str]:
+        """The mechanical facts about whether the design covers the work.
 
-    The record already names the consumer and the output, so the final arrow
-    is mechanical. If the model ends on a self-loop or a return flow, append
-    the outcome arrow instead of spending a retry on the shape.
-    """
-    primary = _primary_output(outputs, components)
-    if primary is None:
-        return diagram
-    output_name, consumer = primary
-    consumer_norm = _normalise_name(consumer)
-    lines = diagram.splitlines()
-    participants: dict[str, str] = {}
-    for line in lines:
-        match = _PARTICIPANT_LINE.match(line.strip())
-        if match:
-            participants[match.group("alias")] = match.group("label")
-
-    consumer_alias = next(
-        (
-            alias
-            for alias, label in participants.items()
-            if _matches_known(label.strip(), {consumer_norm})
-        ),
-        None,
-    )
-    if consumer_alias is None:
-        consumer_alias = "Consumer"
-        while consumer_alias in participants:
-            consumer_alias += "X"
-        lines.append(f'    participant {consumer_alias} as "{consumer}"')
-
-    arrows = [
-        (match.group("source"), match.group("target"))
-        for line in lines
-        if (match := _ARROW_LINE.match(line.strip()))
-    ]
-    if not arrows:
-        return "\n".join(lines)
-    source, target = arrows[-1]
-    if target == consumer_alias and source != consumer_alias:
-        return "\n".join(lines)
-
-    producer = source if source != consumer_alias else target
-    if producer == consumer_alias:
-        producer = next(
-            (alias for alias in participants if alias != consumer_alias),
-            consumer_alias,
-        )
-    message = f"Send the final {output_name}"
-    if len(message) > 60:
-        message = "Send the final result"
-    if lines and not lines[-1].strip():
-        lines.pop()
-    lines.append(f"    {producer}->>{consumer_alias}: {message}")
-    return "\n".join(lines)
-
-
-def _fallback_diagram(components: Any, outputs: Any) -> str:
-    """A valid diagram from the record when the model returned no participants.
-
-    The record names the component and the consumer; a diagram has to show the
-    work, a decision point, a return flow and the outcome. The refine step
-    gives the user the semantic correction; this keeps the mechanical contract
-    from failing the whole run when the model returns only ``sequenceDiagram``.
-    """
-    component_names = _item_field(components, "name")
-    primary = _primary_output(outputs, components)
-    if not component_names or primary is None:
-        return ""
-    component = component_names[0]
-    output_name, consumer = primary
-    component_alias = re.sub(r"\W+", "", component.title()) or "Component"
-    consumer_alias = re.sub(r"\W+", "", consumer.title()) or "Consumer"
-    if consumer_alias == component_alias:
-        consumer_alias += "Receiver"
-    purpose = (_item_field(components, "purpose") or ["Do the work"])[0]
-    work = purpose.split(".")[0].strip()[:50] or "Do the work"
-    outcome = f"Send the final {output_name}"
-    if len(outcome) > 60:
-        outcome = "Send the final result"
-    return "\n".join(
-        [
-            "sequenceDiagram",
-            f'    participant {component_alias} as "{component}"',
-            f'    participant {consumer_alias} as "{consumer}"',
-            f"    {component_alias}->>{component_alias}: {work}",
-            "    opt Review needed",
-            f"        {component_alias}->>{consumer_alias}: Send the draft",
-            f"        {consumer_alias}->>{component_alias}: Return corrections",
-            "    end",
-            f"    {component_alias}->>{consumer_alias}: {outcome}",
+        These are facts a machine can decide: every step has one home, every
+        input reaches a component, every output is produced, and nothing is
+        invented. The LLM judge decides the architectural questions the facts
+        cannot.
+        """
+        if not self.components:
+            return ["The workflow has no components."]
+        if self.analysis is None:
+            return []
+        return [
+            *self._step_errors(),
+            *self._input_errors(),
+            *self._output_errors(),
         ]
+
+    def _step_errors(self) -> list[str]:
+        """Every process step has exactly one component, and nothing is invented."""
+        assert self.analysis is not None
+        errors: list[str] = [
+            f"The component '{component.name}' performs no step. Give it "
+            "the process steps it performs."
+            for component in self.components
+            if not component.steps
+        ]
+        errors.extend(
+            f"The component '{component.name}' lists the step '{step}', which is "
+            "not in `analysis.steps`. Copy the step in the user's words."
+            for component in self.components
+            for step in component.steps
+            if not any(_same_step(step, known) for known in self.analysis.steps)
+        )
+
+        for step in self.analysis.steps:
+            owners = [
+                component.name
+                for component in self.components
+                if any(_same_step(step, claimed) for claimed in component.steps)
+            ]
+            if not owners:
+                errors.append(
+                    f"The step '{step}' is not performed by any component. Add it "
+                    "to the component that does it."
+                )
+            elif len(owners) > 1:
+                errors.append(
+                    f"The step '{step}' is claimed by more than one component: "
+                    + ", ".join(owners)
+                    + ". A step has exactly one home."
+                )
+        return errors
+
+    def _input_errors(self) -> list[str]:
+        """Every material reaches a component, copied by its exact name."""
+        return [
+            f"The material '{resource.format}' (from {resource.source}) is not "
+            "copied into any component's `required_inputs`. Use the material "
+            f"name '{resource.format}' exactly; a role or person is not an input."
+            for resource in self.inputs
+            if not any(
+                _input_matches(required, resource)
+                for component in self.components
+                for required in component.required_inputs
+            )
+        ]
+
+    def _output_errors(self) -> list[str]:
+        """Every output is produced by a component."""
+        return [
+            f"The output '{output.name}' is not produced by any component. Name the "
+            "producing component after the artifact it makes, or record it as that "
+            "component's document or metric."
+            for output in self.outputs
+            if not any(
+                _matches_any(
+                    output.name,
+                    [component.name, component.document, component.metric],
+                )
+                for component in self.components
+            )
+        ]
+
+    @staticmethod
+    def _declare(
+        prefix: str, label: str, taken: set[str], lines: list[str]
+    ) -> str:
+        """Declare one participant and return its alias."""
+        alias = _alias(prefix + component_class_name(label), taken)
+        lines.append(f'    participant {alias} as "{_message(label)}"')
+        return alias
+
+    def _declare_all(
+        self,
+        labels: list[str],
+        prefix: str,
+        taken: set[str],
+        lines: list[str],
+        *,
+        numbered: bool = False,
+    ) -> dict[str, str]:
+        """Declare each label once and return ``{label: alias}``.
+
+        A component's alias comes from its class name; an input or consumer
+        gets a short numbered alias (``Input1``), because its label is a long
+        phrase and the diagram only needs the label once.
+        """
+        aliases: dict[str, str] = {}
+        for label in labels:
+            if label in aliases or not label.strip():
+                continue
+            if numbered:
+                alias = _alias(f"{prefix}{len(aliases) + 1}", taken)
+                lines.append(f'    participant {alias} as "{_message(label)}"')
+            else:
+                alias = self._declare(prefix, label, taken, lines)
+            aliases[label] = alias
+        return aliases
+
+    def _participants(self) -> _Participants:
+        """Declare the components, inputs and consumers, once each."""
+        taken: set[str] = set()
+        lines: list[str] = []
+        components = self._declare_all(
+            [component.name for component in self.components], "", taken, lines
+        )
+        inputs = self._declare_all(
+            [resource.source for resource in self.inputs],
+            "Input",
+            taken,
+            lines,
+            numbered=True,
+        )
+        consumers = self._declare_all(
+            [output.consumer for output in self.outputs],
+            "Consumer",
+            taken,
+            lines,
+            numbered=True,
+        )
+        return _Participants(components, inputs, consumers, lines)
+
+    def _input_lines(self, aliases: dict[str, str], input_aliases: dict[str, str]) -> list[str]:
+        """Each input handed to the component that first works on it."""
+        return [
+            f"    {input_aliases[resource.source]}->>"
+            f"{aliases[_input_target(self.components, resource).name]}: "
+            f"Provide {_message(resource.format or resource.source)}"
+            for resource in self.inputs
+        ]
+
+    def _step_lines(self, aliases: dict[str, str]) -> list[str]:
+        """Each component's steps, and the hand-off to the next component."""
+        lines: list[str] = []
+        for index, component in enumerate(self.components):
+            alias = aliases[component.name]
+            steps = component.steps or [
+                f"Work on the {component.document.strip() or component.metric.strip() or component.name}"
+            ]
+            lines.extend(f"    {alias}->>{alias}: {_message(step)}" for step in steps)
+            if index + 1 < len(self.components):
+                following = self.components[index + 1]
+                artifact = (
+                    component.document.strip() or component.metric.strip() or "the work"
+                )
+                lines.append(
+                    f"    {alias}->>{aliases[following.name]}: "
+                    f"Hand off {_message(artifact)}"
+                )
+        return lines
+
+    def _outcome_lines(
+        self, aliases: dict[str, str], consumer_aliases: dict[str, str]
+    ) -> list[str]:
+        """A return flow, then the outcome sent to each output's consumer."""
+        if not self.outputs or not consumer_aliases:
+            return []
+        lines = [
+            "    opt Review or correction needed",
+            f"    {next(iter(consumer_aliases.values()))}-->>"
+            f"{aliases[self.components[-1].name]}: Return corrections",
+            "    end",
+        ]
+        for output in self.outputs:
+            producer = next(
+                (
+                    component
+                    for component in self.components
+                    if _matches_any(
+                        output.name,
+                        [component.name, component.document, component.metric],
+                    )
+                ),
+                self.components[-1],
+            )
+            consumer_alias = consumer_aliases.get(output.consumer)
+            if consumer_alias is None:
+                continue
+            lines.append(
+                f"    {aliases[producer.name]}->>{consumer_alias}: "
+                f"Send the final {_message(output.name)}"
+            )
+        return lines
+
+    def render_diagram(self) -> str:
+        """Draw the interface as a Mermaid sequence diagram, deterministically.
+
+        The diagram is a projection of the record, not a model-authored
+        artifact: the same design always produces the same picture.
+        Participants are the components, the inputs' sources and the outputs'
+        consumers; a step is a message, never a participant.
+        """
+        participants = self._participants()
+        lines = [
+            "sequenceDiagram",
+            *participants.lines,
+            *self._input_lines(participants.components, participants.inputs),
+            *self._step_lines(participants.components),
+            *self._outcome_lines(participants.components, participants.consumers),
+        ]
+        return "\n".join(lines) + "\n"
+
+
+def _coverage_message(errors: list[str]) -> str:
+    """The correction the interface step reads, or an empty string."""
+    if not errors:
+        return ""
+    return "\n".join(f"- {error}" for error in errors)
+
+
+def _interface_covers_the_work(
+    result: WorkflowInterface,
+    step_inputs: dict[str, Any],  # lucidlint: ignore record-shape the step's inputs are its parameters
+) -> str | None:
+    """The deterministic check the interface step's result must pass.
+
+    A rejected result is a framework correction the model reads in its own
+    conversation; the coverage facts are the ones a model repeatedly gets
+    wrong on a large object, so they are not left to a retry.
+    """
+    analysis = step_inputs.get("analysis")
+    inputs = step_inputs.get("inputs") or []
+    outputs = step_inputs.get("outputs") or []
+    if not isinstance(analysis, ProcessDefinition):
+        return None
+    design = WorkflowDesign(analysis, result.components, list(inputs), list(outputs))
+    return _coverage_message(design.coverage_errors()) or None
+
+
+class WorkflowInterface(LLMValidated):
+    """The workflow's interface: its components and the steps each performs.
+
+    This is the value the interface conversation creates. It is the workflow
+    owner's contract with each component: name, purpose, scope, owner, inputs,
+    output and steps. The component owns its implementation; it does not change
+    this contract.
+    """
+
+    components: list[ComponentSpec] = Field(
+        ...,
+        description=(
+            "The components of the workflow — one artifact kind (noun) each — "
+            "and the steps (verbs) each performs"
+        ),
+        min_length=1,
     )
+
+    # The rules the interface conversation is judged on. They are the
+    # component contract's own rules plus the separation rule across the set.
+    # The coverage rules that need the process, inputs and outputs live on
+    # WorkflowSpec, where the assembled record carries them; here they are
+    # enforced deterministically before the user sees the result.
+    _validation_rules: ClassVar[list[str]] = [
+        *ComponentSpec._validation_rules,
+        "The components separate concerns: no two components own the same "
+        "artifact kind or perform the same step, and the handoffs between them "
+        "form a coherent flow.",
+    ]
+
+    @override
+    def render(self, context: RenderContext) -> str:
+        """Show the components and the flow they make, for one approval."""
+        body = "\n\n".join(
+            render_result(component, context) for component in self.components
+        )
+        flow = WorkflowDesign(None, self.components, [], []).render_diagram().strip()
+        return f"{body}\n\nThe flow:\n{flow}"
+
+    @atomic_workflow_step(
+        chat_on_retry=True,
+        result_validator=_interface_covers_the_work,
+    )
+    @classmethod
+    def design_from_chat(
+        cls,
+        analysis: Annotated[
+            ProcessDefinition,
+            "What the person told you about how their work happens",
+        ],
+        inputs: Annotated[
+            list[Resource],
+            "The material the person already has",
+        ],
+        outputs: Annotated[
+            list[Deliverable],
+            "What the person makes and who receives it",
+        ],
+        existing_components: Annotated[
+            list[str] | None,
+            "Components already identified; include them and add any that are missing",
+        ] = None,
+    ) -> WorkflowInterface:
+        """Propose the workflow's interface: the components and the steps each performs.
+
+        The process, its steps, the material the person already has, and what
+        they make are established. Do not re-ask for them or read them back.
+        A component is a domain noun — one artifact kind the person names,
+        keeps, and can point at — not a nouned verb or an agent noun such as
+        'Emailer', 'Sender', or 'Manager'. A step is a verb — something done to
+        that artifact. Group the steps in `analysis.steps` into the components
+        that own the artifact each step acts on. A step such as emailing,
+        sending, reviewing, approving, publishing, filing, or updating belongs
+        to the component that owns the artifact, not to a new component. A new
+        component exists only when the work produces a distinct artifact kind
+        with its own name, audience, or record. Account for every step in
+        `analysis.steps`; the framework checks the coverage before showing the
+        result.
+
+        Propose the components one at a time and let the person confirm or
+        correct each one. For each component give its name, its purpose, its
+        scope, who it belongs to, the material names it needs (copied exactly
+        from each input's `format`, never the role it comes from), the document
+        or metric it produces, and the steps it performs. Name each component
+        after the artifact it makes, not after the activity: 'Minutes Draft',
+        not 'Review'. A component that produces an output in `outputs` is named
+        after that output.
+
+        Say in one sentence what you are doing. Propose the first component as
+        a draft for the person to react to. When they agree, return the complete
+        interface; the framework shows the whole interface and its flow and asks
+        them to accept it. If they reject it, change what they name and return
+        it again, or ask the one question you still need.
+        """
+        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 
 class WorkflowSpec(BlobSyncMixin, LLMValidated):
@@ -411,95 +547,26 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         min_length=1,
     )
 
+    analysis: ProcessDefinition = Field(
+        ...,
+        description=(
+            "The process the workflow designs: its steps, the person in charge, "
+            "and everyone involved"
+        ),
+    )
+
     diagram: Annotated[
         str,
         Blob(".mmd"),
-        Validation(
-            "The diagram shows the process as a sequence with a clear hand-off and a final outcome"
-        ),
     ] = Field(
         ...,
         description=(
-            "Mermaid sequence diagram as text (sequenceDiagram format). "
-            "Participants are declared as `ComponentPath as \"Component Path\"`: "
-            "the path is one word; the quoted display name carries the spaces "
-            "(for example `participant MinutesDraft as \"Minutes Draft\"`). "
-            "A step is an arrow, not a participant."
+            "Mermaid sequence diagram rendered deterministically from this "
+            "record; it is a projection of the design, not a model-authored "
+            "artifact"
         ),
         min_length=1,
     )
-
-    @model_validator(mode="before")
-    @classmethod
-    def _repair_the_outcome_arrow(cls, data: Any) -> Any:
-        """Make the last diagram message the outcome to the consumer."""
-        if isinstance(data, dict) and isinstance(data.get("diagram"), str):
-            diagram = data["diagram"]
-            if not any(
-                line.strip().startswith("participant")
-                for line in diagram.splitlines()
-            ):
-                fallback = _fallback_diagram(
-                    data.get("components") or [], data.get("outputs") or []
-                )
-                if fallback:
-                    diagram = fallback
-            diagram = _repair_generic_participants(
-                diagram,
-                data.get("components") or [],
-                data.get("outputs") or [],
-            )
-            repaired = _repair_diagram_outcome(
-                diagram,
-                data.get("outputs") or [],
-                data.get("components") or [],
-            )
-            if repaired != data["diagram"]:
-                data = {**data, "diagram": repaired}
-        return data
-
-    @override
-    def validate_deterministic_rules(self) -> None:
-        """Run the diagram's mechanical contract before the LLM judge."""
-        _validate_diagram_structure(self.diagram, self.components, self.outputs, self.inputs)
-
-    @field_validator("diagram")
-    @classmethod
-    def _validate_diagram_syntax(cls, value: str) -> str:
-        if "sequenceDiagram" not in value:
-            raise ValueError("diagram must use sequenceDiagram format")
-        directives = (line.strip() for line in value.splitlines())
-        if any(line.startswith(("classDef", "style ")) for line in directives):
-            raise ValueError("diagram must not include classDef or styling directives")
-
-        # The participant naming contract is mechanical, so it is checked here
-        # rather than by the LLM judge: `<Path> as "<Component Path>"`.
-        participant = re.compile(r'^\s*participant\s+\w+\s+as\s+"([^"]+)"\s*$')
-        generic = {"you", "i", "we", "they", "user", "system", "actor"}
-        for line in value.splitlines():
-            if not line.strip().startswith("participant"):
-                continue
-            match = participant.match(line)
-            if not match:
-                raise ValueError(
-                    'participant must use `<Path> as "<Component Path>"`'
-                )
-            component_path = match.group(1).strip()
-            if not component_path:
-                raise ValueError(
-                    'participant label must name a component or consumer'
-                )
-            if ":" in component_path:
-                raise ValueError(
-                    "participant label is the component or consumer, not a "
-                    "playbook; remove the `: <playbook>` part"
-                )
-            if component_path.casefold() in generic:
-                raise ValueError(
-                    "component path must name a component or artifact, not a "
-                    "pronoun or generic label"
-                )
-        return value
 
     inputs: list[Resource] = Field(
         ...,
@@ -533,184 +600,55 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         ),
     )
 
-    gap_analysis: GapAnalysis | None = Field(
-        None,
-        description="Analysis of missing elements, integration gaps, and organizational gaps",
-    )
-
-    architectural_validation: str = Field(
-        ...,
-        description=(
-            "Brief validation of ownership, alignment, separation of concerns, and dependency management"
-        ),
-        min_length=1,
-    )
-
     _validation_rules: ClassVar[list[str]] = [
-        "All component names in `components` must be nouns",
-        "All component names must be concepts from the user's domain, which "
-        "may be inferred from name or the component docstring",
-        "Every input must be consumed by a component that needs it to make decisions",
+        *WorkflowInterface._validation_rules,
+        "Every step in `analysis.steps` is performed by exactly one component "
+        "and appears in that component's `steps`; no step is missing, "
+        "duplicated, or invented.",
+        "Every input in `inputs` is required by at least one component, and "
+        "every component's `required_inputs` is an input of the workflow or "
+        "another component's artifact.",
+        "Every output in `outputs` is produced by exactly one component, whose "
+        "`document` or `metric` names it; the output's consumer is a "
+        "participant the work reaches.",
+        "There are no gaps: no step, input, output, or participant is left "
+        "without a home, and no component exists without work.",
     ]
 
-    @atomic_workflow_step(chat=False)
-    @classmethod
-    # lucidlint: ignore long-param-list the diagram's inputs are independent records, named at one call site
-    def _generate_diagram(
-        cls,
-        analysis: Annotated[ProcessDefinition, "The process definition"],
-        components: Annotated[list[ComponentSpec], "The identified components"],
-        inputs: Annotated[list[Resource], "The workflow inputs"],
-        outputs: Annotated[list[Deliverable], "The workflow outputs"],
-        gap_analysis: Annotated[GapAnalysis | None, "Optional gap analysis to incorporate"] = None,
-    ) -> WorkflowSpec:
-        """No user conversation: generate the workflow record and diagram from
-        the provided analysis.
-
-        Diagram:
-        - Start with `sequenceDiagram`.
-        - Shape (replace the names with the record's own):
-          sequenceDiagram
-              participant Minutes as "Meeting Minutes"
-              participant Attendees as "Meeting attendees"
-              Minutes->>Minutes: Draft the minutes
-              opt Review needed
-                  Minutes->>Attendees: Send the draft
-                  Attendees->>Minutes: Return corrections
-              end
-              Minutes->>Attendees: Send the final minutes
-          Use only a component, a component's owner, an input's source, an
-          output's name, or an output's consumer as a participant. A step is
-          an arrow, not a participant.
-        - Declare every participant as `<Path> as "<Component Path>"`: the
-          path is one word with no spaces (`MeetingMinutes`, not `Meeting
-          Minutes`); the quoted display name carries the spaces (for example
-          `participant MinutesDraft as "Minutes Draft"`). The participant is
-          the component or the consumer; a step is an arrow.
-        - Show direct handoffs between components when the work simply passes
-          from one to the next. Every participant must exchange at least one
-          message with another participant: show the hand-off, and end with
-          the outcome arrow to the output's consumer. Declare the consumer as
-          a participant even when one person does the work; a diagram whose
-          every arrow is a self-loop is invalid. Include a coordinator
-          participant only when a component really does coordinate the others;
-          do not invent one.
-        - When the components list contains only artifact-producing components,
-          use those components as the participants; do not add the owner role as
-          a separate participant when it is a pronoun such as "You". The
-          receiving participant is the output's consumer, copied from `outputs`;
-          do not substitute a synonym. The work is the component's own step,
-          the outcome goes to that consumer, and the return flow comes back to
-          the component.
-        - Show a decision point: use `alt` with an `else` branch for a choice
-          between paths, or `opt` for a step that may or may not happen; an
-          `opt` needs no else branch. If the description names no explicit
-          choice, use an `opt` for a step the work implies could be skipped —
-          a review, a correction, or an action item that may be absent — and
-          say so in the user's words.
-        - With more than one participant, show the return flow: an arrow back
-          from the participant who received work to the one who sent it. When
-          the second participant is the output's consumer, show their
-          acknowledgement or feedback back to the component before the final
-          send. A business role may be a participant,
-          but do not give it a flow unless a component owns that activity; if
-          no component owns the acknowledgement, show it as a step of the
-          component that owns the artifact.
-        - Use `<br/>` to split any long message across lines.
-        - The final arrow is the send to the output's consumer. Put any
-          acknowledgement or return flow before it; never end with a return
-          arrow, a self-loop, or a message to the component's owner.
-        - Show the entry point, every activity from the analysis, and a clear
-          outcome. End with the outcome: the last arrow sends the finished
-          artifact from the component that produced it to the output's
-          consumer, copied from `outputs`. A `Note` is not a message and does
-          not count as the outcome, and the last arrow must not be a self-loop.
-        - Before returning, check every activity in `analysis.activities`
-          against the diagram's message text. Each one must appear; add a
-          missing activity as a self-loop on the component that owns it. Use
-          the output's consumer for the final arrow, not a private working
-          copy such as the user's own notes.
-
-        Record:
-        - Copy names, purposes, scopes, and component types unchanged. Do not
-          rewrite them.
-        - If an input from `inputs` is missing from every component's
-          `required_inputs`, add it to the component that consumes it. This is
-          the only field you may change.
-        - If an activity has no owning component, first check whether it acts
-          on an artifact a component already owns (reviewing, approving,
-          sending the same document). If so, it is a workflow step of that
-          component. Add a component only when the activity produces its own
-          artifact, and name it after that artifact: 'Distribution Record',
-          not 'Distribution'; 'Approval Record', not 'Approval'; 'Review
-          Notes', not 'Minutes Review'. A review that produces no record of
-          its own is a step of the component that owns the minutes.
-        - Use only the activities listed in the analysis; do not add steps such
-          as "receive the agenda" or "attend the meeting" unless they are in the
-          analysis.
-        - Every activity must be owned — by a component, or by a workflow step
-          of the component that owns its artifact.
-        - A coordinating participant owns the finished artifact assembled from
-          the other participants' work; it does not own their activities. Do
-          not put their work or sending into the coordinator's scope. Sending
-          is its own part, even when the same person does it.
-        - Every input in `inputs` must appear in at least one component's
-          `required_inputs`.
-        - If gap_analysis is null, leave it null and do not invent gaps.
-        - architectural_validation should briefly cover ownership, alignment,
-          separation of concerns, and dependencies.
-        - Name the workflow after the main process or artifact and end with
-          "Workflow".
-        """
-        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
+    @override
+    def validate_deterministic_rules(self) -> None:
+        """The design must cover the records it was built from."""
+        errors = WorkflowDesign(
+            self.analysis, self.components, self.inputs, self.outputs
+        ).coverage_errors()
+        if errors:
+            raise ValidationError(_coverage_message(errors))
 
     @classmethod
-    # lucidlint: ignore long-param-list the diagram's inputs are independent records, named at one call site
-    def _create_diagram(
+    def assemble(
         cls,
+        *,
         analysis: ProcessDefinition,
         components: list[ComponentSpec],
         inputs: list[Resource],
         outputs: list[Deliverable],
-        gap_analysis: GapAnalysis | None = None,
-        *,
-        session: Session,
-        max_refinements: int = 3,
     ) -> WorkflowSpec:
-        # lucidlint: ignore inline-import refine imports this module; deferring breaks the cycle
-        from workflows.evaluation_criteria.refine import refine
+        """The spec from the records the pipeline already produced.
 
-        tmp_dir = tempfile.mkdtemp(prefix="workflow_diagram_")
-
-        workflow = cls._generate_diagram(
+        Every field is copied from the step that owns it; the diagram is
+        rendered from them. The composite only assembles — it has no prompt,
+        no confirmation and no validation of its own.
+        """
+        return cls(
+            name=_workflow_name(outputs, analysis),
             analysis=analysis,
-            components=components,
-            inputs=inputs,
-            outputs=outputs,
-            gap_analysis=gap_analysis,
-            session=session,
+            diagram=WorkflowDesign(
+                analysis, components, inputs, outputs
+            ).render_diagram(),
+            inputs=list(inputs),
+            outputs=list(outputs),
+            components=list(components),
         )
-        workflow = _ensure_inputs_consumed(workflow, inputs)
-
-        workflow.materialize_blobs(Path(tmp_dir))
-
-        for _ in range(max_refinements):
-            # A rejected diagram costs turns: the model has to explain what it
-            # is changing and ask when the user's answer left a rule unmet. The
-            # session's budget, not a per-step limit, gives it room to finish.
-            refined = refine(
-                initial_object=workflow,
-                session=session,
-            )
-
-            # User satisfied when object returned unchanged
-            if refined.model_dump() == workflow.model_dump():
-                return refined
-
-            workflow = refined
-            workflow.materialize_blobs(Path(tmp_dir))
-
-        return workflow
 
     @composite_workflow_step
     @classmethod
@@ -719,15 +657,13 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         process_description: str = "",
         *,
         session: Session,
-        max_refinements: int = 3,
         existing_components: list[str] | None = None,
         output_dir: Path | None = None,
     ) -> WorkflowSpec:
         """Create a complete workflow artifact through conversation.
 
-        Orchestrates: process analysis, component identification,
-        gap resolution, diagram generation, user refinement, and
-        component creation.
+        Orchestrates: process analysis, input and output identification, the
+        interface conversation, deterministic assembly, and component creation.
 
         ``output_dir`` is the parent directory for generated component files;
         defaults to ``workflows/<component name>/`` under the current directory.
@@ -741,7 +677,7 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
 
         inputs = Resource.generate_from_chat(deliverables=outputs, session=session)
 
-        components, gap_analysis = _resolve_gaps(
+        interface = WorkflowInterface.design_from_chat(
             analysis=analysis,
             inputs=inputs,
             outputs=outputs,
@@ -749,158 +685,31 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
             session=session,
         )
 
-        workflow = cls._create_diagram(
+        workflow = cls.assemble(
             analysis=analysis,
-            components=components,
+            components=interface.components,
             inputs=inputs,
             outputs=outputs,
-            gap_analysis=gap_analysis,
-            session=session,
-            max_refinements=max_refinements,
+        )
+        workflow.materialize_blobs(
+            output_dir or Path(tempfile.mkdtemp(prefix="workflow_"))
         )
 
-        for req in components:
+        for req in workflow.components:
             try:
                 # lucidlint: ignore inline-import component imports this module; deferring breaks the cycle
                 from .component import Component as ComponentModel
 
                 ComponentModel.create(
                     requirements=req,
+                    analysis=analysis,
+                    inputs=inputs,
+                    outputs=outputs,
                     session=session,
                     output_dir=output_dir,
-                    deliverables=outputs,
                 )
             # lucidlint: ignore swallow one component failing is reported and the run continues
             except Exception as e:
                 session.say(f"Failed to create {req.name}: {e}")
 
         return workflow
-
-
-def _normalize_component_spec(req: ComponentSpec) -> ComponentSpec:
-    """Return the already-validated component spec unchanged."""
-    return req
-
-
-def _normalize_component_specs(
-    requirements: list[ComponentSpec],
-) -> list[ComponentSpec]:
-    return [_normalize_component_spec(r) for r in requirements]
-
-
-def _capture_incidental_notes(
-    components: list[ComponentSpec],
-    *,
-    session: Session,
-) -> list[ComponentSpec]:
-    """Ask the user about incidental notes for each component.
-
-    During WorkflowSpec conversations, the user may mention internal details,
-    implementation preferences, or constraints about a component. This
-    function gives them an explicit opportunity to share those notes.
-    """
-    result: list[ComponentSpec] = []
-    for comp in components:
-        notes = session.prompt(
-            f"Any incidental notes about the '{comp.name}' component? "
-            "(e.g., internal details, implementation preferences, or constraints "
-            "the component should follow)"
-        )
-        result.append(comp.model_copy(update={"incidental_notes": notes}))
-    return result
-
-
-def _resolve_gaps(
-    analysis: ProcessDefinition,
-    inputs: list[Resource],
-    outputs: list[Deliverable],
-    existing_components: list[str] | None = None,
-    *,
-    session: Session,
-) -> GapResolution:
-    """Loop: identify components -> analyze gaps -> refine until clean.
-
-    Returns ComponentSpec objects with incidental notes captured from the user.
-    """
-    existing = existing_components or []
-    max_iterations = 5
-
-    for _ in range(max_iterations):
-        requirements = ComponentSpec.generate_from_chat(
-            analysis=analysis,
-            inputs=inputs,
-            outputs=outputs,
-            existing_components=existing,
-            session=session,
-        )
-        gaps = _GapAnalysis.generate_from_chat(
-            components=requirements,
-            analysis=analysis,
-            existing_components=existing,
-            session=session,
-        )
-
-        # Check if gaps are resolved
-        if not gaps.missing_components and not gaps.integration_gaps and not gaps.organizational_gaps:
-            # Convert to ComponentSpec and capture incidental notes
-            components = _normalize_component_specs(requirements)
-            components = _capture_incidental_notes(components, session=session)
-            return GapResolution(components=components, gap_analysis=gaps)
-
-        # Pass gap info back — the LLM sub-workflows will see it and adjust
-        # by including gap context in the next iteration
-        existing.extend(gaps.missing_components)
-
-    # After max iterations, return best effort
-    requirements = ComponentSpec.generate_from_chat(
-        analysis=analysis,
-        inputs=inputs,
-        outputs=outputs,
-        existing_components=existing,
-        session=session,
-    )
-    components = _normalize_component_specs(requirements)
-    components = _capture_incidental_notes(components, session=session)
-    return GapResolution(
-        components=components,
-        gap_analysis=_GapAnalysis.generate_from_chat(
-            components=requirements,
-            analysis=analysis,
-            existing_components=existing,
-            session=session,
-        ),
-    )
-
-
-def _ensure_inputs_consumed(
-    workflow: WorkflowSpec, inputs: list[Resource]
-) -> WorkflowSpec:
-    """Attach every workflow input to at least one component.
-
-    The diagram model is told to do this, but the invariant is mechanical:
-    an unconsumed input belongs to the component that first works on it. Use
-    the first component that produces a document, or the first component when
-    none does.
-    """
-    if not inputs or not workflow.components:
-        return workflow
-    consumed = {
-        name.casefold()
-        for component in workflow.components
-        for name in component.required_inputs
-    }
-    target = next(
-        (
-            component
-            for component in workflow.components
-            if component.document.strip()
-        ),
-        workflow.components[0],
-    )
-    for resource in inputs:
-        if resource.source.casefold() in consumed or resource.format.casefold() in consumed:
-            continue
-        if resource.source not in target.required_inputs:
-            target.required_inputs.append(resource.source)
-        consumed.add(resource.source.casefold())
-    return workflow

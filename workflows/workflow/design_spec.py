@@ -29,3 +29,10 @@ class ComponentDesignSpec(BaseModel):
 
     interaction_context: ComponentInteractionContext
     """Domain considerations for assistant-user interaction."""
+
+    required_inputs: list[str] = []
+    """The material the component is given to start, in the user's words.
+
+    These become the generated step's parameters: the conversation has the
+    material and must not ask the user for it again.
+    """

@@ -51,7 +51,9 @@ class TestRejectedResult(unittest.TestCase):
             output_retries=0,
         )
         workflow = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=conversation)
+            config=make_atomic_workflow_config(
+                conversation=conversation, chat_on_retry=True
+            )
         )
 
         result = workflow.process_turn("I need a birthday present")
@@ -92,7 +94,9 @@ class TestRejectedResult(unittest.TestCase):
             output_retries=0,
         )
         workflow = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=conversation)
+            config=make_atomic_workflow_config(
+                conversation=conversation, chat_on_retry=True
+            )
         )
 
         first = workflow.process_turn("I need a birthday present")
@@ -101,6 +105,18 @@ class TestRejectedResult(unittest.TestCase):
         self.assertFalse(first.is_complete)
         self.assertTrue(second.is_complete)
         self.assertEqual(len(conversation.script.calls), 3)
+
+    def test_a_step_without_chat_on_retry_ends_on_the_rejection(self):
+        """Chat-on-retry is an opt-in; the default is the rejection."""
+        conversation = make_conversation([_BUDGETLESS], output_retries=0)
+        workflow = AtomicWorkflow(
+            config=make_atomic_workflow_config(conversation=conversation)
+        )
+
+        with self.assertRaises(MaxRetriesExceededError):
+            workflow.process_turn("I need a birthday present")
+
+        self.assertEqual(len(conversation.script.calls), 1)
 
 
 if __name__ == "__main__":

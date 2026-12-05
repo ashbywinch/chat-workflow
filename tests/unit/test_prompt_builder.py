@@ -6,7 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field
 
 from chat_workflow.annotations import Validation
-from chat_workflow.decorators import _build_prompt
+from chat_workflow.decorators import _build_prompt, atomic_workflow
 from chat_workflow.mixins import LLMValidated
 from chat_workflow.prompt_builder import build_params_section
 
@@ -85,6 +85,44 @@ class TestBuildPrompt(unittest.TestCase):
         self.assertNotIn("## Conversation checklist", prompt)
         self.assertNotIn("## Task", prompt)
 
+    def test_the_opening_combines_purpose_and_facts(self):
+        prompt = _build_prompt(
+            example_workflow,
+            {"inner": InnerShape(name="x")},
+            return_type=InnerShape,
+            conversation_rules={"No repetition": "Do not repeat."},
+            chat=True,
+        )
+
+        self.assertIn("one substantive move", prompt)
+        self.assertIn("what it turns the inputs into", prompt)
+        self.assertIn("then state what you can already see", prompt)
+
+    def test_chat_on_retry_states_the_two_endings(self):
+        prompt = _build_prompt(
+            example_workflow,
+            {"inner": InnerShape(name="x")},
+            return_type=InnerShape,
+            conversation_rules={"No repetition": "Do not repeat."},
+            chat=True,
+            chat_on_retry=True,
+        )
+
+        self.assertIn("## If the result is rejected", prompt)
+        self.assertIn("intent='continue'", prompt)
+        self.assertIn("do not send the same result twice", prompt)
+
+    def test_the_retry_policy_is_absent_by_default(self):
+        prompt = _build_prompt(
+            example_workflow,
+            {"inner": InnerShape(name="x")},
+            return_type=InnerShape,
+            conversation_rules={"No repetition": "Do not repeat."},
+            chat=True,
+        )
+
+        self.assertNotIn("## If the result is rejected", prompt)
+
 
 class TestNoProtocolText(unittest.TestCase):
     """The schema owns the protocol; an authored prompt never restates it."""
@@ -116,6 +154,12 @@ class TestValidationSchema(unittest.TestCase):
 
         description = Validated.model_json_schema()["properties"]["x"]["description"]
         self.assertIn("must be nonempty", description)
+
+
+class TestChatOnRetryOption(unittest.TestCase):
+    def test_it_requires_a_chat_step(self):
+        with self.assertRaises(TypeError):
+            atomic_workflow(chat=False, chat_on_retry=True)
 
 
 if __name__ == "__main__":

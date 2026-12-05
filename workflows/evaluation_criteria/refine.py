@@ -14,10 +14,16 @@ ModelType = TypeVar("ModelType", bound=BaseModel)
 @atomic_workflow
 def refine(
     initial_object: Annotated[ModelType, "The object to review and potentially modify based on user feedback"],
+    focus: Annotated[
+        str,
+        "What this review must check beyond the object's own consistency",
+    ] = "",
 ) -> ModelType:
     """You are running a short refinement conversation for an existing object.
     Goal: Check whether the user wants to keep this version of the object or change
     anything about it. Return the object with any updates.
+
+    Review focus: {focus}
 
     Rules:
     - Ask one question at a time.

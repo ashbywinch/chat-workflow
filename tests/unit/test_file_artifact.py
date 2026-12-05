@@ -3,10 +3,12 @@
 # lucidlint: ignore-file fakefs the file artifact is the code under test; it writes a real file
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
-from typing import override
+from typing import ClassVar, override
+from unittest.mock import patch
 
 from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.messages import BinaryImage
@@ -17,6 +19,7 @@ from chat_workflow import (
     ValidationError,
 )
 from chat_workflow.file_artifact import FileOutput, FileResult
+from chat_workflow.mixins import RulePassed, RuleVerdicts
 
 
 class _Note(TextFileArtifact):
@@ -39,6 +42,30 @@ class _BadNote(TextFileArtifact):
 class _Image(BinaryFileArtifact):
     extension = ".png"
     media_type = "image/png"
+
+
+class _JudgedNote(TextFileArtifact):
+    """A file artifact with a judged rule: the file uses the same judge."""
+
+    extension = ".txt"
+    media_type = "text/plain"
+    _validation_rules: ClassVar[list[str]] = ["The note contains a greeting"]
+    judged: ClassVar[list[tuple[str, list[str]]]] = []
+
+    @classmethod
+    @override
+    def _judge_rules(cls, data: str, rules: list[str]) -> RuleVerdicts:
+        cls.judged.append((data, rules))
+        return RuleVerdicts(
+            verdicts=[
+                RulePassed(
+                    rule=rules[0],
+                    reasoning="The content has the greeting.",
+                    verdict="pass",
+                    evidence="hello",
+                )
+            ]
+        )
 
 
 class _BadImage(BinaryFileArtifact):
@@ -85,6 +112,20 @@ class TestTextFileArtifact(unittest.TestCase):
 
             self.assertEqual(payload["content"], "hello\n")
             self.assertEqual(payload["media_type"], "text/plain")
+
+    def test_a_file_uses_the_same_rule_judge_as_an_object(self):
+        """The judge transport and payload are the object path's, not a copy."""
+        _JudgedNote.judged = []
+        with (
+            patch.dict(os.environ, {"CHAT_WORKFLOW_SKIP_LLM_VALIDATION": "0"}),
+            tempfile.TemporaryDirectory() as tmp,
+        ):
+            _JudgedNote.write("hello", path=Path(tmp) / "note.txt")
+
+        self.assertEqual(len(_JudgedNote.judged), 1)
+        data, rules = _JudgedNote.judged[0]
+        self.assertEqual(json.loads(data)["content"], "hello\n")
+        self.assertEqual(rules, ["The note contains a greeting"])
 
     def test_the_filename_and_default_path_come_from_the_artifact(self):
         self.assertEqual(_Note.filename({}), "_note.txt")

@@ -52,6 +52,7 @@ layering change updates the test in the same commit.
 |---|---|---|
 | `Config` | `chat_workflow/config.py` | Reads `config.json`; resolves provider/model/api key env/api base |
 | `Session` | `chat_workflow/session.py` | One conversation: IO, its own PydanticAI transcript, config, its turn budget, optional parent/children, `active`; `run(step)` runs a step under the budget and active flag; `spawn` creates a clean child that shares the budget |
+| `SessionLog` | `chat_workflow/session_log.py` | The run's record: the message list, the `StepCall` tree (every atomic and composite call with its inputs, output and children), and the message slice each atomic call owns. The depth-0 call's output is `final_result` |
 | `AtomicWorkflow` | `chat_workflow/atomic_workflow.py` | One turn loop over a `Conversation`: intent, the session turn budget, the last-turn shape |
 | `Conversation` | `chat_workflow/conversation.py` | The one model call: transcript, answer tool, transport/unusable/output budgets |
 | `CompositeWorkflow` | `chat_workflow/decorators.py` | Calls atomic and composite children with the same `Session` |
@@ -60,8 +61,9 @@ layering change updates the test in the same commit.
 | `BlobSyncMixin` | `chat_workflow/mixins.py` | Materialises annotated fields to files after success |
 | `Component` | `workflows/workflow/component.py` | The generated component: a class with a Pydantic model and workflow steps |
 | `ComponentSourceCode` | `workflows/workflow/component_source_code.py` | The generated Python source for a component |
-| `WorkflowSpec` | `workflows/workflow/workflow_spec.py` | The workflow spec: name, diagram, inputs, outputs, and component specs |
-| `ComponentSpec` | `workflows/workflow/component_spec.py` | The component spec: name, purpose, scope, required inputs, type |
+| `WorkflowSpec` | `workflows/workflow/workflow_spec.py` | The workflow spec: name, analysis, diagram, inputs, outputs, and component specs |
+| `WorkflowInterface` | `workflows/workflow/workflow_spec.py` | The interface step's result: the components and the steps each performs |
+| `ComponentSpec` | `workflows/workflow/component_spec.py` | The component contract: name, purpose, scope, owner, required inputs, output, steps |
 
 `WorkflowSpec` is the **workflow spec**, not a runtime workflow. A runtime workflow
 is an atomic or composite workflow step. Further vocabulary:
@@ -122,14 +124,16 @@ Eight rules shape a conversation, independent of any one step's prompt:
 - **A turn is not a repeat.** An identical continue message is not a new turn:
   it is fed back with a correction, so a model that did not read the answer it
   was given cannot loop.
-- **A result its own rules reject is a turn.** A rejection is about the result,
-  not the sample: every retry answers from the same history, so a rule that
-  failed for a fact the user has not given cannot be repaired by resampling.
-  The rejection is fed back as a correction turn — ask for what is missing —
-  and the conversation continues until the session's budget is exhausted. On
-  the last turn the run fails rather than asking a question it cannot get
-  answered; a session with no bound has no last turn and ends on success or
-  failure.
+- **A result its own rules reject is a turn when the step opts in.** A
+  rejection is about the result, not the sample: every retry answers from the
+  same history, so a rule that failed for a fact the user has not given cannot
+  be repaired by resampling. With `chat_on_retry=True` the rejection is fed
+  back as a correction turn — fix it from the conversation, or ask for what is
+  missing — and the conversation continues until the session's budget is
+  exhausted. The default is off: a step that did not opt in ends on the
+  rejection. On the last turn the run fails rather than asking a question it
+  cannot get answered; a session with no bound has no last turn and ends on
+  success or failure.
 
 A question the schema already fixes (the three interaction preferences) is
 asked by the framework, not left to the model: the answer is a parameter to
@@ -183,8 +187,11 @@ user simulation are all conversations. Nothing else imports a provider SDK.
   both the words the user reads (`message`) and the typed `result`, so a
   conversational step cannot finish silently.
 - The transcript is PydanticAI's message list — thinking, tool calls, tool
-  returns, retry prompts and the final answer. `transcript.render` is the one
-  projection into the audit view and the user view.
+  returns, retry prompts and the final answer. `transcript.render` projects it
+  into the audit and user views; `render_session_tree` renders each session in
+  a tree, and `render_call_trace` walks the `StepCall` tree. Every step is a
+  call frame (name, inputs, output); a composite owns the turns in the gaps
+  between the calls it made. A projection reads only the session log.
 - Retry policy, one class per failure: transport failures are the provider
   SDK's resend; a response with no usable content is resampled invisibly; a
   rejected answer is a visible retry carrying the validator's own complaint; a
@@ -192,6 +199,32 @@ user simulation are all conversations. Nothing else imports a provider SDK.
   every model request.
 - The session's last allowed turn offers `FinalResponse` (success or failure,
   no continue), so a run that has used its budget cannot ask another question.
+
+### File steps
+
+A step that returns a `FileArtifact` returns the file, not a field in a JSON
+result. The content has three transports:
+
+- **structured**: the model returns the content in the `FileContent.content`
+  field. It is a JSON string, with the escaping that implies.
+- **tool**: the model creates and edits the file with the file editor tools;
+  the final message is a completion signal (`done`), not the content. The file
+  on disk is the result, and it must exist before the step can succeed.
+- **text**: the model's answer is the raw file content.
+
+The tool transport is the default for generated code: Python in a JSON field is
+hard to write and impossible to debug, while a file can be viewed and edited.
+The tools are bound to the output path and split one per action (`view_file`,
+`create_file`, `replace_in_file`, `insert_in_file`, `undo_edit`); the path is
+not a parameter, and `replace_in_file` requires both the old and the new text.
+The prompt states the path.
+
+Validation is the object path's: the artifact's content is checked by
+`validate_content` (deterministic) and by the same `_validation_rules` judge
+(`_judge_payload` includes the content). The step's `result_validator`, the one
+failure turn, and the transcript are shared with the object turn loop. A
+rejected file is retried as a session turn; the session budget, not a separate
+retry count, is the bound.
 
 ## Session and prompt architecture
 
@@ -202,10 +235,11 @@ meeting spawned inside it are the same class:
   gets the same user, config and turn budget, a new `SessionLog`, and empty
   `state.messages`; the brief is passed as parameters to the child's step.
 - `active` is the one flag. `Session.run(step)` sets it while the step runs.
-- `Session.run(step)` sets the budget and `active`, runs the step, and stores
-  the final result. It does not set instructions, greet, or sign off. The call
-  is explicit in the CLI and the eval harness; the decorators never auto-wrap a
-  nested step.
+- `Session.run(step)` sets the budget and `active` and runs the step. A
+  decorated step opens a call frame; the depth-0 call's output is the session's
+  `final_result`, so a direct call and a `Session.run` call agree. `run` does
+  not set instructions, greet, or sign off. The call is explicit in the CLI and
+  the eval harness; the decorators never auto-wrap a nested step.
 - A chat-on step's result is confirmed inside its own turn loop: the result
   is rendered as the proposal turn with one confirm question; a typed `Yes`
   closes; a `No(reason)` records the answer and one `[framework]` turn, and

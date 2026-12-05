@@ -383,10 +383,45 @@ The best prompts for multi-turn conversation workflows share a few patterns:
 4. **They frame the task around the user's domain, not the data model.**
    "Identify consumer, format, and success criteria" makes the agent think about fields. "Help the user understand who uses each output and what makes it good" makes the agent think about the user's problem. The data model is the same; the conversation quality is very different.
 
+### Turn budgets
+
+A run that hits the session budget is evidence of a loop or an oversized step,
+not a number to raise. Read the request counts per step — events are tagged
+with `step` and `attempt`: the step with dozens of outputs or validation
+failures is the one looping. Fix that step (usually it is being asked to
+re-emit a large object) or size the budget to a workload you can name in the
+test. Raising the cap to make a red eval green hides the loop; the next run
+spends the larger budget the same way.
+
 ### When debugging a failing eval
 
-Read the failed turn's reasoning in the `.json` before changing anything:
-name the instruction the model followed and the instruction it ignored.
+When a step retried, the final error is the last attempt's symptom, not the
+cause. Read every attempt:
+
+1. Its prompt from the run record's `prompts`, including the `correction`
+   value it carried.
+2. Its thinking and output from `events`.
+3. The files it wrote, listed in the record's `files` (every generated file
+   is copied beside the transcript). If a file is missing, fix the harness
+   before diagnosing.
+
+Compare the attempts. One error fixed and another introduced is whack-a-mole:
+the correction list is too narrow or the prompt contradicts a rule. It is not
+evidence that the model cannot do it.
+
+
+Read the run record before changing anything. The evidence is in it:
+`prompts` is the exact system prompt each step sent; `events` hold the model's
+`[thinking]`; the codegen and end-to-end evals preserve the generated module as
+`<test>-<ts>-generated.py` beside the transcripts.
+
+1. Read the real prompt and the real generated module.
+2. Name the instruction the model followed and the one it ignored.
+3. Find the section it came from — usually the opening or the turn policy, not
+   the rule the judge named.
+4. Never substitute a reconstruction or a stub for missing evidence. If the
+   prompt or module is missing, fix the harness to preserve it, then re-run.
+   A conclusion drawn from a stub describes the stub, not the run.
 
 1. Read the judge's verdict — it tells you *which* rule was violated and *why*.
 2. If "No repetition" failed: did the agent ignore or re-ask for information the user already gave? If yes, add guidance to listen and build on answers. If the follow-up was genuinely needed (e.g., user gave a vague answer), the judge prompt may need refining instead.

@@ -55,13 +55,14 @@ def _rejection_correction(exc: MaxRetriesExceededError) -> str:
     return (
         "Your result was rejected by its own rules:\n"
         f"{reasons}\n\n"
-        "The missing values are the user's, not yours: do not send the same "
-        "result again and do not invent them. Ask for what is still missing, "
-        "then return the completed result."
+        "Ask for what is still missing if it is the user's, or correct the "
+        "result from what the conversation already holds; do not invent a "
+        "value and do not send the same result again."
     )
 
 
 
+# lucidlint: ignore latent-class the paths share the turn loop, budget and transcript; one step runtime
 class AtomicWorkflow(Generic[TResult]):
     """Drives a single atomic workflow: one LLM conversation that produces a typed result.
 
@@ -77,6 +78,14 @@ class AtomicWorkflow(Generic[TResult]):
     # A rejection's own words are the rule that was broken, with its evidence
     # and a suggested repair; the turn keeps the rule and drops the bulk.
     _REJECTION_CORRECTION_LIMIT: ClassVar[int] = 2000
+    # A step sometimes calls failure when the conversation is hard. The step
+    # gets one turn to continue before the failure is accepted; the same rule
+    # applies to an object result and a file result.
+    _FAILURE_CONTINUE: ClassVar[str] = (
+        "You returned failure. Continue with what you were given: propose the "
+        "result, or ask the one question you still need. Failure is only for a "
+        "user who refuses to engage or input that cannot be interpreted."
+    )
     # Whether this step had a user of its own. A chat-off step's turns are
     # internal; the transcript projection must not show them as conversation.
     chat: bool = True
@@ -89,6 +98,9 @@ class AtomicWorkflow(Generic[TResult]):
     ):
         self.chat = chat
         self.max_turns = config.max_turns
+        # A chat-on step may repair a rejected result in conversation only when
+        # it opts in; otherwise the rejection ends the run.
+        self.chat_on_retry = config.chat_on_retry
         # The session-wide guard. A direct AtomicWorkflow without a session
         # budget gets its own from the config.
         self.budget = config.budget or TurnBudget(config.max_turns)
@@ -163,6 +175,11 @@ class AtomicWorkflow(Generic[TResult]):
         """The transcript: the conversation's message list, not a rendering."""
         return self._conversation.messages
 
+    @property
+    def prompt(self) -> str:
+        """The system prompt this step sent, exactly as the model saw it."""
+        return self._conversation.prompt
+
     def _has_turn_room(self) -> bool:
         """True while the session budget has another model turn.
 
@@ -170,6 +187,41 @@ class AtomicWorkflow(Generic[TResult]):
         returns success or failure, so there is no last turn to force.
         """
         return not self.budget.exhausted
+
+    def _reject_result(self, error: str) -> None:
+        """Feed a rejected result back as a framework turn, not a user turn."""
+        self._conversation.transcript.append(
+            ModelRequest(parts=[FrameworkMessage(text=error).part()])
+        )
+
+    def _result_error(self, result: Any) -> str | None:
+        """The step's own check of a result, or the error it must correct."""
+        if self.result_validator is None:
+            return None
+        try:
+            return self.result_validator(result, self.step_inputs)
+        # lucidlint: ignore broad-except every result-check failure is the model's correction
+        except Exception as exc:
+            return str(exc)
+
+    def _failure_continue(self) -> str | None:
+        """One turn to continue after failure, or None when it is final."""
+        if self._failure_given_a_turn or not self._has_turn_room():
+            return None
+        self._failure_given_a_turn = True
+        return self._FAILURE_CONTINUE
+
+    def _failure_error(self, response: Failure) -> AtomicWorkflowFailedError:
+        """The failure, with the transcript a reader needs to diagnose it."""
+        error = self.on_failure(response)
+        error.messages = list(self.messages)
+        error.message = (
+            f"{error.message}\n\n━━━ CONVERSATION TRANSCRIPT ━━━\n"
+            f"{render(self.messages)}"
+        )
+        if self.debug:
+            self.debug.on_error(error)
+        return error
 
     def process_turn(self, user_input: str | None = None) -> TurnResult[TResult]:
         """Take the next turn, with the corrections that turn needs.
@@ -198,8 +250,9 @@ class AtomicWorkflow(Generic[TResult]):
                 # draft that omits a required fact ends the run and loses the
                 # conversation.
                 # A chat-off step has no user to ask for the missing values;
-                # the output retries already gave it the rejection.
-                if final_turn or not self.chat:
+                # the output retries already gave it the rejection. A step
+                # that did not opt into chat-on-retry ends here too.
+                if final_turn or not self.chat or not self.chat_on_retry:
                     raise
                 user_input = _rejection_correction(exc)
                 continue
@@ -212,22 +265,15 @@ class AtomicWorkflow(Generic[TResult]):
                     )
                 return self.on_continue(response)
             if response.intent == AgentIntent.SUCCESS:
+                error = self._result_error(response.result)
+                if error:
+                    # The result is wrong against its inputs. The model gets
+                    # the error as a framework system turn and corrects it;
+                    # the wrong draft is never shown.
+                    self._reject_result(error)
+                    user_input = None
+                    continue
                 try:
-                    if self.result_validator is not None:
-                        error = self.result_validator(
-                            response.result, self.step_inputs
-                        )
-                        if error:
-                            # The result is wrong against its inputs. The model
-                            # gets the error as a framework system turn and
-                            # corrects it; the wrong draft is never shown.
-                            self._conversation.transcript.append(
-                                ModelRequest(
-                                    parts=[FrameworkMessage(text=error).part()]
-                                )
-                            )
-                            user_input = None
-                            continue
                     if self.confirmation is not None:
                         verdict = self.confirmation.ask(response.result)
                         if isinstance(verdict, No):
@@ -240,56 +286,50 @@ class AtomicWorkflow(Generic[TResult]):
                 except Exception as exc:
                     # Any check or render failure is the model's to correct.
                     # The message is the framework turn; the user saw nothing.
-                    self._conversation.transcript.append(
-                        ModelRequest(
-                            parts=[FrameworkMessage(text=str(exc)).part()]
-                        )
-                    )
+                    self._reject_result(str(exc))
                     user_input = None
                     continue
                 return self.on_success(response)
             if response.intent == AgentIntent.FAILURE:
-                if not self._failure_given_a_turn and self._has_turn_room():
-                    # A step sometimes calls failure when the conversation is
-                    # hard — a skeptical user, a thin description, a correction
-                    # it did not want. Give it one turn to continue before
-                    # accepting that the result cannot be produced.
-                    self._failure_given_a_turn = True
-                    user_input = (
-                        "You returned failure. Continue with what you were "
-                        "given: propose the result, or ask the one question you "
-                        "still need. Failure is only for a user who refuses to "
-                        "engage or input that cannot be interpreted."
-                    )
+                prompt = self._failure_continue()
+                if prompt is not None:
+                    user_input = prompt
                     continue
-                error = self.on_failure(response)
-                error.messages = list(self.messages)
-                error.message = (
-                    f"{error.message}\n\n━━━ CONVERSATION TRANSCRIPT ━━━\n"
-                    f"{render(self.messages)}"
-                )
-                if self.debug:
-                    self.debug.on_error(error)
-                raise error
+                raise self._failure_error(response)
 
             raise InvalidResponseError(
                 f"Invalid intent received: {response.intent}"
             )
 
     def _process_file_turn(self, user_input: str | None) -> TurnResult[TResult]:
-        """One file turn; the output validator has built the artifact."""
+        """A file turn uses the same result checks as an object turn.
+
+        The artifact's own deterministic and judged rules run inside the
+        output validator; the step's `result_validator` and the one failure
+        correction run here, exactly as they do for an object result.
+        """
         assert self.file_result is not None
-        turn = self._conversation.send(
-            user_input, final_turn=self.budget.at_last_turn, chat_off=True
-        )
-        if isinstance(turn.output, Failure):
-            raise self.on_failure(turn.output)
-        artifact = self.file_result.artifact
-        if artifact is None:
-            raise InvalidResponseError("The file answer was not validated.")
-        return self.on_success(
-            Success(intent=AgentIntent.SUCCESS, result=artifact)
-        )
+        while True:
+            response = self._call_llm(
+                user_input, final_turn=self.budget.at_last_turn
+            )
+            if isinstance(response, Failure):
+                prompt = self._failure_continue()
+                if prompt is not None:
+                    user_input = prompt
+                    continue
+                raise self._failure_error(response)
+            artifact = self.file_result.artifact
+            if artifact is None:
+                raise InvalidResponseError("The file answer was not validated.")
+            error = self._result_error(artifact)
+            if error:
+                self._reject_result(error)
+                user_input = None
+                continue
+            return self.on_success(
+                Success(intent=AgentIntent.SUCCESS, result=artifact)
+            )
 
     def _call_llm(self, user_input: str | None = None, *, final_turn: bool = False) -> Any:
         """One turn with the model, timed for the debug stream."""

@@ -8,11 +8,9 @@ from workflows.workflow import ComponentSourceCode
 from workflows.workflow.models import (
     ComponentSpec,
     Deliverable,
-    GapAnalysis,
     ProcessDefinition,
     Resource,
 )
-from workflows.workflow.models.gap_analysis import IntegrationGap, OwnershipGap
 
 
 class TestProcessDefinition(unittest.TestCase):
@@ -35,7 +33,6 @@ class TestResource(unittest.TestCase):
             source="Customer",
             format="JSON",
             dependencies=["Customer profile"],
-            validation_criteria="Must include customer ID",
         )
         self.assertEqual(model.source, "Customer")
         self.assertEqual(model.dependencies, ["Customer profile"])
@@ -44,7 +41,6 @@ class TestResource(unittest.TestCase):
         model = Resource(
             source="System",
             format="CSV",
-            validation_criteria="File must exist",
         )
         self.assertEqual(model.dependencies, [])
 
@@ -81,28 +77,6 @@ class TestDeliverable(unittest.TestCase):
                 integration_points="API",
                 storage_requirements="Database",
             )
-
-
-class TestGapAnalysis(unittest.TestCase):
-    def test_valid_instance(self):
-        model = GapAnalysis(
-            missing_components=["Payment Processor"],
-            missing_steps=["Create Payment"],
-            integration_gaps=[IntegrationGap(
-                between="Billing → Payment",
-                description="Handoff unclear",
-            )],
-            organizational_gaps=[OwnershipGap(
-                activity="Reconciliation",
-                reason="No owner assigned",
-            )],
-            recommendations=["Create Payment Processor component"],
-        )
-        self.assertEqual(len(model.missing_components), 1)
-
-    def test_empty_gap_analysis_is_valid(self):
-        model = GapAnalysis()
-        self.assertEqual(len(model.missing_components), 0)
 
 
 class TestComponentSpec(unittest.TestCase):

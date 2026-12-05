@@ -366,8 +366,11 @@ declaring nothing gives the default.
    achieve and why.
 10. **Listens first.** It asks open-ended questions and absorbs what the user
    says before proposing structure.
-11. **Derive the values.** Derive the values yourself; do not ask the user to
-   supply them.
+11. **Infer what you can.** Where the inputs and your domain knowledge let
+   you reasonably infer a value, infer it and ask the user whether the
+   inference is correct. Where they do not, have an open conversation about the
+   artifact as a whole first — not about its fields — and narrow to individual
+   fields only after that, if the user still has not covered them.
 
 ### Author additions
 

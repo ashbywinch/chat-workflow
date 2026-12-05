@@ -101,9 +101,10 @@ CI runs the deterministic gate (unit, lint, types, docs, coverage) and the
 full conversation suite (`make evals`) on every PR and on main. **Both are
 required merge checks**: a PR does not merge with a failing conversation run,
 and a release does not ship with one. The suite calls real models, so a
-failure is investigated and re-run when it is a judge sample; it is never
-merged past unexamined. While developing, use targeted evals
-(`make evals-test TEST=...`), and run the full suite before pushing.
+failure is investigated and fixed — never re-run to see whether it passes. A
+re-run only confirms a change or tests a named nondeterminism hypothesis. While
+developing, use targeted evals (`make evals-test TEST=...`), and run the full
+suite before pushing.
 
 ### Tool Selection
 
@@ -127,7 +128,7 @@ merged past unexamined. While developing, use targeted evals
 | `chat_workflow/config.py` | Singleton `Config()` — reads `config.json` for provider/model/timeout |
 | `chat_workflow/exceptions.py` | Custom exception hierarchy |
 | `chat_workflow_cli/cli.py` | Typer CLI entrypoint with automatic workflow discovery |
-| `workflows/workflow/workflow_spec.py` | `WorkflowSpec` — the meta-workflow (analysis, diagram, components) |
+| `workflows/workflow/workflow_spec.py` | `WorkflowSpec` — the meta-workflow: analysis, `WorkflowInterface`, deterministic diagram, components |
 | `workflows/evaluation_criteria/generate_reviewed_criteria.py` | The example workflow functions |
 
 ### Development Commands
@@ -161,15 +162,26 @@ The same applies to any command producing output: if it's tee'd, read the file. 
 
 ### Debugging Eval Failures
 
+**A failing eval is a defect, not a sample.** Read
+[An eval failure is a defect](docs/testing-standards.md#an-eval-failure-is-a-defect)
+and [When debugging a failing eval](docs/contributors/testing.md#when-debugging-a-failing-eval)
+before editing or re-running. A re-run only confirms a change or tests a named
+nondeterminism hypothesis; **"judge sample" is not a reason to re-run**. Never
+re-run to see if it passes.
+
 When an eval fails, the test output shows the judge's verdict per rule. The
 canonical transcript is `test-results/transcripts/<label>-<ts>.json`: typed
 events (user, assistant, framework, validation, result), the structured result,
-the judge verdicts with evidence and fix, and the model/token metadata. The
+the judge verdicts with their evidence, and the model/token metadata. The
 companion `.txt` is the rendered human view; full exception traces (including
 provider retry chains) are in `*-exception.txt`.
 
-Do not re-run the eval suite just to see something you already captured. Before blaming the model, read the [Prompt Improvement Mindset](docs/contributors/testing.md#prompt-improvement-mindset) section — eval failures nearly always point to prompt improvements, not model deficiencies.
-```
+Before blaming the model, read the [Prompt Improvement Mindset](docs/contributors/testing.md#prompt-improvement-mindset) section — eval failures nearly always point to prompt improvements, not model deficiencies.
+
+The run record's `prompts` and `files` hold every step's prompt and every
+generated file. For a step that retried, read every attempt, not only the last
+error; the procedure is in
+[the testing guide](docs/contributors/testing.md#when-debugging-a-failing-eval).
 
 ## Reference Documentation Table
 
@@ -181,6 +193,7 @@ Do not re-run the eval suite just to see something you already captured. Before 
 | [Workflow Author Guide](docs/workflow-authors/workflow-author-guide.md) | Building new conversation flows | Developers creating workflows |
 | [Contributor Guide](docs/contributors/contributor-guide.md) | Developing the framework itself | Library contributors |
 | [Domain Concepts](docs/reference/domain-concepts.md) | The domain vocabulary: component, step, artifact (kind/instance), brief | All contributors |
+| [Workflow Architecture Notes](docs/contributors/workflow-architecture-notes.md) | Interface vs implementation, deterministic vs non-deterministic, correction routing | Contributors |
 | [Writing Documentation Guide](docs/writing-documentation.md) | Principles for creating and updating docs | Documentation authors |
 | [Documentation Structure](docs/documentation-structure.md) | The required doc set and folder layout | Documentation authors |
 | [Testing Guide](docs/contributors/testing.md) | Testing strategy and patterns | Quality assurance |

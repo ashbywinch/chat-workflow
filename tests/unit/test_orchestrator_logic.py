@@ -317,10 +317,10 @@ class TestWorkflowIntegration(unittest.TestCase):
 
         EvaluationCriteria.generate_from_chat(context="test", session=session)
 
-        segment = session.state.segments[-1]
-        self.assertEqual(segment.step, "generate_from_chat")
-        self.assertEqual(segment.inputs, {"context": "test"})
-        self.assertEqual(segment.output, make_valid_criteria())
+        call = session.state.calls[-1]
+        self.assertEqual(call.step, "EvaluationCriteria.generate_from_chat")
+        self.assertEqual(call.inputs, {"context": "test"})
+        self.assertEqual(call.output, make_valid_criteria())
 
     def test_a_caller_can_build_the_session(self):
         """Caller can pass io+state+config to build the session themselves."""
@@ -530,9 +530,10 @@ class TestAutoParamInjection(unittest.TestCase):
 
         prompt = session.workflows[0]._conversation._prompt
         self.assertIn(
-            "state what you can already see from the inputs as fact — do not "
-            "turn it into a question",
-            prompt,
+            "say in one sentence what this step is doing and why", prompt
+        )
+        self.assertIn(
+            "then state what you can already see from the inputs as fact", prompt
         )
         self.assertIn("ask only the one question the step needs", prompt)
         self.assertNotIn("propose what you can already see from them", prompt)

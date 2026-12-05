@@ -27,6 +27,7 @@ from workflows.workflow.component_structure import (
     StructField,
     ValidationRule,
 )
+from workflows.workflow.models import Deliverable, ProcessDefinition, Resource
 
 
 class FakeConfig:
@@ -87,7 +88,15 @@ class _Pipeline:
 class _NoRuleJudge(unittest.TestCase):
     """Construct real records without the LLM judge, using the documented skip flag."""
 
-    _MODELS = (ComponentSpec, ComponentDomainSpec, Component, ComponentSourceCode)
+    _MODELS = (
+        ComponentSpec,
+        ComponentDomainSpec,
+        Component,
+        ComponentSourceCode,
+        ProcessDefinition,
+        Resource,
+        Deliverable,
+    )
 
     @override
     def setUp(self) -> None:
@@ -124,7 +133,7 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
                 "discussions, decisions, action items. Does NOT represent "
                 "scheduling or calendar management."
             ),
-            required_inputs=["MeetingAgenda", "AttendeeList"],
+            required_inputs=["context"],
             document="a report",
             owner_role="Owner",
         )
@@ -190,6 +199,29 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
             user_pain_points=["Users often forget to list attendees"],
         )
 
+    def _make_analysis(self) -> ProcessDefinition:
+        return ProcessDefinition(
+            steps=["Take meeting notes", "Write the minutes"],
+            orchestrating_component="You",
+            participants=["You"],
+        )
+
+    def _make_inputs(self) -> list[Resource]:
+        return [Resource(source="Raw notes", format="Free text")]
+
+    def _make_outputs(self) -> list[Deliverable]:
+        return [
+            Deliverable(
+                name="Meeting Minutes",
+                description="The record of a meeting.",
+                consumer="Meeting attendees",
+                format="A document",
+                success_criteria="Every decision is recorded.",
+                integration_points="Attendees receive it and read it.",
+                storage_requirements="The shared folder.",
+            )
+        ]
+
     def _make_generated_component(self) -> str:
         return VALID_COMPONENT_CODE
 
@@ -207,6 +239,9 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
         session, io = self._make_session()
         result = Component.create(
             requirements=requirements,
+            analysis=self._make_analysis(),
+            inputs=self._make_inputs(),
+            outputs=self._make_outputs(),
             session=session,
             output_dir=output_dir,
             cwd=cwd,

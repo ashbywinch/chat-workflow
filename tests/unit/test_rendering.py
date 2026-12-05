@@ -126,7 +126,6 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
                 source="Raw notes",
                 format="Bullet points",
                 dependencies=["The agenda"],
-                validation_criteria="Every decision is captured.",
             ),
             RenderContext(),
         )
@@ -134,7 +133,6 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
         self.assertIn("where it comes from: Raw notes", text)
         self.assertIn("what it is: Bullet points", text)
         self.assertIn("what it needs first: The agenda", text)
-        self.assertIn("how you know you have everything: Every decision is captured.", text)
 
     def test_a_deliverable(self):
         text = render_result(_deliverable(), RenderContext())
@@ -228,13 +226,11 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
                     source="Raw notes",
                     format="Bullet points",
                     dependencies=[],
-                    validation_criteria="Every decision is captured.",
                 ),
                 Resource(
                     source="The agenda",
                     format="A document",
                     dependencies=[],
-                    validation_criteria="Every item is covered.",
                 ),
             ],
             RenderContext(),
@@ -264,38 +260,32 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
         self.assertIn("design this assistant? Decisions", text)
         self.assertNotIn("assistant?:", text)
 
-    def test_gap_records_render_sentences_not_reprs(self):
-        """A nested gap is a record the user reads, not a dataclass repr."""
-        from workflows.workflow.models.gap_analysis import (
-            GapAnalysis,
-            IntegrationGap,
-            OwnershipGap,
+    def test_the_interface_renders_its_components_and_flow(self):
+        """The interface is a record; its proposal includes the rendered flow."""
+        from workflows.workflow.workflow_spec import WorkflowInterface
+
+        interface = WorkflowInterface(
+            components=[
+                ComponentSpec(
+                    name="Meeting Minutes",
+                    purpose="Produce the minutes.",
+                    scope_description="Not the agenda.",
+                    owner_role="Note Taker",
+                    required_inputs=["Raw notes"],
+                    steps=["Write the minutes", "Review the minutes"],
+                    document="meeting minutes",
+                    incidental_notes="",
+                )
+            ]
         )
 
-        text = render_result(
-            GapAnalysis(
-                missing_components=["A weekly meal structure"],
-                integration_gaps=[
-                    IntegrationGap(
-                        between="Shopping and cooking",
-                        description="No system for low-prep ingredients",
-                    )
-                ],
-                organizational_gaps=[
-                    OwnershipGap(
-                        activity="Planning around arthritis",
-                        reason="Not connected to ingredient choices",
-                    )
-                ],
-            ),
-            RenderContext(),
-        )
+        text = render_result(interface, RenderContext())
 
-        self.assertIn("Between Shopping and cooking", text)
-        self.assertIn("no one is in charge", text)
-        self.assertNotIn("IntegrationGap(", text)
-        self.assertNotIn("OwnershipGap(", text)
-        self.assertIn("what is missing", text)
+        self.assertIn("Meeting Minutes", text)
+        self.assertIn("Write the minutes", text)
+        self.assertIn("sequenceDiagram", text)
+        self.assertIn("Note Taker", text)
+        self.assertNotIn("ComponentSpec(", text)
 
 
 class TestTheGuardrail(unittest.TestCase):

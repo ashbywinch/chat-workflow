@@ -307,11 +307,11 @@ class TestComponentSourceCodeEval(unittest.TestCase):
     @timeout(900)
     def test_multi_turn_component_design(self):
         """ComponentSourceCode.generate should produce a valid module from a design spec."""
+        from tests.evals import fixtures
         from tests.evals.helpers import AgentIO, make_config, make_tools
         from workflows.workflow import ComponentSourceCode
         from workflows.workflow.component_domain_spec import ComponentDomainField, ComponentDomainSpec
         from workflows.workflow.component_interaction_context import ComponentInteractionContext
-        from workflows.workflow.component_structure import ComponentStructure
         from workflows.workflow.design_spec import ComponentDesignSpec
 
         design_spec = ComponentDesignSpec(
@@ -355,12 +355,7 @@ class TestComponentSourceCodeEval(unittest.TestCase):
                 ],
                 expert_role="Meeting Minutes Administrator",
             ),
-            structure=ComponentStructure(
-                description=(
-                    "Structured meeting minutes that capture what happened, "
-                    "decisions made, and action items assigned"
-                ),
-            ),
+            structure=fixtures.minutes_draft_structure(),
             interaction_context=ComponentInteractionContext(
                 must_prioritize=[
                     "Always ask about decisions and action items early in the conversation"

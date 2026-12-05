@@ -9,7 +9,7 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, Text
 
 from .atomic_workflow import AtomicWorkflow
 from .models import Confirmation, TurnResult
-from .session_log import SessionLog, record_atomic_workflow
+from .session_log import SessionLog
 from .turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
 
 
@@ -180,7 +180,7 @@ class Session:
                     self.display(f"\nAssistant: {result.message or ''}")
                     result = workflow.process_turn(self._io.prompt("\nYou"))
         finally:
-            record_atomic_workflow(self.state, workflow, result=result)
+            self.state.record_atomic(workflow, result=result)
 
         assert result is not None
         # A success carries the result, not a message. A caller that supplies

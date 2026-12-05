@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The call trace is the judge's view: input, conversation and output per step.
 
-A single session can hold several steps. The trace must show which turns
-belonged to which call, and what went in and out, instead of one flat
-conversation with a structured result at the end.
+A single session can hold several steps, nested to any depth. The trace must
+show which turns belonged to which call, what went in and out, and which calls
+a composite made, instead of one flat conversation with a structured result at
+the end.
 """
 
 import unittest
@@ -20,7 +21,7 @@ from pydantic_ai.messages import (
 )
 
 from chat_workflow.session import Session, UserIO
-from chat_workflow.session_log import SessionLog, TranscriptSegment
+from chat_workflow.session_log import SessionLog, StepCall, TranscriptSegment
 from chat_workflow.transcript import conversation_messages, render_call_trace
 
 
@@ -38,6 +39,10 @@ def _session(log: SessionLog) -> Session:
     return Session(io=_IO(), state=log)
 
 
+def _call(**values) -> StepCall:
+    return StepCall(**values)
+
+
 class TestCallTrace(unittest.TestCase):
     def test_each_step_is_a_frame_with_its_own_input_conversation_and_output(self):
         log = SessionLog()
@@ -49,33 +54,35 @@ class TestCallTrace(unittest.TestCase):
             ModelRequest.user_text_prompt("Start the conversation"),
             ModelResponse(parts=[TextPart("I have what I need.")]),
         ]
-        log.segments = [
-            TranscriptSegment(
-                0,
-                2,
+        log.calls = [
+            _call(
                 step="a_step",
                 inputs={"process_description": ""},
                 output={"notes": "Team events are chaos"},
+                start=0,
+                end=2,
             ),
-            TranscriptSegment(
-                4,
-                6,
-                chat=False,
+            _call(
                 step="sign_off",
                 inputs={},
                 output={"text": "I have what I need."},
+                chat=False,
+                start=4,
+                end=6,
             ),
+        ]
+        log.segments = [
+            TranscriptSegment(0, 2, chat=True, call=0),
+            TranscriptSegment(4, 6, chat=False, call=1),
         ]
 
         trace = render_call_trace(
             _session(log),
             result={"steps": ["Find a time"]},
-            given={"context": "team events"},
             title="generate_from_chat",
         )
 
         self.assertIn("Call trace: generate_from_chat", trace)
-        self.assertIn("Input:\n  {\n    \"context\": \"team events\"", trace)
 
         self.assertIn("→ a_step (chat)", trace)
         self.assertIn('"process_description": ""', trace)
@@ -83,8 +90,7 @@ class TestCallTrace(unittest.TestCase):
         self.assertIn('"notes": "Team events are chaos"', trace)
         self.assertIn("← a_step", trace)
 
-        # The composite's own proposal and the user's reply sit at the caller
-        # level, not inside either step.
+        # The caller's own turns sit between the frames, not inside either.
         self.assertIn("[caller]\n  [assistant]\n  Here's what I've got so far.", trace)
         self.assertIn("  [user]\n  Yeah, that's it", trace)
 
@@ -93,6 +99,60 @@ class TestCallTrace(unittest.TestCase):
         self.assertIn('"text": "I have what I need."', trace)
 
         self.assertIn("Result:\n  {\n    \"steps\": [", trace)
+
+    def test_a_composite_is_a_frame_with_its_child_calls_nested_inside(self):
+        log = SessionLog()
+        log.messages = [
+            ModelResponse(parts=[TextPart("Let me gather the component.")]),
+            ModelRequest.user_text_prompt("The user's answer"),
+            ModelResponse(parts=[TextPart("The child's result.")]),
+            ModelResponse(parts=[TextPart("Here is the assembled workflow.")]),
+        ]
+        root = _call(
+            step="Workflow.create",
+            inputs={"process_description": "minutes"},
+            output={"components": ["Minutes"]},
+            start=0,
+            end=4,
+        )
+        child = _call(
+            step="Component.create",
+            inputs={"requirements": "Minutes"},
+            output={"name": "Minutes"},
+            depth=1,
+            parent=0,
+            start=1,
+            end=3,
+        )
+        root.children = [1]
+        log.calls = [root, child]
+        log.segments = [TranscriptSegment(1, 3, chat=True, call=1)]
+
+        trace = render_call_trace(_session(log))
+
+        # Both are frames; neither is a header bolted on above the tree.
+        self.assertIn("→ Workflow.create (chat)", trace)
+        self.assertIn("→ Component.create (chat)", trace)
+        self.assertIn('"process_description": "minutes"', trace)
+        self.assertIn('"requirements": "Minutes"', trace)
+
+        # The root's own turns are the gaps around its child call.
+        self.assertIn("Let me gather the component.", trace)
+        self.assertIn("Here is the assembled workflow.", trace)
+        # The child's turns are its slice.
+        self.assertIn("The user's answer", trace)
+        self.assertIn("The child's result.", trace)
+
+        # The child frame is indented and nests before the root's output.
+        self.assertIn("  → Component.create (chat)", trace)
+        self.assertLess(
+            trace.index("→ Workflow.create"),
+            trace.index("  → Component.create"),
+        )
+        self.assertLess(
+            trace.index("  ← Component.create"),
+            trace.index('"components"'),
+        )
 
     def test_inherited_history_is_only_the_visible_conversation(self):
         """The next step gets user text, assistant text and continue questions.
@@ -151,7 +211,8 @@ class TestCallTrace(unittest.TestCase):
     def test_a_chat_step_with_no_turns_says_so(self):
         log = SessionLog()
         log.messages = []
-        log.segments = [TranscriptSegment(0, 0, step="empty", inputs={})]
+        log.calls = [_call(step="empty", inputs={}, start=0, end=0)]
+        log.segments = [TranscriptSegment(0, 0, chat=True, call=0)]
 
         trace = render_call_trace(_session(log))
 
@@ -169,7 +230,7 @@ class TestLevelOnlyContext(unittest.TestCase):
             ModelRequest.user_text_prompt("child answer"),
             ModelResponse(parts=[TextPart("summary")]),
         ]
-        segments = [TranscriptSegment(start=2, end=4, step="child")]
+        segments = [TranscriptSegment(start=2, end=4)]
 
         visible = conversation_messages(
             messages, segments=segments, level_only=True

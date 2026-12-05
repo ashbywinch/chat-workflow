@@ -319,16 +319,6 @@ class TestComponentValidationRulesEval(unittest.TestCase):
         self.assertIn("class Deliverable", gc.code)
 
     @timeout(600)
-    def test_gap_analysis_source_passes_as_generated_code(self):
-        """GapAnalysis model source should satisfy ComponentSourceCode rules."""
-        class _GC(ComponentSourceCode):
-            _skip_llm_validation = False
-
-        code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "gap_analysis.py").read_text()
-        gc = self._source(_GC, code)
-        self.assertIn("class GapAnalysis", gc.code)
-
-    @timeout(600)
     def test_process_definition_source_passes_as_generated_code(self):
         """ProcessDefinition model source should satisfy the deterministic rules.
 

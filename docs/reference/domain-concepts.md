@@ -247,4 +247,4 @@ inputs known.
 
 **Broadly known as:** *Iterative refinement*, *critique-revise loop*, *reflection agent pattern*. LangGraph implements this as a *feedback loop* between nodes. Vercel's AI SDK supports it through chained generations. The key idea is that a second pass (often a different prompt or model) finds flaws the first pass missed.
 
-**In the code:** The pattern is visible in `generate_reviewed_criteria` (in `workflows/evaluation_criteria/flows.py`), where a refinement step loops over gap analysis results until the reviewer is satisfied.
+**In the code:** The pattern is visible in `generate_reviewed_criteria` (in `workflows/evaluation_criteria/flows.py`), where a refinement step loops until the reviewer is satisfied. The workflow pipeline no longer uses a separate gap-analysis step: coverage is a deterministic rule on the design, and the remaining architecture questions are judged on `WorkflowSpec`.

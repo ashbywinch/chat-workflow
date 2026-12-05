@@ -1,4 +1,4 @@
-"""Eval tests for ComponentInteractionContext.generate_from_chat() — Phase 3 of component creation.
+"""Eval tests for ComponentInteractionContext.generate_from_chat() — Phase 1 of component creation.
 
 Tests that the interaction context agent can understand how the user wants
 the assistant to behave during artifact creation, through conversation with
@@ -16,91 +16,11 @@ class TestInteractionGatheringEval(unittest.TestCase):
     @timeout(900)
     def test_gather_interaction_context(self):
         """ComponentInteractionContext.generate_from_chat() should probe for interaction preferences."""
+        from tests.evals import fixtures
         from tests.evals.helpers import run_multi_turn_eval
-        from workflows.workflow import (
-            ComponentDomainField,
-            ComponentDomainSpec,
-            ComponentInteractionContext,
-            ComponentStructure,
-            StructField,
-            ValidationRule,
-        )
+        from workflows.workflow import ComponentInteractionContext
 
-        domain_spec = ComponentDomainSpec(
-            name="MeetingMinutes",
-            description=(
-                "Structured meeting minutes that capture what happened, what was decided, and what needs to happen next"
-            ),
-            fields=[
-                ComponentDomainField(
-                    name="meeting_date",
-                    domain_description="The date the meeting took place",
-                    field_type_hint="date",
-                ),
-                ComponentDomainField(
-                    name="attendees",
-                    domain_description="List of people who attended the meeting",
-                    field_type_hint="list of person names",
-                ),
-                ComponentDomainField(
-                    name="key_decisions",
-                    domain_description="Important decisions made during the meeting",
-                    field_type_hint="list of decision descriptions",
-                ),
-                ComponentDomainField(
-                    name="action_items",
-                    domain_description="Tasks assigned during the meeting with owners and due dates",
-                    field_type_hint="list of action items",
-                ),
-            ],
-            what_good_looks_like=[
-                "Someone who missed the meeting can understand what happened without asking",
-                "A decision is written with enough context to be understood without the discussion.",
-            ],
-            expert_role="Meeting Minutes Administrator",
-        )
-
-        structure = ComponentStructure(
-            description=(
-                "Structured meeting minutes that capture what happened, what was decided, and what needs to happen next"
-            ),
-            base_class="BaseModel",
-            fields=[
-                StructField(
-                    name="meeting_date",
-                    type_expr="str",
-                    field_def_kwargs={"description": "The date the meeting took place"},
-                ),
-                StructField(
-                    name="attendees",
-                    type_expr="list[str]",
-                    field_def_kwargs={
-                        "description": "People who attended the meeting",
-                        "min_length": "1",
-                    },
-                ),
-                StructField(
-                    name="key_decisions",
-                    type_expr="list[Decision]",
-                    field_def_kwargs={"description": "Important decisions made during the meeting"},
-                ),
-                StructField(
-                    name="action_items",
-                    type_expr="list[ActionItem]",
-                    field_def_kwargs={"description": "Tasks assigned during the meeting"},
-                ),
-            ],
-            model_validators=[
-                ValidationRule(
-                    rule="Every decision must include enough context to stand on its own",
-                    domain_origin=("Someone who missed the meeting can understand what happened without asking"),
-                ),
-                ValidationRule(
-                    rule="Every action item must have both an owner and a due date",
-                    domain_origin=("An action item names an owner and a due date."),
-                ),
-            ],
-        )
+        requirements = fixtures.meeting_minutes_spec()
 
         user_persona = (
             "You are a busy meeting coordinator who manages weekly team meetings. "
@@ -156,8 +76,9 @@ class TestInteractionGatheringEval(unittest.TestCase):
         result = run_multi_turn_eval(
             model_method=ComponentInteractionContext.generate_from_chat,
             method_kwargs=dict(
-                domain_spec=domain_spec,
-                structure=structure,
+                requirements=requirements,
+                analysis=fixtures.meeting_analysis(),
+                outputs=[fixtures.meeting_minutes_deliverable()],
                 max_turns=12,
             ),
             user_persona=user_persona,

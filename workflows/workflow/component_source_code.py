@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import ast
-import importlib.util
+import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
-from typing import Annotated, ClassVar, TypedDict, override
+from typing import Annotated, Any, ClassVar, TypedDict, override
 
 from pydantic import BaseModel
 
@@ -31,6 +33,7 @@ from .design_spec import ComponentDesignSpec
 _BASE_MODEL_SOURCES = frozenset(
     {
         "pydantic",
+        "chat_workflow",
         "chat_workflow.mixins",
         "chat_workflow.file_artifact",
         # Renderable is a BaseModel; a nested record that renders inherits it.
@@ -559,32 +562,162 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", text.lower())
 
 
-def _unresolvable_imports(tree: ast.AST) -> list[str]:
-    """Return module paths that cannot be resolved in this environment.
+def _import_failure(code: str, cache: dict[str, str | None]) -> str | None:
+    """Import the module the way a caller will, and return the real traceback.
 
-    Generated component code is a single module. A model that invents a
-    dependency (for example ``pydantic_ai``) or a framework submodule that does
-    not exist (``chat_workflow.workflow``) produces code that cannot be
-    imported. This is a resolution check, not an allowlist: any package that
-    is actually installed is accepted. Relative imports are allowed for
-    framework source files.
+    Predicting an import error with AST analysis reproduces the interpreter
+    badly. A missing module, a missing name, a decorator that raises, a Pydantic
+    schema that cannot be built — all of it surfaces here, in the interpreter's
+    own words, and the model gets those words as a retry.
+
+    Runs in a subprocess so module-level side effects and hangs cannot take the
+    validator with them. Relative imports are only valid inside a package, so
+    framework source (which has them) is skipped.
+
+    The result — success or the exact traceback — is cached by content digest,
+    so re-validating the same module does not spawn another interpreter.
     """
-    module_paths: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                module_paths.add(alias.name)
-        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
-            module_paths.add(node.module)
+    digest = hashlib.sha256(code.encode()).hexdigest()
+    if digest in cache:
+        return cache[digest]
+    if any(
+        isinstance(node, ast.ImportFrom) and node.level
+        for node in ast.walk(ast.parse(code))
+    ):
+        return None
+    script = """
+import importlib.util
+import sys
 
-    unresolved: list[str] = []
-    for path in sorted(module_paths):
+path = sys.argv[1]
+spec = importlib.util.spec_from_file_location("_generated_component", path)
+module = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = module
+spec.loader.exec_module(module)
+"""
+    # A traceback's final lines carry the exception chain; earlier frames are noise.
+    traceback_lines = 20
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "generated.py"
+        path.write_text(code, encoding="utf-8")
+        root = str(Path(__file__).resolve().parents[2])
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.pathsep.join(
+            [root, env["PYTHONPATH"]] if env.get("PYTHONPATH") else [root]
+        )
         try:
-            if importlib.util.find_spec(path) is None:
-                unresolved.append(path)
-        except (ImportError, ValueError):
-            unresolved.append(path)
-    return unresolved
+            completed = subprocess.run(
+                [sys.executable, "-c", script, str(path)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                env=env,
+            )
+        except subprocess.TimeoutExpired:
+            failure = "importing the module timed out after 30 seconds"
+            cache[digest] = failure
+            return failure
+    if completed.returncode == 0:
+        cache[digest] = None
+        return None
+    lines = [line for line in completed.stderr.strip().splitlines() if line.strip()]
+    failure = "\n".join(lines[-traceback_lines:])
+    cache[digest] = failure
+    return failure
+
+
+def _assigned_value(node: ast.stmt, name: str) -> ast.expr | None:
+    """The value assigned to *name* in one class body statement."""
+    if (
+        isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == name
+    ):
+        return node.value
+    if isinstance(node, ast.Assign) and any(
+        isinstance(target, ast.Name) and target.id == name for target in node.targets
+    ):
+        return node.value
+    return None
+
+
+def _declared_rules(code: str) -> list[list[str]]:
+    """Every `_validation_rules` list a class in *code* declares."""
+    tree = ast.parse(code)
+    declarations: list[list[str]] = []
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ClassDef):
+            continue
+        for child in node.body:
+            value = _assigned_value(child, "_validation_rules")
+            if value is None:
+                continue
+            if not isinstance(value, ast.List):
+                raise ValueError(
+                    "`_validation_rules` must be a list of strings."
+                )
+            rules: list[str] = []
+            for element in value.elts:
+                if not isinstance(element, ast.Constant) or not isinstance(
+                    element.value, str
+                ):
+                    raise ValueError(
+                        "Every `_validation_rules` entry must be a string."
+                    )
+                rules.append(element.value)
+            declarations.append(rules)
+    return declarations
+
+
+def _validation_rules_error(code: str, expected: list[str]) -> str | None:
+    """The generated rules must be exactly the design spec's quality criteria.
+
+    Domain-knowledge criteria are proposed and agreed during the domain-spec
+    conversation. By code generation the list is fixed: the generated model
+    copies it in the same order and words, and adds nothing.
+    """
+    try:
+        declarations = _declared_rules(code)
+    except (SyntaxError, ValueError) as exc:
+        return f"The generated `_validation_rules` could not be read: {exc}"
+    if len(declarations) > 1:
+        return (
+            "Only the primary model may declare `_validation_rules`; "
+            f"{len(declarations)} classes declare them."
+        )
+    actual = declarations[0] if declarations else []
+    if actual == expected:
+        return None
+    missing = [rule for rule in expected if rule not in actual]
+    extra = [rule for rule in actual if rule not in expected]
+    detail: list[str] = []
+    if missing:
+        detail.append("missing: " + "; ".join(missing))
+    if extra:
+        detail.append("added: " + "; ".join(extra))
+    if not missing and not extra:
+        detail.append("the same entries are present but the order or wording changed")
+    return (
+        "The generated `_validation_rules` must be exactly the entries in the "
+        "design spec's `what_good_looks_like`, in the same order and words. "
+        "Do not add, drop, reword, merge, or convert a quality criterion to a "
+        "validator here; domain-knowledge criteria are agreed during the "
+        "domain-spec conversation. "
+        + "\n".join(detail)
+    )
+
+
+def _rules_match_the_design(
+    artifact: ComponentSourceCode,
+    step_inputs: dict[str, Any],  # lucidlint: ignore record-shape the step's inputs are its parameters
+) -> str | None:
+    """The file-step check: rules are the agreed criteria, not new ones."""
+    design = step_inputs.get("design_spec")
+    if not isinstance(design, ComponentDesignSpec):
+        return None
+    return _validation_rules_error(
+        artifact.text, design.domain_spec.what_good_looks_like
+    )
 
 
 class ComponentSourceCode(TextFileArtifact):
@@ -592,10 +725,19 @@ class ComponentSourceCode(TextFileArtifact):
 
     extension: ClassVar[str] = ".py"
     media_type: ClassVar[str] = "text/x-python"
-    transport: ClassVar[str] = "structured"
+    transport: ClassVar[str] = "tool"
+    # Import results keyed by content digest: rebuilding or re-validating the
+    # same module reuses the verdict instead of spawning another interpreter.
+    _loadable_cache: ClassVar[dict[str, str | None]] = {}
+    # Deterministic unit tests set this: they assert the rules, and two tests
+    # exercise the import itself.
+    _skip_import_check: ClassVar[bool] = False
     content_instructions: ClassVar[str] = (
-        "Return the complete module as the file content. Do not return JSON, "
-        "prose, dialogue, or a Markdown fence."
+        "Use the file editor tools to create the module and to repair it: "
+        "`create_file` creates it, and `view_file`, `replace_in_file`, "
+        "`insert_in_file`, or `undo_edit` inspect and edit it. When the file "
+        "is correct, reply `done`. The file on disk is the result; do not "
+        "return its contents in your answer."
     )
 
     _validation_rules: ClassVar[list[str]] = [
@@ -604,7 +746,8 @@ class ComponentSourceCode(TextFileArtifact):
         "the model's fields, or repeating a field description. A "
         "conversation-only docstring may name the artifact once. A chat-off "
         "step's docstring is prompt instructions and may name fields or list "
-        "what to produce.",
+        "what to produce. A chat-on step may have no docstring at all: the "
+        "framework's default prompt runs the conversation.",
         "For a chat-on step, REJECT if the workflow docstring contradicts a "
         "conversation rule that applies to it: the framework default in "
         "`default_conversation_rules`, or a rule the step declares in its "
@@ -657,8 +800,9 @@ class ComponentSourceCode(TextFileArtifact):
         "exhaustive. All fields and helpers must serve the one artifact.",
         "REJECT if the class docstring describes the model's fields, "
         "structure, or validation rules.",
-        "A generated step's docstring describes that step's conversation "
-        "procedure only.",
+        "A generated step may omit its docstring; the default prompt runs its "
+        "conversation. If it has one, the docstring describes that step's "
+        "conversation procedure only.",
         "REJECT any generated docstring or prompt that states the response "
         "format — JSON, intent, message, result, or 'never reply with plain "
         "text'. The response schema owns the protocol.",
@@ -722,16 +866,6 @@ class ComponentSourceCode(TextFileArtifact):
                 "Write plain ASCII Python: no Markdown fences, full-width "
                 "characters, or non-ASCII punctuation."
             ) from e
-
-        unknown = _unresolvable_imports(tree)
-        if unknown:
-            raise ValidationError(
-                "Generated code imports module path(s) that cannot be resolved: "
-                f"{', '.join(unknown)}. Import framework types from "
-                "`chat_workflow` — for example "
-                "`from chat_workflow import atomic_workflow_step` — and other "
-                "packages from their installed names."
-            )
 
         tuple_fields = sorted(
             {
@@ -1243,12 +1377,22 @@ class ComponentSourceCode(TextFileArtifact):
                 "violations are:\n" + "\n".join(details)
             )
 
+        if not cls._skip_import_check:
+            import_failure = _import_failure(code, cls._loadable_cache)
+            if import_failure:
+                raise ValidationError(
+                    "Generated code fails when imported. Import framework types "
+                    "from `chat_workflow` — for example "
+                    "`from chat_workflow import atomic_workflow_step` — and other "
+                    "packages from their installed names:\n" + import_failure
+                )
+
     @property
     def code(self) -> str:
         """The module text. The artifact is the file; this is its content."""
         return self.text
 
-    @atomic_workflow_step(chat=False)
+    @atomic_workflow_step(chat=False, result_validator=_rules_match_the_design)
     @classmethod
     def generate(
         cls,
@@ -1262,38 +1406,39 @@ class ComponentSourceCode(TextFileArtifact):
         output_path: Path,
     ) -> ComponentSourceCode:
         """Generate the module from the design spec: one LLMValidated class
-        for the artifact, and one or more @atomic_workflow_step classmethods for
-        the conversations that create and change it.
+        for the artifact, and a @atomic_workflow_step classmethod for the
+        conversation that creates it.
 
         The class docstring is one sentence naming the artifact in the user's
         language — never its fields, structure, or validation rules. Example:
         `\"\"\"Structured meeting minutes.\"\"\"`
 
-        Give the class a `create` method, and an `update` method when the
-        artifact can change after it is created. Each method's docstring opens
-        with what the step is for and why it matters, then how the
-        conversation goes: what the assistant listens for, what it proposes,
-        and when it stops. Describe the conversation, not the schema: do
-        not list the model's fields as things to ask for. Do not describe the
-        artifact, enumerate its fields, or repeat the class docstring — the
-        model already defines completeness. Never reuse a field description's phrase in the
-        workflow docstring; for example, if `sent_date` means "when the
-        distribution email was sent", do not put that phrase in the docstring
-        — describe what to ask. The generated docstring describes the
-        conversation only. Do not describe the response protocol; the schema
-        owns it. The conversation itself comes from the design spec's
-        interaction context; do not invent a policy here.
-        Include a short dialogue example. Shape:
+        Give the class a `create` method. It takes one `str` parameter for each
+        entry in `design_spec.required_inputs`, in order: snake_case the whole
+        entry for the parameter name. Do not abbreviate or drop words: 'previous
+        meeting minutes' becomes `previous_meeting_minutes`, not
+        `previous_minutes`. The parameter name is the material name, so the
+        parameter needs no `Annotated` description; keep the signature plain.
+        The method carries no conversation docstring: the framework's default
+        prompt runs the conversation, and the schema defines the result. The
+        conversation has the input material; it does not ask the user for it
+        again. Do not write a conversation procedure, restate the artifact,
+        enumerate its fields, or describe the response protocol. Shape:
 
             from __future__ import annotations
 
+            from typing import ClassVar
+
             from pydantic import Field
 
-            from chat_workflow import atomic_workflow_step
-            from chat_workflow.mixins import LLMValidated
+            from chat_workflow import LLMValidated, atomic_workflow_step
 
             class MinutesDraft(LLMValidated):
                 \"\"\"Structured meeting minutes.\"\"\"
+
+                _validation_rules: ClassVar[list[str]] = [
+                    "<each what_good_looks_like entry, copied verbatim>",
+                ]
 
                 meeting_date: str = Field(
                     ..., min_length=1, description="When the meeting took place"
@@ -1301,39 +1446,34 @@ class ComponentSourceCode(TextFileArtifact):
 
                 @atomic_workflow_step
                 @classmethod
-                def create(cls) -> MinutesDraft:
-                    \"\"\"<this step's conversation procedure, from the design
-                    spec, with a short dialogue example>\"\"\"
-                    ...
-
-                @atomic_workflow_step
-                @classmethod
-                def update(cls, draft: MinutesDraft) -> MinutesDraft:
-                    \"\"\"<this step's conversation procedure, from the design
-                    spec>\"\"\"
+                def create(
+                    cls,
+                    meeting_notes: str,
+                    attendee_list: str,
+                ) -> MinutesDraft:
                     ...
 
         The design spec's domain_spec.fields and structure together define the
         model; if structure.fields is empty, derive the fields from
-        domain_spec.fields. Use interaction_context for the conversation.
-        `structure.base_class` is `LLMValidated`: import it from
-        `chat_workflow.mixins` and inherit it. Honour `structure.model_validators`
-        and `structure.extra_imports` when they are set. Required string fields
-        The primary model's fields pass `description=` to `Field(...)`.
+        domain_spec.fields. required_inputs is the material the step is given.
+        `structure.base_class` is the base for the primary model (`LLMValidated`,
+        imported from `chat_workflow`). `structure.nested_models` defines nested
+        value objects: generate one class for each, with its own `base_class`
+        (usually `BaseModel`) and its fields; a field's `type_expr` may reference
+        a nested model by name. Honour `structure.model_validators` and
+        `structure.extra_imports` when they are set. Required string fields use
+        `Field(..., min_length=1, description=...)`; the primary model's fields
+        pass `description=` to `Field(...)`.
 
-        The primary model must declare `_validation_rules` for the domain's
-        non-deterministic quality criteria. Derive rules from the design spec
-        (the user's requirements) and your own domain knowledge — you may know
-        more about what makes a good artifact than the user does. Add as many
-        rules as the domain genuinely needs. Every rule must be justified from
-        the domain and decidable from the model's own fields; presentation,
-        formatting, font, and layout are not fields, so do not write a rule
-        about them. Never invent a rule to satisfy a checker. If the design spec
-        and your domain knowledge do not support a rule, do not fabricate one.
-        Every entry in `domain_spec.what_good_looks_like` must be represented by
-        a `_validation_rules` entry or a `@model_validator`; do not drop a
-        quality criterion. If it is not mechanically checkable, express it as a
-        domain-quality rule.
+        The entry in the example is a placeholder, not a rule. The primary
+        model's `_validation_rules` must be exactly the entries in
+        `domain_spec.what_good_looks_like`, in the same order and words. Do
+        not add, drop, reword, merge, or convert a quality criterion to a
+        `@model_validator` here. Domain-knowledge criteria are proposed and
+        agreed during the domain-spec conversation; by this step, the list is
+        the full set. Each entry is a qualitative rule judgeable from the
+        model's own fields; presentation, formatting, font, and layout are not
+        fields, so do not write a rule about them.
 
         The generated code must satisfy the `Generated code validation rules`
         below. That section is the checkable list; this procedure does not
@@ -1344,7 +1484,8 @@ class ComponentSourceCode(TextFileArtifact):
         Nested value objects may be BaseModels, but they must be fields of the
         primary model (directly or through another nested model) or a type the
         methods use or return; never define a second independent artifact in
-        the same module — example:
+        the same module. Define each nested value object before the primary
+        model that references it; do not rely on a forward reference. Example:
 
             class ActionItem(BaseModel):
                 description: str = Field(..., description="What to do", min_length=1)
