@@ -19,7 +19,7 @@ class StreamingDebug:
 
     Usage:
         debug = StreamingDebug()
-        workflow = AtomicWorkflow(..., debug=debug)
+        workflow = WorkflowStep(..., debug=debug)
     """
 
     # ``%f`` prints microseconds; three digits of them are milliseconds.

@@ -18,9 +18,9 @@ from chat_workflow import (
     Session,
     SessionLog,
     TextFileArtifact,
-    atomic_workflow,
+    workflow_step,
 )
-from chat_workflow.exceptions import TurnLimitExceededError
+from chat_workflow.exceptions import TurnLimitExceededError, WorkflowStepFailedError
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import render
 from chat_workflow.turn_budget import TurnBudget
@@ -75,7 +75,7 @@ class _ToolReport(TextFileArtifact):
         return None
 
 
-@atomic_workflow(chat=False)
+@workflow_step(chat=False)
 def write_report(
     topic: str,
     *,
@@ -86,7 +86,7 @@ def write_report(
     ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 
-@atomic_workflow(chat=False)
+@workflow_step(chat=False)
 def write_structured_report(
     topic: str,
     *,
@@ -97,7 +97,7 @@ def write_structured_report(
     ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 
-@atomic_workflow(chat=False)
+@workflow_step(chat=False)
 def write_tool_report(
     topic: str,
     *,
@@ -116,7 +116,7 @@ def _mentions_topic(artifact: _Report, inputs: dict[str, object]) -> str | None:
     return f"The report must mention '{topic}'."
 
 
-@atomic_workflow(chat=False, result_validator=_mentions_topic)
+@workflow_step(chat=False, result_validator=_mentions_topic)
 def write_topic_report(
     topic: str,
     *,
@@ -129,10 +129,7 @@ def write_topic_report(
 
 def _session(texts: list[object]) -> Session:
     config = FakeConfig()
-    responses = [
-        ModelResponse(parts=[TextPart(text)]) if isinstance(text, str) else text
-        for text in texts
-    ]
+    responses = [ModelResponse(parts=[TextPart(text)]) if isinstance(text, str) else text for text in texts]
     config.model_client = FunctionModel(ScriptedModel(responses))
     return Session(io=_IO(), state=SessionLog(), config=config)
 
@@ -180,9 +177,7 @@ class TestFileStep(unittest.TestCase):
                 ]
             )
 
-            result = write_structured_report(
-                topic="the weather", session=session, output_path=path
-            )
+            result = write_structured_report(topic="the weather", session=session, output_path=path)
 
             self.assertIsInstance(result, _StructuredReport)
             self.assertEqual(result.text, "# A short report.\n")
@@ -197,9 +192,7 @@ class TestFileStep(unittest.TestCase):
                 ]
             )
 
-            result = write_structured_report(
-                topic="the weather", session=session, output_path=path
-            )
+            result = write_structured_report(topic="the weather", session=session, output_path=path)
 
             self.assertEqual(result.text, "# Good.\n")
 
@@ -213,31 +206,22 @@ class TestFileStep(unittest.TestCase):
                 ]
             )
 
-            result = write_topic_report(
-                topic="the weather", session=session, output_path=path
-            )
+            result = write_topic_report(topic="the weather", session=session, output_path=path)
 
             self.assertEqual(result.text, "# A report about the weather.\n")
             record = render(session.state.messages, audience="all")
             self.assertIn("The report must mention 'the weather'", record)
 
-    def test_a_file_step_gives_failure_one_turn(self):
+    def test_a_file_step_failure_is_final(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.md"
-            session = _session(
-                [
-                    {"intent": "failure", "message": "I cannot write it."},
-                    {"intent": "success", "result": {"content": "# Good.\n"}},
-                ]
-            )
+            session = _session([{"intent": "failure", "message": "I cannot write it."}])
 
-            result = write_structured_report(
-                topic="the weather", session=session, output_path=path
-            )
+            with self.assertRaises(WorkflowStepFailedError):
+                write_structured_report(topic="the weather", session=session, output_path=path)
 
-            self.assertEqual(result.text, "# Good.\n")
             record = render(session.state.messages, audience="all")
-            self.assertIn("You returned failure", record)
+            self.assertIn("I cannot write it.", record)
 
     def test_a_tool_file_is_the_file_on_disk_not_the_final_message(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -256,9 +240,7 @@ class TestFileStep(unittest.TestCase):
                 ]
             )
 
-            result = write_tool_report(
-                topic="the weather", session=session, output_path=path
-            )
+            result = write_tool_report(topic="the weather", session=session, output_path=path)
 
             self.assertEqual(result.text, "# A tool report.\n")
             self.assertEqual(path.read_text(), "# A tool report.\n")
@@ -281,9 +263,7 @@ class TestFileStep(unittest.TestCase):
                 ]
             )
 
-            result = write_tool_report(
-                topic="the weather", session=session, output_path=path
-            )
+            result = write_tool_report(topic="the weather", session=session, output_path=path)
 
             self.assertEqual(result.text, "# A tool report.\n")
             record = render(session.state.messages, audience="all")
@@ -312,9 +292,7 @@ class TestFileStep(unittest.TestCase):
                 ]
             )
 
-            result = write_structured_report(
-                topic="the weather", session=session, output_path=path
-            )
+            result = write_structured_report(topic="the weather", session=session, output_path=path)
 
             self.assertEqual(result.text, "# Good report\n")
             self.assertEqual(path.read_text(), "# Good report\n")
@@ -323,15 +301,11 @@ class TestFileStep(unittest.TestCase):
         """The reasoning and the rejection survive a run that gives up."""
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.md"
-            session = _session(
-                [{"intent": "success", "result": {"content": "No heading.\n"}}]
-            )
+            session = _session([{"intent": "success", "result": {"content": "No heading.\n"}}])
             session.budget = TurnBudget(2)
 
             with self.assertRaises(TurnLimitExceededError):
-                write_structured_report(
-                    topic="the weather", session=session, output_path=path
-                )
+                write_structured_report(topic="the weather", session=session, output_path=path)
 
             record = render(session.state.messages, audience="all")
             self.assertIn("The report must start with a heading", record)

@@ -1,22 +1,10 @@
 from .annotations import Blob, UserLabel, Validation
-from .atomic_workflow import AtomicWorkflow
-from .atomic_workflow_config import AtomicWorkflowConfig
 from .code_generator import generate_class, verify_code
 from .config import Config
 from .conversation import Conversation, ModelTurn
-from .decorators import (
-    atomic_workflow,
-    composite_workflow,
-)
-from .decorators import (
-    atomic_workflow as atomic_workflow_step,
-)
-from .decorators import (
-    composite_workflow as composite_workflow_step,
-)
+from .decorators import composite_workflow_step, workflow_step
 from .exceptions import (
     APIKeyError,
-    AtomicWorkflowFailedError,
     ChatWorkflowError,
     ConfigFileError,
     ConfigurationError,
@@ -26,6 +14,7 @@ from .exceptions import (
     ProviderNotSupportedError,
     TurnLimitExceededError,
     ValidationError,
+    WorkflowStepFailedError,
 )
 from .file_artifact import (
     BinaryFileArtifact,
@@ -56,15 +45,17 @@ from .session import Session
 from .session_log import SessionLog
 from .streamingdebug import StreamingDebug
 from .turn_budget import TurnBudget
+from .workflow_step import WorkflowStep
+from .workflow_step_config import WorkflowStepConfig
 
 __all__ = [
     "APIKeyError",
     "AgentAnswer",
     "AgentIntent",
     "AgentResponse",
-    "AtomicWorkflow",
-    "AtomicWorkflowConfig",
-    "AtomicWorkflowFailedError",
+    "WorkflowStep",
+    "WorkflowStepConfig",
+    "WorkflowStepFailedError",
     "BinaryFileArtifact",
     "Blob",
     "BlobSyncMixin",
@@ -102,10 +93,8 @@ __all__ = [
     "Validation",
     "ValidationError",
     "Yes",
-    "atomic_workflow",
-    "atomic_workflow_step",
+    "workflow_step",
     "build_model",
-    "composite_workflow",
     "composite_workflow_step",
     "generate_class",
     "list_available_providers",

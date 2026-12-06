@@ -53,9 +53,9 @@ layering change updates the test in the same commit.
 | `Config` | `chat_workflow/config.py` | Reads `config.json`; resolves provider/model/api key env/api base |
 | `Session` | `chat_workflow/session.py` | One conversation: IO, its own PydanticAI transcript, config, its turn budget, optional parent/children, `active`; `run(step)` runs a step under the budget and active flag; `spawn` creates a clean child that shares the budget |
 | `SessionLog` | `chat_workflow/session_log.py` | The run's record: the message list, the `StepCall` tree (every atomic and composite call with its inputs, output and children), and the message slice each atomic call owns. The depth-0 call's output is `final_result` |
-| `AtomicWorkflow` | `chat_workflow/atomic_workflow.py` | One turn loop over a `Conversation`: intent, the session turn budget, the last-turn shape |
+| `WorkflowStep` | `chat_workflow/workflow_step.py` | One turn loop over a `Conversation`: intent, the session turn budget, the last-turn shape |
 | `Conversation` | `chat_workflow/conversation.py` | The one model call: transcript, answer tool, transport/unusable/output budgets |
-| `CompositeWorkflow` | `chat_workflow/decorators.py` | Calls atomic and composite children with the same `Session` |
+| `CompositeWorkflowStep` | `chat_workflow/decorators.py` | Calls atomic and composite children with the same `Session` |
 | `AgentResponse` / `AgentIntent` | `chat_workflow/models.py` | A discriminated union: continue, success + value, or failure; the answer is a tool call |
 | `LLMValidated` | `chat_workflow/mixins.py` | Runs `Validation(...)` rules through the model |
 | `BlobSyncMixin` | `chat_workflow/mixins.py` | Materialises annotated fields to files after success |
@@ -208,7 +208,7 @@ result. The content has three transports:
 - **structured**: the model returns the content in the `FileContent.content`
   field. It is a JSON string, with the escaping that implies.
 - **tool**: the model creates and edits the file with the file editor tools;
-  the final message is a completion signal (`done`), not the content. The file
+  the final message is a completion signal, not the content. The file
   on disk is the result, and it must exist before the step can succeed.
 - **text**: the model's answer is the raw file content.
 
@@ -249,9 +249,11 @@ meeting spawned inside it are the same class:
 The prompt and history belong to the step:
 
 - `prompt` = the step's prompt: its docstring (procedure), its parameters, the
-  `## Conversation checklist`, the result model's class-level rules, and the
-  user-facing phrase for each internal name. There is no session instructions
-  section.
+  default step prompt text, the `## Conversation checklist`, the result
+  model's class-level rules, the user-facing phrase for each internal name, and
+  the finish text. The default step prompt and finish texts live on
+  `WorkflowStepConfig`, so a derived config can replace them. There is no
+  session instructions section.
 - A step's request history is its own turns — the messages it appended since it
   started — plus any context supplied when it was constructed. The session
   transcript is the log; an earlier step's turns and prompt are not replayed
@@ -278,7 +280,7 @@ The prompt and history belong to the step:
 
 1. The CLI discovers workflow entrypoints, constructs a root `Session`, and
    runs the top-level step through `Session.run`.
-2. An atomic workflow step assembles its own prompt — its docstring, its
+2. A workflow step assembles its own prompt — its docstring, its
    parameters, the checklist and the result's rules — and sends it through
    PydanticAI. Its request history is its own turns; it appends them to the
    session transcript, which is the log.
@@ -298,7 +300,7 @@ The prompt and history belong to the step:
 | Decision | Alternatives | Requirement |
 |---|---|---|
 | Cloudflare AI Gateway is the eval/CI provider | Direct OpenRouter/OpenCode keys per repo | R5: one credential, failover, analytics |
-- **A step's tools** (`conversation.py`, `atomic_workflow_config.py`): plain
+- **A step's tools** (`conversation.py`, `workflow_step_config.py`): plain
   functions passed as `tools=[...]`; the signature is the schema the model is
   given, and `deps` is what a tool receives from the caller. A tool that raises
   becomes a `ToolFailed` result the model reads and adapts to; a malformed call

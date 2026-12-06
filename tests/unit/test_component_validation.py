@@ -29,9 +29,9 @@ class TestComponentRuleCatalogue(unittest.TestCase):
             any("inherits LLMValidated" in r for r in rules),
             "Inheritance is deterministic and belongs to validate_content",
         )
-        self.assertTrue(
+        self.assertFalse(
             any("a machine can decide exactly" in r for r in rules),
-            "Should reject a judged rule a deterministic check could decide",
+            "The domain spec owns that check; codegen copies its rules exactly",
         )
         self.assertFalse(
             any("description=" in r for r in rules),
@@ -42,8 +42,8 @@ class TestComponentRuleCatalogue(unittest.TestCase):
             "min_length is deterministic, not judged",
         )
         self.assertTrue(
-            any("atomic_workflow_step" in r or "docstring" in r for r in rules),
-            "Should validate the @atomic_workflow_step method's docstring quality",
+            any("workflow_step" in r or "docstring" in r for r in rules),
+            "Should validate the @workflow_step method's docstring quality",
         )
 
 
@@ -54,9 +54,7 @@ class TestComponentSingleResponsibility(unittest.TestCase):
     def setUp(self) -> None:
         self._saved_skip = Component._skip_llm_validation
         Component._skip_llm_validation = True
-        self.addCleanup(
-            setattr, Component, "_skip_llm_validation", self._saved_skip
-        )
+        self.addCleanup(setattr, Component, "_skip_llm_validation", self._saved_skip)
 
     def _component(self, purpose: str) -> Component:
         return Component(
@@ -76,9 +74,7 @@ class TestComponentSingleResponsibility(unittest.TestCase):
 
     def test_a_purpose_with_also_is_rejected(self):
         with self.assertRaises(ValidationError):
-            self._component(
-                "Manages user authentication also handles profile management"
-            )
+            self._component("Manages user authentication also handles profile management")
 
     def test_a_purpose_with_and_is_accepted(self):
         """'and' joins one responsibility's parts; only 'also' adds another."""

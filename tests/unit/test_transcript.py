@@ -39,9 +39,7 @@ def _messages() -> list:
         ModelRequest(
             parts=[
                 ToolReturnPart(tool_name="search", content={"hit": "the war record"}, tool_call_id="c1"),
-                RetryFeedbackPart(
-                    content="the envelope is missing 'result'", retry=RetryInfo(cause="model_retry")
-                ),
+                RetryFeedbackPart(content="the envelope is missing 'result'", retry=RetryInfo(cause="model_retry")),
             ]
         ),
         ModelResponse(parts=[TextPart("Rejected answer")]),
@@ -112,15 +110,9 @@ class TestRender(unittest.TestCase):
     def test_a_rejected_envelope_is_not_a_turn(self):
         messages = [
             ModelRequest(parts=[UserPromptPart("Hi")]),
+            ModelResponse(parts=[TextPart('{"intent": "success", "message": "rejected"}')]),
             ModelResponse(
-                parts=[TextPart('{"intent": "success", "message": "rejected"}')]
-            ),
-            ModelResponse(
-                parts=[
-                    TextPart(
-                        '{"response":"{\\"intent\\": \\"success\\", \\"message\\": \\"double\\"}"}'
-                    )
-                ]
+                parts=[TextPart('{"response":"{\\"intent\\": \\"success\\", \\"message\\": \\"double\\"}"}')]
             ),
             ModelResponse(parts=[TextPart("What do you make?")]),
         ]
@@ -135,9 +127,7 @@ class TestRender(unittest.TestCase):
         """A turn the framework corrected was never shown to the user."""
         messages = [
             ModelRequest(parts=[UserPromptPart("What do you make?")]),
-            ModelResponse(
-                parts=[TextPart('{"intent": "failure", "message": "I cannot."}')]
-            ),
+            ModelResponse(parts=[TextPart('{"intent": "failure", "message": "I cannot."}')]),
             ModelRequest(
                 parts=[
                     UserPromptPart(
@@ -172,14 +162,10 @@ class TestRender(unittest.TestCase):
             # Step 1: a chat step, ending in its own success envelope.
             ModelRequest(parts=[UserPromptPart("Hi")]),
             ModelResponse(parts=[TextPart("What do you make?")]),
-            ModelResponse(
-                parts=[TextPart('{"intent": "success", "result": {"step": "one"}}')]
-            ),
+            ModelResponse(parts=[TextPart('{"intent": "success", "result": {"step": "one"}}')]),
             # Step 2: a chat-off derivation. Nobody saw any of it.
             ModelRequest(parts=[UserPromptPart("No user is available.")]),
-            ModelResponse(
-                parts=[TextPart('{"intent": "success", "result": {"internal": true}}')]
-            ),
+            ModelResponse(parts=[TextPart('{"intent": "success", "result": {"internal": true}}')]),
             # Step 3: the confirmation's first spoken turn.
             ModelResponse(parts=[TextPart("Here's what I've got so far.")]),
         ]
@@ -298,9 +284,7 @@ class TestSessionTree(unittest.TestCase):
         self.assertIn("child answer", text)
         self.assertIn('"phase": "child"', text)
         self.assertLess(text.index("parent answer"), text.index("child question"))
-        self.assertLess(
-            text.index('"phase": "parent"'), text.index('"phase": "child"')
-        )
+        self.assertLess(text.index('"phase": "parent"'), text.index('"phase": "child"'))
 
 
 if __name__ == "__main__":

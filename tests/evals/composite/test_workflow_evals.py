@@ -1,6 +1,6 @@
 """Eval tests that verify workflow prompt quality with real LLM calls.
 
-These test the actual @atomic_workflow_step-decorated methods with an LLM-powered
+These test the actual @workflow_step-decorated methods with an LLM-powered
 user bot (AgentIO) and an LLM judge to non-deterministically evaluate
 conversation quality — did the agent synthesize, loop, repeat itself, etc.
 
@@ -318,8 +318,7 @@ class TestComponentSourceCodeEval(unittest.TestCase):
             domain_spec=ComponentDomainSpec(
                 name="MinutesDraft",
                 description=(
-                    "Structured meeting minutes that capture what happened, "
-                    "decisions made, and action items assigned"
+                    "Structured meeting minutes that capture what happened, decisions made, and action items assigned"
                 ),
                 fields=[
                     ComponentDomainField(
@@ -351,15 +350,13 @@ class TestComponentSourceCodeEval(unittest.TestCase):
                 what_good_looks_like=[
                     "Attendees can immediately understand decisions made",
                     "Someone who missed the meeting can understand what happened without asking",
-                        "The minutes are concise — no rambling or unnecessary detail.",
+                    "The minutes are concise — no rambling or unnecessary detail.",
                 ],
                 expert_role="Meeting Minutes Administrator",
             ),
             structure=fixtures.minutes_draft_structure(),
             interaction_context=ComponentInteractionContext(
-                must_prioritize=[
-                    "Always ask about decisions and action items early in the conversation"
-                ],
+                must_prioritize=["Always ask about decisions and action items early in the conversation"],
                 auto_suggest=[
                     "Suggest action item owners based on the topic discussed",
                     "Propose a due date for each action item",

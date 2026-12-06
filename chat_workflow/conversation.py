@@ -73,9 +73,7 @@ def _is_malformed_response(exc: ModelAPIError) -> bool:
     a successful HTTP status, so the SDK's status-based retry does not fire.
     Resending is safe: the request never reached the model.
     """
-    return isinstance(exc.__cause__, json.JSONDecodeError) or (
-        "failed to decode response as json" in str(exc).lower()
-    )
+    return isinstance(exc.__cause__, json.JSONDecodeError) or ("failed to decode response as json" in str(exc).lower())
 
 
 def _is_upstream_failure(exc: ModelHTTPError) -> bool:
@@ -95,6 +93,7 @@ def _is_upstream_failure(exc: ModelHTTPError) -> bool:
             return True
     return False
 
+
 # The library starts the runs, so the library owns the output: PydanticAI's
 # first-run banner is for a person wiring an agent by hand, not for a workflow
 # CLI or a server's logs. (The documented switch, set once before any run;
@@ -105,6 +104,7 @@ def _disable_banner() -> None:
 
 
 _disable_banner()
+
 
 @dataclass(frozen=True)
 class Resend:
@@ -186,9 +186,7 @@ class _ResendUnusable(AbstractCapability[Any]):
             return response
         if _has_usable_content(response):
             return response
-        self.resends.append(
-            Resend(cause=_unusable_cause(response), finish_reason=response.finish_reason)
-        )
+        self.resends.append(Resend(cause=_unusable_cause(response), finish_reason=response.finish_reason))
         raise RetryModelRequest()
 
 
@@ -346,11 +344,7 @@ def _rejection(exc: BaseException) -> str:
             details.append(f"{location}: {error['msg']}")
             if "input" in error:
                 rejected = error["input"]
-                text = (
-                    rejected
-                    if isinstance(rejected, str)
-                    else json.dumps(rejected, indent=2, default=str)
-                )
+                text = rejected if isinstance(rejected, str) else json.dumps(rejected, indent=2, default=str)
                 details.append(f"Rejected value:\n{text}")
         if details:
             return "\n\n".join(details)
@@ -388,10 +382,7 @@ class Transcript:
     @messages.setter
     def messages(self, value: Sequence[ModelMessage]) -> None:
         if self._target is not None:
-            raise AttributeError(
-                "A step's messages are the session transcript; it has no "
-                "separate list to replace."
-            )
+            raise AttributeError("A step's messages are the session transcript; it has no separate list to replace.")
         self._own = list(value)
 
     @property
@@ -542,8 +533,7 @@ class Conversation(Generic[T]):
         """
         if not prompt or not prompt.strip():
             has_user_turn = any(
-                isinstance(message, ModelRequest)
-                and any(isinstance(part, UserPromptPart) for part in message.parts)
+                isinstance(message, ModelRequest) and any(isinstance(part, UserPromptPart) for part in message.parts)
                 for message in self.messages
             )
             prompt = None if has_user_turn else self.OPENING_PROMPT
@@ -558,11 +548,7 @@ class Conversation(Generic[T]):
             )
         self._provider_log = _ProviderLog.attach(self._model)
         one_turn = final_turn or chat_off
-        output_type = (
-            (self._final_output_type or self._output_type)
-            if one_turn
-            else self._output_type
-        )
+        output_type = (self._final_output_type or self._output_type) if one_turn else self._output_type
         # A workflow step's answer is a tool call; a plain-text model call (an
         # eval's user simulation) is not a structured answer and must not be
         # forced through the tool schema. A file step returns the file itself:
@@ -572,9 +558,7 @@ class Conversation(Generic[T]):
         elif self._file_mode:
             output_spec = output_type
         else:
-            output_spec = ToolOutput(
-                output_type, name=AgentAnswer.TOOL_NAME, strict=True
-            )
+            output_spec = ToolOutput(output_type, name=AgentAnswer.TOOL_NAME, strict=True)
         agent: Agent[Any, T] = Agent(
             self._model,
             tools=self._tools,
@@ -590,11 +574,7 @@ class Conversation(Generic[T]):
             ),
             # lucidlint: ignore record-shape this is PydanticAI's retry-budget mapping, a library wire shape
             retries={"output": self._output_retries, "tools": self._output_retries},
-            capabilities=(
-                [resender, _SessionBudget(self._budget)]
-                if self._budget is not None
-                else [resender]
-            ),
+            capabilities=([resender, _SessionBudget(self._budget)] if self._budget is not None else [resender]),
         )
         if self._output_validator is not None:
             agent.output_validator(self._output_validator)
@@ -650,9 +630,7 @@ class Conversation(Generic[T]):
                 return asyncio.run(self._run_turn(agent, prompt, final_turn=final_turn))
             except ModelAPIError as exc:
                 retryable = (
-                    _is_upstream_failure(exc)
-                    if isinstance(exc, ModelHTTPError)
-                    else _is_malformed_response(exc)
+                    _is_upstream_failure(exc) if isinstance(exc, ModelHTTPError) else _is_malformed_response(exc)
                 )
                 if not retryable or attempt + 1 >= attempts:
                     raise
@@ -673,10 +651,7 @@ class Conversation(Generic[T]):
                 isinstance(message, ModelRequest)
                 and any(
                     isinstance(part, SystemPromptPart)
-                    and FrameworkMessage.parse(
-                        part.content if isinstance(part.content, str) else ""
-                    )
-                    is None
+                    and FrameworkMessage.parse(part.content if isinstance(part.content, str) else "") is None
                     for part in message.parts
                 )
                 for message in history
@@ -687,9 +662,7 @@ class Conversation(Generic[T]):
                 # instructions are part of the request, not an optional extra.
                 # A framework system turn is not the instructions, so it does
                 # not suppress them.
-                history.insert(
-                    0, ModelRequest(parts=[SystemPromptPart(self._prompt)])
-                )
+                history.insert(0, ModelRequest(parts=[SystemPromptPart(self._prompt)]))
             # The run is iterated, not awaited, so a failed run still leaves
             # its turns in the record. A model that exhausts the session
             # budget, or a provider that gives up, explains itself in the
@@ -711,9 +684,7 @@ class Conversation(Generic[T]):
                     self._failed_messages = run.new_messages()
                     raise
                 if run.result is None:
-                    raise UnexpectedModelBehavior(
-                        "The run ended without a result."
-                    )
+                    raise UnexpectedModelBehavior("The run ended without a result.")
                 return run.result
 
     def model_settings(self) -> ModelSettings:

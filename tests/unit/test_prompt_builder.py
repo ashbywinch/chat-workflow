@@ -6,7 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field
 
 from chat_workflow.annotations import Validation
-from chat_workflow.decorators import _build_prompt, atomic_workflow
+from chat_workflow.decorators import _build_prompt, workflow_step
 from chat_workflow.mixins import LLMValidated
 from chat_workflow.prompt_builder import build_params_section
 
@@ -85,7 +85,7 @@ class TestBuildPrompt(unittest.TestCase):
         self.assertNotIn("## Conversation checklist", prompt)
         self.assertNotIn("## Task", prompt)
 
-    def test_the_opening_combines_purpose_and_facts(self):
+    def test_the_default_step_prompt_covers_propose_and_explore(self):
         prompt = _build_prompt(
             example_workflow,
             {"inner": InnerShape(name="x")},
@@ -94,25 +94,35 @@ class TestBuildPrompt(unittest.TestCase):
             chat=True,
         )
 
-        self.assertIn("one substantive move", prompt)
-        self.assertIn("what it turns the inputs into", prompt)
-        self.assertIn("then state what you can already see", prompt)
+        self.assertIn("broadly suggest the output", prompt)
+        self.assertIn("active listening", prompt)
+        self.assertIn("warm, friendly", prompt)
+        self.assertIn("single question per turn", prompt)
 
-    def test_chat_on_retry_states_the_two_endings(self):
+    def test_a_step_without_a_user_gets_the_no_user_text(self):
+        prompt = _build_prompt(
+            example_workflow,
+            {"inner": InnerShape(name="x")},
+            return_type=InnerShape,
+            conversation_rules={"No repetition": "Do not repeat."},
+            chat=False,
+        )
+
+        self.assertIn("No user is available. Produce the result", prompt)
+        self.assertNotIn("broadly suggest the output", prompt)
+
+    def test_a_step_with_a_user_gets_the_finish_text(self):
         prompt = _build_prompt(
             example_workflow,
             {"inner": InnerShape(name="x")},
             return_type=InnerShape,
             conversation_rules={"No repetition": "Do not repeat."},
             chat=True,
-            chat_on_retry=True,
         )
 
-        self.assertIn("## If the result is rejected", prompt)
-        self.assertIn("intent='continue'", prompt)
-        self.assertIn("do not send the same result twice", prompt)
+        self.assertIn("the framework shows the result and asks the user to confirm", prompt)
 
-    def test_the_retry_policy_is_absent_by_default(self):
+    def test_a_rejected_result_has_no_standing_policy(self):
         prompt = _build_prompt(
             example_workflow,
             {"inner": InnerShape(name="x")},
@@ -145,12 +155,11 @@ class TestNoProtocolText(unittest.TestCase):
         ):
             self.assertNotIn(phrase, lowered)
 
+
 class TestValidationSchema(unittest.TestCase):
     def test_validation_rule_reaches_json_schema(self):
         class Validated(LLMValidated):
-            x: Annotated[str, Validation("must be nonempty")] = Field(
-                ..., description="x"
-            )
+            x: Annotated[str, Validation("must be nonempty")] = Field(..., description="x")
 
         description = Validated.model_json_schema()["properties"]["x"]["description"]
         self.assertIn("must be nonempty", description)
@@ -159,7 +168,7 @@ class TestValidationSchema(unittest.TestCase):
 class TestChatOnRetryOption(unittest.TestCase):
     def test_it_requires_a_chat_step(self):
         with self.assertRaises(TypeError):
-            atomic_workflow(chat=False, chat_on_retry=True)
+            workflow_step(chat=False, chat_on_retry=True)
 
 
 if __name__ == "__main__":

@@ -98,7 +98,7 @@ class _Generated:
     code = (
         "class MeetingMinutes:\n"
         "    @classmethod\n"
-        "    def create(cls, raw_notes: str) -> \"MeetingMinutes\":\n"
+        '    def create(cls, raw_notes: str) -> "MeetingMinutes":\n'
         "        ...\n"
     )
 

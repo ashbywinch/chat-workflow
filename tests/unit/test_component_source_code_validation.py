@@ -3,7 +3,7 @@
 Tests the @model_validator(mode="after") on ComponentSourceCode that checks:
 - Valid Python syntax
 - Exactly one BaseModel subclass
-- @atomic_workflow_step decorator present
+- @workflow_step decorator present
 
 Also tests that new _validation_rules entries are collected.
 """
@@ -71,16 +71,14 @@ def tearDownModule() -> None:
 
 def _source(cls, code: str) -> ComponentSourceCode:
     """Write a module to a real file and return its artifact."""
-    return cls.write(
-        code, path=Path(_TMP.name) / f"{uuid.uuid4().hex}.py"
-    )
+    return cls.write(code, path=Path(_TMP.name) / f"{uuid.uuid4().hex}.py")
 
 
 class TestComponentSourceCodeProgrammaticValidation(unittest.TestCase):
     """Tests for the programmatic @model_validator on ComponentSourceCode."""
 
     def test_valid_code_passes_validation(self):
-        """Valid code with one BaseModel and @atomic_workflow_step should pass."""
+        """Valid code with one BaseModel and @workflow_step should pass."""
         component = _source(_DeterministicOnly, VALID_COMPONENT_CODE)
         self.assertIn("class MinutesDraft", component.code)
 
@@ -128,8 +126,8 @@ class TestComponentSourceCodeProgrammaticValidation(unittest.TestCase):
 
         self.assertIn("multiple BaseModel", str(ctx.exception))
 
-    def test_no_atomic_workflow_step_raises_validation_error(self):
-        """Code without @atomic_workflow_step decorator should raise ValidationError."""
+    def test_no_workflow_step_raises_validation_error(self):
+        """Code without @workflow_step decorator should raise ValidationError."""
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
@@ -159,7 +157,7 @@ from typing import ClassVar
 
 from pydantic import Field
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -172,7 +170,7 @@ class Draft(LLMValidated):
 
     _validation_rules: ClassVar[list[str]] = ["Items are specific"]
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> "Draft":
         """Collect the items."""
@@ -195,7 +193,7 @@ from typing import ClassVar
 
 from pydantic import Field
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -212,7 +210,7 @@ class Draft(LLMValidated):
 
     _validation_rules: ClassVar[list[str]] = ["Items are specific"]
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> "Draft":
         """Collect the items."""
@@ -342,7 +340,7 @@ class TestDeterministicConstraints(unittest.TestCase):
         code = '''from __future__ import annotations
 
 from pydantic import BaseModel, Field
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 
 
 class MinutesDraft(BaseModel):
@@ -350,7 +348,7 @@ class MinutesDraft(BaseModel):
 
     meeting_date: str = Field(..., description="When the meeting took place", min_length=1)
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> MinutesDraft:
         """You help someone create structured meeting minutes that capture what happened,
@@ -370,7 +368,7 @@ class MinutesDraft(BaseModel):
         code = '''from __future__ import annotations
 
 from pydantic import BaseModel, Field
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 
 
 class MinutesDraft(BaseModel):
@@ -380,7 +378,7 @@ class MinutesDraft(BaseModel):
         ..., description="Important decisions agreed upon during the meeting", min_length=1
     )
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> MinutesDraft:
         """You help someone capture important decisions agreed upon during the meeting."""
@@ -395,15 +393,13 @@ class MinutesDraft(BaseModel):
     def test_shared_phrase_across_a_sentence_boundary_is_allowed(self):
         """Punctuation is a boundary: two sentences are not a repeated phrase."""
         code = VALID_COMPONENT_CODE.replace(
-            'meeting_date: str = Field(\n'
-            '        ..., description="When the meeting took place", min_length=1\n'
-            '    )',
-            'owner: str = Field(\n'
-            '        ...,\n'
+            'meeting_date: str = Field(\n        ..., description="When the meeting took place", min_length=1\n    )',
+            "owner: str = Field(\n"
+            "        ...,\n"
             "        description=\"It may be the user. 'Owner' only when the "
-            'artifact is the owner\'s own work.",\n'
-            '        min_length=1,\n'
-            '    )',
+            "artifact is the owner's own work.\",\n"
+            "        min_length=1,\n"
+            "    )",
         ).replace(
             '"""You help someone turn sketchy notes into minutes. Start from what',
             '"""It may be the user owner. Ask who is accountable. Start from what',
@@ -448,8 +444,8 @@ class MinutesDraft(BaseModel):
         from chat_workflow.exceptions import ValidationError
 
         code = VALID_COMPONENT_CODE.replace(
-            "from chat_workflow import atomic_workflow_step",
-            "from chat_workflow.workflow import atomic_workflow_step",
+            "from chat_workflow import workflow_step",
+            "from chat_workflow.workflow import workflow_step",
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
@@ -463,15 +459,15 @@ class MinutesDraft(BaseModel):
         from chat_workflow.exceptions import ValidationError
 
         code = VALID_COMPONENT_CODE.replace(
-            "from chat_workflow import atomic_workflow_step",
-            "from chat_workflow.mixins import atomic_workflow_step",
+            "from chat_workflow import workflow_step",
+            "from chat_workflow.mixins import workflow_step",
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
             _source(_DeterministicWithImports, code)
 
         self.assertIn("fails when imported", str(ctx.exception))
-        self.assertIn("cannot import name 'atomic_workflow_step'", str(ctx.exception))
+        self.assertIn("cannot import name 'workflow_step'", str(ctx.exception))
 
     def test_a_repeated_validation_reuses_the_cached_import_result(self):
         """The import runs once per distinct module; the digest is the key."""
@@ -489,15 +485,14 @@ class MinutesDraft(BaseModel):
         from chat_workflow.exceptions import ValidationError
 
         code = VALID_COMPONENT_CODE.replace(
-            "from chat_workflow import atomic_workflow_step",
-            "from invented_package_xyz import atomic_workflow_step",
+            "from chat_workflow import workflow_step",
+            "from invented_package_xyz import workflow_step",
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
             _source(_DeterministicWithImports, code)
 
         self.assertIn("invented_package_xyz", str(ctx.exception))
-
 
     def test_noop_model_validator_is_rejected(self):
         """A validator that only does `pass` enforces nothing."""
@@ -546,9 +541,7 @@ class MinutesDraft(BaseModel):
     def test_wrapped_line_with_a_non_ascii_character_still_fits(self):
         """A non-ASCII character costs six characters once escaped."""
         description = "Summary of the meeting — " + "decision " * 20
-        code = VALID_COMPONENT_CODE.replace(
-            '"A short description."', f'"{description.strip()}"'
-        )
+        code = VALID_COMPONENT_CODE.replace('"A short description."', f'"{description.strip()}"')
 
         component = _source(_DeterministicOnly, code)
 
@@ -566,11 +559,11 @@ class MinutesDraft(BaseModel):
             "from pydantic import BaseModel, Field",
             "from pydantic import BaseModel, Field, field_validator",
         ).replace(
-            "    @atomic_workflow_step\n",
+            "    @workflow_step\n",
             '    @field_validator("meeting_date")\n'
             "    def _check_date(self, value: str) -> str:\n"
             "        return value.strip()\n\n"
-            "    @atomic_workflow_step\n",
+            "    @workflow_step\n",
             1,
         )
 
@@ -587,11 +580,11 @@ class MinutesDraft(BaseModel):
             "from pydantic import BaseModel, Field",
             "from pydantic import BaseModel, Field, model_validator",
         ).replace(
-            "    @atomic_workflow_step\n",
+            "    @workflow_step\n",
             '    @model_validator("meeting_date")\n'
             "    def _check_date(self) -> MinutesDraft:\n"
             "        return self\n\n"
-            "    @atomic_workflow_step\n",
+            "    @workflow_step\n",
             1,
         )
 
@@ -602,14 +595,11 @@ class MinutesDraft(BaseModel):
 
     def test_long_field_call_is_wrapped(self):
         """A long single-line Field(...) is split at its arguments."""
-        long_description = (
-            "The date the meeting took place, written at the top of the first "
-            "page of the minutes"
-        )
+        long_description = "The date the meeting took place, written at the top of the first page of the minutes"
         code = VALID_COMPONENT_CODE.replace(
-            '    meeting_date: str = Field(\n'
+            "    meeting_date: str = Field(\n"
             '        ..., description="When the meeting took place", min_length=1\n'
-            '    )',
+            "    )",
             f'    meeting_date: str = Field(..., description="{long_description}", min_length=1)',
         )
 
@@ -649,14 +639,12 @@ class MinutesDraft(BaseModel):
             "page of the minutes and kept with the record of the meeting"
         )
         code = VALID_COMPONENT_CODE.replace(
-            'meeting_date: str = Field(\n'
-            '        ..., description="When the meeting took place", min_length=1\n'
-            '    )',
-            'meeting_date: str = Field(\n'
-            '        ...,\n'
+            'meeting_date: str = Field(\n        ..., description="When the meeting took place", min_length=1\n    )',
+            "meeting_date: str = Field(\n"
+            "        ...,\n"
             f'        description="{long_description}",\n'
-            '        min_length=1,\n'
-            '    )',
+            "        min_length=1,\n"
+            "    )",
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
@@ -691,9 +679,9 @@ class TestComponentSourceCodeRulesCollection(unittest.TestCase):
             any("cross-cutting" in r for r in rules),
             "Should have High Cohesion rule about cross-cutting concerns",
         )
-        self.assertTrue(
+        self.assertFalse(
             any("a machine can decide exactly" in r for r in rules),
-            "Should reject a judged rule a deterministic check could decide",
+            "The domain spec owns that check; codegen copies its rules exactly",
         )
         self.assertFalse(
             any("inherits LLMValidated" in r for r in rules),
@@ -724,17 +712,13 @@ class TestComponentSourceCodeRulesCollection(unittest.TestCase):
 
 class TestMechanicalImportSort(unittest.TestCase):
     def test_imports_are_sorted_without_a_model_retry(self):
-        code = (
-            "import sys\n"
-            "from __future__ import annotations\n"
-            "from z import b\n"
-            "from a import c\n"
-        )
+        code = "import sys\nfrom __future__ import annotations\nfrom z import b\nfrom a import c\n"
 
         sorted_code = _ruff_import_sort(code)
 
         self.assertTrue(sorted_code.startswith("from __future__ import annotations"))
         self.assertLess(sorted_code.index("from a import c"), sorted_code.index("from z import b"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
@@ -762,9 +746,7 @@ class TestDeterministicSourceChecks(unittest.TestCase):
     def test_a_model_tuple_field_is_still_rejected(self):
         from chat_workflow.exceptions import ValidationError
 
-        code = VALID_COMPONENT_CODE.replace(
-            "attendees: list[str]", "attendees: tuple[str, ...]"
-        )
+        code = VALID_COMPONENT_CODE.replace("attendees: list[str]", "attendees: tuple[str, ...]")
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
             _source(_DeterministicOnly, code)
@@ -798,10 +780,7 @@ class TestGeneratedRulesMatchTheDesign(unittest.TestCase):
         self.assertIn("order or wording changed", error)
 
     def test_a_placeholder_is_rejected(self):
-        code = (
-            "class Draft:\n"
-            '    _validation_rules = ["<each what_good_looks_like entry>"]\n'
-        )
+        code = 'class Draft:\n    _validation_rules = ["<each what_good_looks_like entry>"]\n'
         error = _validation_rules_error(code, ["a"])
         self.assertIsNotNone(error)
         self.assertIn("added", error)
@@ -826,25 +805,25 @@ class TestPublicBaseModelImport(unittest.TestCase):
             "\n"
             "from pydantic import BaseModel, Field\n"
             "\n"
-            "from chat_workflow import LLMValidated, atomic_workflow_step\n"
+            "from chat_workflow import LLMValidated, workflow_step\n"
             "\n"
             "\n"
             "class Draft(LLMValidated):\n"
-            "    \"\"\"A draft.\"\"\"\n"
+            '    """A draft."""\n'
             "\n"
-            "    _validation_rules: ClassVar[list[str]] = [\"A rule\"]\n"
+            '    _validation_rules: ClassVar[list[str]] = ["A rule"]\n'
             "    items: list[Item] = Field(\n"
-            "        default_factory=list, description=\"The items\"\n"
+            '        default_factory=list, description="The items"\n'
             "    )\n"
             "\n"
-            "    @atomic_workflow_step\n"
+            "    @workflow_step\n"
             "    @classmethod\n"
             "    def create(cls, notes: str) -> Draft:\n"
             "        ...\n"
             "\n"
             "\n"
             "class Item(BaseModel):\n"
-            "    \"\"\"A nested record.\"\"\"\n"
+            '    """A nested record."""\n'
             "\n"
             "    description: str = Field(..., min_length=1)\n"
         )
@@ -852,3 +831,13 @@ class TestPublicBaseModelImport(unittest.TestCase):
         component = _source(_DeterministicOnly, code)
 
         self.assertIn("class Draft", component.code)
+
+
+class TestParameterNames(unittest.TestCase):
+    def test_a_possessive_input_keeps_its_s(self):
+        from workflows.workflow.design_spec import parameter_name
+
+        self.assertEqual(
+            parameter_name("the previous meeting's minutes"),
+            "the_previous_meeting_s_minutes",
+        )

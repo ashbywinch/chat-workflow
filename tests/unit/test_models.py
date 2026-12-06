@@ -206,9 +206,7 @@ class TestAgentResponseShapes(unittest.TestCase):
             ],
         )
 
-        answer = AgentAnswer[EvaluationCriteria](
-            intent=AgentIntent.SUCCESS, result=criteria
-        )
+        answer = AgentAnswer[EvaluationCriteria](intent=AgentIntent.SUCCESS, result=criteria)
         self.assertEqual(answer.result, criteria)
 
         with self.assertRaises(ValidationError):
@@ -268,12 +266,8 @@ class TestAgentResponseShapes(unittest.TestCase):
                     "result": EvaluationCriteria(
                         context="test",
                         criteria=[
-                            Criterion(
-                                name="budget", description="Budget", weight=8.0
-                            ),
-                            Criterion(
-                                name="quality", description="Quality", weight=7.0
-                            ),
+                            Criterion(name="budget", description="Budget", weight=8.0),
+                            Criterion(name="quality", description="Quality", weight=7.0),
                         ],
                     ).model_dump(),
                 }
@@ -289,6 +283,7 @@ class TestAgentResponseShapes(unittest.TestCase):
             )
         with self.assertRaises(ValueError):
             Failure(intent=AgentIntent.FAILURE, message="")
+
 
 class TestTurnResultModel(unittest.TestCase):
     def setUp(self):
@@ -322,9 +317,7 @@ class TestTurnResultModel(unittest.TestCase):
         self.assertTrue(result.is_complete)
 
     def test_direct_creation(self):
-        result = TurnResult[EvaluationCriteria](
-            message="Custom message", is_complete=False
-        )
+        result = TurnResult[EvaluationCriteria](message="Custom message", is_complete=False)
 
         self.assertIsNone(result.result)
         self.assertEqual(result.message, "Custom message")

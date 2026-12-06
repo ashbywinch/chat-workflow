@@ -10,6 +10,7 @@ from chat_workflow.rendering import Renderable, RenderContext, plain_type
 
 __all__ = ["StructField"]
 
+
 class StructField(Renderable):
     """A single field in the generated Pydantic model.
 
@@ -48,10 +49,7 @@ class StructField(Renderable):
     )
     field_description: str = Field(
         "",
-        description=(
-            "What the field means in the user's world, copied from the domain "
-            "spec's field description."
-        ),
+        description=("What the field means in the user's world, copied from the domain spec's field description."),
     )
 
     @override

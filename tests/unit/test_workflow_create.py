@@ -97,13 +97,9 @@ class TestWorkflowCreate(unittest.TestCase):
                 "generate_from_chat",
                 return_value=_analysis(),
             ) as process,
-            patch.object(
-                Deliverable, "generate_from_chat", return_value=_outputs()
-            ),
+            patch.object(Deliverable, "generate_from_chat", return_value=_outputs()),
             patch.object(Resource, "generate_from_chat", return_value=_inputs()),
-            patch.object(
-                WorkflowInterface, "design_from_chat", return_value=interface
-            ) as design,
+            patch.object(WorkflowInterface, "design_from_chat", return_value=interface) as design,
             patch(  # lucidlint: ignore monkeypatch our module; the fake isolates the orchestration
                 "workflows.workflow.component.Component.create"
             ) as create,

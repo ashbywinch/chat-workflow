@@ -153,14 +153,10 @@ class TestFileResult(unittest.TestCase):
 
     def test_a_rejected_image_is_a_retry_and_costs_a_turn(self):
         with tempfile.TemporaryDirectory() as tmp:
-            result = FileResult(
-                FileOutput(artifact_type=_BadImage, path=Path(tmp) / "i.png")
-            )
+            result = FileResult(FileOutput(artifact_type=_BadImage, path=Path(tmp) / "i.png"))
 
             with self.assertRaises(ModelRetry):
-                result.validate(
-                    BinaryImage(data=b"not a png", media_type="image/png")
-                )
+                result.validate(BinaryImage(data=b"not a png", media_type="image/png"))
 
             self.assertIsNone(result.artifact)
 

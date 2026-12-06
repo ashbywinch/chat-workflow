@@ -50,12 +50,10 @@ class TestInteractionGatheringEval(unittest.TestCase):
                 "to help with and why — not a questionnaire."
             ),
             "Covers what to prioritise": (
-                "The agent learns what we must prioritise as we build the "
-                "component, in the user's terms."
+                "The agent learns what we must prioritise as we build the component, in the user's terms."
             ),
             "Covers where expertise helps": (
-                "The agent learns where the assistant's expertise will help — "
-                "what the user may not know they need."
+                "The agent learns where the assistant's expertise will help — what the user may not know they need."
             ),
             "Covers tone and pain points": (
                 "The agent learns any preference about the tone or approach of the "
@@ -68,8 +66,7 @@ class TestInteractionGatheringEval(unittest.TestCase):
                 "does not open with the output."
             ),
             "Uses domain language not code": (
-                "The agent phrased everything in domain terms — never about "
-                "prompts, code, or implementation."
+                "The agent phrased everything in domain terms — never about prompts, code, or implementation."
             ),
         }
 

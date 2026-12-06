@@ -7,7 +7,7 @@ from typing import Annotated
 
 from pydantic import ConfigDict, Field
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.rendering import Renderable
 
@@ -27,10 +27,7 @@ class ComponentInteractionContext(Renderable):
     must_prioritize: Annotated[
         list[str],
         UserLabel(
-            phrase=(
-                "What are the most important things for us to think about as "
-                "we design this assistant?"
-            ),
+            phrase=("What are the most important things for us to think about as we design this assistant?"),
             aliases="must prioritize",
         ),
     ] = Field(
@@ -40,10 +37,7 @@ class ComponentInteractionContext(Renderable):
     auto_suggest: Annotated[
         list[str],
         UserLabel(
-            phrase=(
-                "Where will it be most helpful for the assistant we're "
-                "building to use its expertise?"
-            ),
+            phrase=("Where will it be most helpful for the assistant we're building to use its expertise?"),
             aliases="auto suggest",
         ),
     ] = Field(
@@ -58,8 +52,7 @@ class ComponentInteractionContext(Renderable):
         str | None,
         UserLabel(
             phrase=(
-                "Any preferences you have about the tone or approach of the "
-                "assistant we're building when it helps you"
+                "Any preferences you have about the tone or approach of the assistant we're building when it helps you"
             ),
             aliases="tone preference",
         ),
@@ -73,27 +66,19 @@ class ComponentInteractionContext(Renderable):
     user_pain_points: Annotated[
         list[str],
         UserLabel(
-            phrase=(
-                "What is particularly painful or difficult with your "
-                "current process"
-            ),
+            phrase=("What is particularly painful or difficult with your current process"),
             aliases="user pain points",
         ),
     ] = Field(
         ...,
-        description=(
-            "What is particularly painful or difficult in the user's current "
-            "process."
-        ),
+        description=("What is particularly painful or difficult in the user's current process."),
     )
 
-
-    @atomic_workflow_step(
+    @workflow_step(
         conversation_validation_rules=[
             (
                 "No process interview",
-                "The agent does not interview the user about their existing "
-                "tools, format or workflow.",
+                "The agent does not interview the user about their existing tools, format or workflow.",
             ),
             (
                 "Thinking partner, not a form",

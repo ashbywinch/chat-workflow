@@ -1,4 +1,4 @@
-"""Decorators for chat-workflow: @atomic_workflow and @composite_workflow."""
+"""Decorators for chat-workflow: @workflow_step and @composite_workflow_step."""
 
 from __future__ import annotations
 
@@ -10,19 +10,18 @@ from typing import Annotated, Any, NamedTuple, get_args, get_origin
 
 from pydantic import BaseModel, TypeAdapter
 
-from .atomic_workflow import AtomicWorkflow
-from .atomic_workflow_config import AtomicWorkflowConfig
 from .confirmation import ConfirmationContext
 from .conversation import Conversation
 from .conversation_rules import DEFAULT_RULES as _DEFAULT_CONVERSATION_RULES
-from .conversation_rules import RETRY_POLICY
-from .exceptions import AtomicWorkflowFailedError
+from .exceptions import WorkflowStepFailedError
 from .file_artifact import FileArtifact, FileOutput, FileResult
 from .models import AgentAnswer, FinalAnswer, Success, TurnResult
 from .prompt_builder import build_params_section, format_docstring
 from .streamingdebug import StreamingDebug
 from .turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
 from .types_meta import resolve_return_type
+from .workflow_step import WorkflowStep
+from .workflow_step_config import WorkflowStepConfig
 
 
 def _inner_model(return_type: Any) -> Any:
@@ -67,8 +66,7 @@ def _build_validation_rules_section(return_type: Any) -> str:
     heading = getattr(model, "_validation_rules_heading", "Quality rules for the result")
     lines = [
         f"## {heading}",
-        "These describe the finished thing. They are not a request to "
-        "review, grade, or report on it.",
+        "These describe the finished thing. They are not a request to review, grade, or report on it.",
     ]
     lines.extend(f"- {rule}" for rule in rules)
     return "\n".join(lines)
@@ -107,11 +105,7 @@ def _file_output_for(
             "writes one content, it does not hold a conversation."
         )
     artifact_type = _inner_model(return_type)
-    path = (
-        Path(output_path)
-        if output_path is not None
-        else artifact_type.default_path(kwargs)
-    )
+    path = Path(output_path) if output_path is not None else artifact_type.default_path(kwargs)
     return FileOutput(artifact_type=artifact_type, path=path)
 
 
@@ -123,14 +117,16 @@ def _build_prompt(
     return_type: Any,
     conversation_rules: dict[str, str],
     chat: bool,
-    chat_on_retry: bool = False,
+    step_config: type[WorkflowStepConfig] = WorkflowStepConfig,
     file_output: FileOutput | None = None,
 ) -> str:
-    """Build the step's prompt from the step and its rules.
+    """Build the step's prompt from the step, its rules and the default texts.
 
-    The prompt is the step's docstring (the procedure), its parameters, the
-    conversation checklist, the result model's class-level rules, and the
-    user's words for the internal names.
+    The step supplies its procedure (the docstring), its parameters and the
+    result model's class-level rules. The framework supplies the default step
+    prompt text, the conversation checklist and the finish text; those live on
+    ``step_config`` so a derived config can replace any of them without
+    touching this composer.
     """
     sections: list[str] = []
 
@@ -150,95 +146,26 @@ def _build_prompt(
     params_section = build_params_section(
         raw_func,
         kwargs,
-        skip_shapes=(
-            frozenset() if file_output is not None else _output_defs(return_type)
-        ),
+        skip_shapes=(frozenset() if file_output is not None else _output_defs(return_type)),
     )
     if params_section:
         sections.append(params_section.strip())
 
     if chat:
-        sections.append(_opening_section())
-
-    if chat and conversation_rules:
-        sections.append(_build_checklist_section(conversation_rules))
+        sections.append(step_config.PROPOSE_FROM_INPUTS_OR_ASK_AND_LISTEN)
+        if conversation_rules:
+            sections.append(_build_checklist_section(conversation_rules))
+    else:
+        sections.append(step_config.PRODUCE_FROM_INPUTS_WITHOUT_A_USER)
 
     validation_section = _build_validation_rules_section(return_type)
     if validation_section:
         sections.append(validation_section)
 
-    if chat and chat_on_retry:
-        sections.append(RETRY_POLICY)
-
-    if file_output is None:
-        sections.extend(_turn_policy_sections(chat, return_type))
+    if chat:
+        sections.append(step_config.FINISH_WHEN_THE_RESULT_IS_READY)
 
     return "\n\n".join(sections)
-
-
-def _opening_section() -> str:
-    """The start-of-step instruction; the step's docstring chooses the move."""
-    return (
-        "## Start of the step\n"
-        "Your first turn has one substantive move: say in one sentence what "
-        "this step is doing and why — what it turns the inputs into — and then "
-        "state what you can already see from the inputs as fact. Do not turn "
-        "either part into a question. If you still need something, ask only "
-        "the one question the step needs. Do not ask the user to name a thing "
-        "the inputs already name, and do not ask them to supply or confirm "
-        "something the inputs already contain. Do not return the complete "
-        "result in the first response unless the inputs already contain all "
-        "of it and the user has confirmed it."
-    )
-
-
-def _turn_policy_sections(chat: bool, return_type: Any) -> list[str]:
-    """The turn policy, finishing and one-shot rules."""
-    sections: list[str] = []
-    # The model now sees its own previous structured turns in the transcript,
-    # so the turn policy has to be stated rather than inferred: without it a
-    # cooperative "that's all, please finalize" gets another question and the
-    # step runs to its turn limit.
-    sections.append(
-        "## When to finish\n"
-        "Use intent='continue' only while you still need something from the "
-        "user. When the user says they are done, agrees with what you "
-        "proposed, or has supplied what the result needs, return "
-        "intent='success' — every value in the result must come from what "
-        "they told you. A question they left unanswered does not hold the "
-        "result back: finish with what they did give. A confirmation is not a "
-        "failure: when the user agrees with a draft you already have, return "
-        "success with it unchanged — never failure because they supplied "
-        "nothing new. Return failure only when you cannot produce the result "
-        "at all: the user refuses to engage, the input cannot be interpreted, "
-        "or the turn limit is reached without the values the result requires. "
-        "Do not invent a value they did not give to avoid that failure."
-    )
-    sections.append(
-        "## Finishing\n"
-        "A success carries the result and no message: return the complete "
-        "object and stop. Do not write prose to accompany it. When the user "
-        "corrects or adds something, update the result; when it is unchanged, "
-        "return it as it is. The framework shows the result and asks the user "
-        "to confirm it: do not present the full draft or the result, or ask "
-        "for approval of either. If the user asks what a word or type means, "
-        "answer that in "
-        "a continue before you finish. Do not comment on the quality of what "
-        "they said."
-    )
-    if not chat and getattr(_inner_model(return_type), "__name__", "") != "TextReply":
-        sections.append(
-            "## One-shot derivation\n"
-            "This step has no user to ask. Return your best draft from the "
-            "inputs. Uncertainty is not a failure: a draft is a proposal the "
-            "user confirms or corrects in the next step. When the inputs name "
-            "the work but not its steps, propose the steps people usually take "
-            "for that work; when they name the work but not its inputs, "
-            "propose the documents or information people usually already have. Return failure only when "
-            "the inputs contain nothing relevant to the result at all."
-        )
-
-    return sections
 
 
 class _FileStep(NamedTuple):
@@ -262,7 +189,7 @@ def _file_step(file_output: FileOutput) -> _FileStep:
 
 
 # lucidlint: ignore closures,long-param-list the closures capture one step's config; a class adds no state
-def _setup_atomic_workflow(
+def _setup_workflow_step(
     prompt: str,
     actual_return_type: Any,
     debug: Any,
@@ -276,8 +203,8 @@ def _setup_atomic_workflow(
     confirmation: ConfirmationContext | None = None,
     file_output: FileOutput | None = None,
     chat_on_retry: bool = False,
-) -> AtomicWorkflow:
-    """Create and configure an AtomicWorkflow on the session's transcript.
+) -> WorkflowStep:
+    """Create and configure a WorkflowStep on the session's transcript.
 
     A chat-on step is one turn in the session's conversation, so it starts from
     that transcript. A chat-off step (a greeting, a closing, a one-shot
@@ -315,18 +242,10 @@ def _setup_atomic_workflow(
         api_key_env=session.config.api_key_env,
         # A file rejection is a session turn, taken by the output function;
         # the session budget is the bound, not the provider's retry counter.
-        output_retries=(
-            sys.maxsize
-            if file_output is not None
-            else getattr(session.config, "max_retries", 2)
-        ),
+        output_retries=(sys.maxsize if file_output is not None else getattr(session.config, "max_retries", 2)),
         # A tool-written file's final message is a completion signal; an empty
         # message is not "no answer" when the file on disk is the result.
-        unusable_resends=(
-            0
-            if file_output is not None and file_output.transport == "tool"
-            else 1
-        ),
+        unusable_resends=(0 if file_output is not None and file_output.transport == "tool" else 1),
         transport_retries=getattr(session.config, "max_retries", 2),
         timeout_seconds=session.config.request_timeout_seconds,
         extra_headers=getattr(session.config, "extra_headers", None),
@@ -340,16 +259,14 @@ def _setup_atomic_workflow(
         deps=deps,
         output_validator=file_step.validator if file_step else None,
         budget=budget,
-        file_mode=(
-            file_output is not None and file_output.transport != "structured"
-        ),
+        file_mode=(file_output is not None and file_output.transport != "structured"),
     )
 
     def _on_success(response: Success[Any]) -> TurnResult[Any]:
         return TurnResult[Any].success(response.result)
 
-    return AtomicWorkflow(
-        config=AtomicWorkflowConfig(
+    return WorkflowStep(
+        config=WorkflowStepConfig(
             prompt=prompt,
             response_model=output_type,
             final_response_model=final_output_type,
@@ -358,11 +275,9 @@ def _setup_atomic_workflow(
             step_name=step_name,
             step_inputs=step_inputs,
             initial_messages=None,
-            on_continue=lambda response: TurnResult[actual_return_type].continuing(
-                response.message
-            ),
+            on_continue=lambda response: TurnResult[actual_return_type].continuing(response.message),
             on_success=_on_success,
-            on_failure=lambda response: AtomicWorkflowFailedError(response.message),
+            on_failure=lambda response: WorkflowStepFailedError(response.message),
             debug=debug,
             model=session.config.model,
             provider=session.config.provider,
@@ -383,7 +298,7 @@ def _setup_atomic_workflow(
 
 
 def _attach_result_validator(
-    workflow: AtomicWorkflow,
+    workflow: WorkflowStep,
     *,
     result_validator: Callable[[Any, dict[str, Any]], str | None] | None,
 ) -> None:
@@ -393,7 +308,7 @@ def _attach_result_validator(
 
 
 # lucidlint: ignore closures,long-param-list,large-function the helpers name the phases
-def atomic_workflow(
+def workflow_step(
     func: Callable[..., Any] | None = None,
     *,
     # lucidlint: ignore record-shape the pairs come from the shared rule catalogue
@@ -401,8 +316,9 @@ def atomic_workflow(
     chat: bool = True,
     chat_on_retry: bool = False,
     result_validator: Callable[[Any, dict[str, Any]], str | None] | None = None,
+    step_config: type[WorkflowStepConfig] = WorkflowStepConfig,
 ) -> Callable[..., Any]:
-    """Auto-orchestrates an LLM atomic workflow using its docstring as system prompt.
+    """Auto-orchestrates an LLM workflow step using its docstring as system prompt.
 
     ``session``, ``debug``, ``tools`` and ``deps`` are the
     decorator's own parameters: they are removed before the prompt's params
@@ -410,10 +326,10 @@ def atomic_workflow(
 
     Return type must be a Pydantic model. Docstring supports {param} interpolation.
 
-    ``chat=False`` means the workflow has no user conversation: a ``continue``
-    is fed back as an in-context correction and retried within the turn budget.
-    A chat-on step's result is shown and confirmed in its own conversation.
-
+    ``chat=False`` means the workflow has no user conversation: its request
+    shape is success/failure only, so it cannot ask; it produces the result
+    from its inputs. A chat-on step's result is shown and confirmed in its own
+    conversation.
 
     ``result_validator`` checks the model's result against the step's inputs
     and returns the error the model must correct, or None. The error is fed
@@ -423,12 +339,12 @@ def atomic_workflow(
     result in the conversation: it either fixes the result and resubmits, or
     asks the user for the one missing fact. A step without it ends on the
     rejection.
+
+    ``step_config`` carries the default prompt texts; a derived config
+    replaces any of them without touching the composer.
     """
     if chat_on_retry and not chat:
-        raise TypeError(
-            "chat_on_retry requires a chat-on step: a chat-off step has no "
-            "user to ask."
-        )
+        raise TypeError("chat_on_retry requires a chat-on step: a chat-off step has no user to ask.")
     author_rules = conversation_validation_rules or []
     merged_rules: dict[str, str] = dict(_DEFAULT_CONVERSATION_RULES)
     for label, description in author_rules:
@@ -448,23 +364,19 @@ def atomic_workflow(
             output_path = kwargs.pop("output_path", None)
 
             if session is None:
-                raise TypeError(
-                    f"Atomic workflow '{f.__name__}' requires 'session' parameter"
-                )
+                raise TypeError(f"Workflow step '{f.__name__}' requires 'session' parameter")
 
             state = session.state
             actual_return_type = resolve_return_type(raw_func, f, args, kwargs)
 
             if actual_return_type is None or not _is_result_model(actual_return_type):
                 raise TypeError(
-                    f"@atomic_workflow function '{f.__name__}' return type resolves "
+                    f"@workflow_step function '{f.__name__}' return type resolves "
                     f"to '{actual_return_type}' which is not a Pydantic model or "
                     "a list of one"
                 )
 
-            file_output = _file_output_for(
-                f.__name__, actual_return_type, kwargs, output_path, chat
-            )
+            file_output = _file_output_for(f.__name__, actual_return_type, kwargs, output_path, chat)
 
             prompt = _build_prompt(
                 raw_func,
@@ -472,7 +384,7 @@ def atomic_workflow(
                 return_type=actual_return_type,
                 conversation_rules=merged_rules,
                 chat=chat,
-                chat_on_retry=chat_on_retry,
+                step_config=step_config,
                 file_output=file_output,
             )
             if getattr(session, "budget", None) is None:
@@ -485,7 +397,7 @@ def atomic_workflow(
 
             step_inputs = dict(kwargs)
 
-            workflow = _setup_atomic_workflow(
+            workflow = _setup_workflow_step(
                 prompt,
                 actual_return_type,
                 debug,
@@ -516,13 +428,11 @@ def atomic_workflow(
                 inputs=step_inputs,
                 chat=chat,
             )
-            result = session._run_atomic(workflow=workflow, chat=chat)
+            result = session._run_step(workflow=workflow, chat=chat)
             state.initial_result = result
 
             if result.result is None:
-                raise AtomicWorkflowFailedError(
-                    "Atomic workflow completed but no result was produced"
-                )
+                raise WorkflowStepFailedError("Workflow step completed but no result was produced")
 
             return result.result
 
@@ -544,7 +454,7 @@ def atomic_workflow(
 _COMPOSITE_PLUMBING = frozenset({"session", "output_dir", "cwd"})
 
 
-def composite_workflow(func: Callable[..., Any]) -> Callable[..., Any]:
+def composite_workflow_step(func: Callable[..., Any]) -> Callable[..., Any]:
     """Passes through to the wrapped function. Caller must provide ``session=``."""
 
     raw_func = func.__func__ if isinstance(func, classmethod) else func
@@ -560,11 +470,7 @@ def composite_workflow(func: Callable[..., Any]) -> Callable[..., Any]:
             # session's result; a nested one leaves that to its root.
             index = session.state.open_call(
                 step=raw_func.__qualname__,
-                inputs={
-                    key: value
-                    for key, value in kwargs.items()
-                    if key not in _COMPOSITE_PLUMBING
-                },
+                inputs={key: value for key, value in kwargs.items() if key not in _COMPOSITE_PLUMBING},
                 chat=True,
             )
             try:
@@ -575,9 +481,7 @@ def composite_workflow(func: Callable[..., Any]) -> Callable[..., Any]:
             session.state.close_call(index, output=result)
             return result
 
-        raise TypeError(
-            f"Composite workflow '{raw_func.__name__}' requires 'session' parameter"
-        )
+        raise TypeError(f"Composite workflow '{raw_func.__name__}' requires 'session' parameter")
 
     attached = True
     for marker in ("_is_workflow", "_is_workflow_step"):

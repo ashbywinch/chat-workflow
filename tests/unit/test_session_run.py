@@ -10,15 +10,15 @@ from typing import Any, cast, override
 from pydantic_ai.usage import RunUsage
 
 from chat_workflow import Session, SessionLog
-from chat_workflow.atomic_workflow import AtomicWorkflow
 from chat_workflow.exceptions import MaxRetriesExceededError
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import entries
+from chat_workflow.workflow_step import WorkflowStep
 from tests.conftest import (
     FakeConfig,
-    make_atomic_workflow_config,
     make_conversation,
     make_valid_criteria,
+    make_workflow_step_config,
 )
 
 
@@ -88,56 +88,43 @@ class TestRecursiveSession(unittest.TestCase):
         self.assertEqual(len(session.state.messages), 1)
         self.assertTrue(any("Hi there!" in echo for echo in io.echoes))
 
+
 class TestCompletion(unittest.TestCase):
     """A success carries the result; there is no success message to read."""
 
     def test_a_chat_on_success_does_not_speak_a_message(self):
         session = _session()
-        conversation = make_conversation(
-            [{"intent": "success", "result": make_valid_criteria().model_dump()}]
-        )
-        workflow = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=conversation)
-        )
+        conversation = make_conversation([{"intent": "success", "result": make_valid_criteria().model_dump()}])
+        workflow = WorkflowStep(config=make_workflow_step_config(conversation=conversation))
 
-        result = session._run_atomic(workflow, chat=True)
+        result = session._run_step(workflow, chat=True)
 
         self.assertTrue(result.is_complete)
         self.assertIsNone(result.message)
-        self.assertFalse(
-            any(kind == "assistant" for kind, _ in entries(session.state.messages))
-        )
+        self.assertFalse(any(kind == "assistant" for kind, _ in entries(session.state.messages)))
 
     def test_a_chat_off_success_does_not_speak_a_message(self):
         session = _session()
-        conversation = make_conversation(
-            [{"intent": "success", "result": make_valid_criteria().model_dump()}]
-        )
-        workflow = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=conversation)
-        )
+        conversation = make_conversation([{"intent": "success", "result": make_valid_criteria().model_dump()}])
+        workflow = WorkflowStep(config=make_workflow_step_config(conversation=conversation))
 
-        result = session._run_atomic(workflow, chat=False)
+        result = session._run_step(workflow, chat=False)
 
         self.assertTrue(result.is_complete)
         self.assertIsNone(result.message)
-        self.assertFalse(
-            any(kind == "assistant" for kind, _ in entries(session.state.messages))
-        )
+        self.assertFalse(any(kind == "assistant" for kind, _ in entries(session.state.messages)))
 
     def test_a_chat_off_step_cannot_continue(self):
         """The chat-off output shape has no continue, so a question is rejected."""
         session = _session()
-        conversation = make_conversation(
-            [{"intent": "continue", "message": "Which format?"}]
-        )
-        workflow = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=conversation),
+        conversation = make_conversation([{"intent": "continue", "message": "Which format?"}])
+        workflow = WorkflowStep(
+            config=make_workflow_step_config(conversation=conversation),
             chat=False,
         )
 
         with self.assertRaises(MaxRetriesExceededError):
-            session._run_atomic(workflow, chat=False)
+            session._run_step(workflow, chat=False)
 
         # The initial request plus the output retries; the schema never accepts
         # a continue.
@@ -185,7 +172,7 @@ class TestRunSession(unittest.TestCase):
         workflow = cast(Any, _StubWorkflow())
         log = SessionLog()
 
-        log.record_atomic(workflow)
+        log.record_step(workflow)
 
         self.assertEqual(log.calls[-1].prompt, "the prompt the step sent")
 

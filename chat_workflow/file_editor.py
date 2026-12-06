@@ -97,9 +97,7 @@ class StrReplaceEditor:
                 end = len(lines)
             if not (1 <= start <= end <= len(lines)):
                 return f"view_range must be within 1-{len(lines)}."
-        body = "\n".join(
-            f"{number}: {lines[number - 1]}" for number in range(start, end + 1)
-        )
+        body = "\n".join(f"{number}: {lines[number - 1]}" for number in range(start, end + 1))
         return f"{self.path} (lines {start}-{end} of {len(lines)}):\n{body}"
 
     def _read(self) -> str:
@@ -140,15 +138,11 @@ class FileEditorTools:
 
     def view_file(self, view_range: list[int] | None = None) -> str:
         """Show the file with line numbers; optional view_range [start, end]."""
-        return self._editor.run(
-            command="view", path=str(self._path), view_range=view_range
-        )
+        return self._editor.run(command="view", path=str(self._path), view_range=view_range)
 
     def create_file(self, file_text: str) -> str:
         """Create or replace the file with file_text."""
-        return self._editor.run(
-            command="create", path=str(self._path), file_text=file_text
-        )
+        return self._editor.run(command="create", path=str(self._path), file_text=file_text)
 
     def replace_in_file(self, old_str: str, new_str: str) -> str:
         """Replace the unique old_str with new_str. To delete, pass new_str=''."""

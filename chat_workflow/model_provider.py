@@ -31,9 +31,7 @@ load_dotenv()
 
 ProviderType = Literal["openai", "google", "anthropic", "groq", "together", "azure", "openrouter"]
 
-PROVIDERS: frozenset[str] = frozenset(
-    ("openai", "google", "anthropic", "groq", "together", "azure", "openrouter")
-)
+PROVIDERS: frozenset[str] = frozenset(("openai", "google", "anthropic", "groq", "together", "azure", "openrouter"))
 
 __all__ = ["PROVIDERS", "ProviderCatalog", "ProviderType", "build_model", "list_available_providers"]
 
@@ -109,9 +107,7 @@ def build_model(
             "or use the house gateway (provider 'openai')."
         )
     if provider not in PROVIDERS:
-        raise ProviderNotSupportedError(
-            f"Unsupported provider: {provider}. Supported: {', '.join(sorted(PROVIDERS))}"
-        )
+        raise ProviderNotSupportedError(f"Unsupported provider: {provider}. Supported: {', '.join(sorted(PROVIDERS))}")
 
     key_env = api_key_env or ProviderCatalog.KEY_ENV[provider]
     api_key = os.getenv(key_env)

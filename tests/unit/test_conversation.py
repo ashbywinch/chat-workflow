@@ -123,9 +123,7 @@ class TestUnusableResponses(unittest.TestCase):
     def test_a_thinking_only_response_is_resent(self):
         from pydantic_ai.messages import ThinkingPart
 
-        conversation = make_conversation(
-            [ModelResponse(parts=[ThinkingPart("I am still weighing this")]), VALID]
-        )
+        conversation = make_conversation([ModelResponse(parts=[ThinkingPart("I am still weighing this")]), VALID])
 
         turn = conversation.send("hello")
 
@@ -134,9 +132,7 @@ class TestUnusableResponses(unittest.TestCase):
         self.assertIn("thinking only", turn.resends[0].cause)
 
     def test_a_token_limit_stop_with_no_output_is_resent(self):
-        conversation = make_conversation(
-            [ModelResponse(parts=[], finish_reason="length"), VALID]
-        )
+        conversation = make_conversation([ModelResponse(parts=[], finish_reason="length"), VALID])
 
         turn = conversation.send("hello")
 
@@ -148,8 +144,11 @@ class TestUnusableResponses(unittest.TestCase):
         correct, so the same request is sampled again — the output retry would
         only ask the model to fix a fragment it never finished."""
         truncated = ModelResponse(
-            parts=[TextPart('{"response": {"intent": "success", "result": {"crit',
-            )],
+            parts=[
+                TextPart(
+                    '{"response": {"intent": "success", "result": {"crit',
+                )
+            ],
             finish_reason="length",
         )
         conversation = make_conversation([truncated, VALID])
@@ -199,9 +198,7 @@ class TestUnusableResponses(unittest.TestCase):
         self.assertEqual(len(conversation.script.calls[0]), 1)
 
     def test_no_resends_can_be_configured(self):
-        conversation = make_conversation(
-            [ModelResponse(parts=[]), VALID], unusable_resends=0, output_retries=0
-        )
+        conversation = make_conversation([ModelResponse(parts=[]), VALID], unusable_resends=0, output_retries=0)
 
         with self.assertRaises(MaxRetriesExceededError):
             conversation.send("hello")
@@ -235,9 +232,7 @@ class TestRejectedOutput(unittest.TestCase):
         self.assertIn("criteria", rendered)
 
     def test_the_output_budget_is_bounded(self):
-        conversation = make_conversation(
-            [{"intent": "success", "result": None}], output_retries=1
-        )
+        conversation = make_conversation([{"intent": "success", "result": None}], output_retries=1)
 
         with self.assertRaises(MaxRetriesExceededError) as ctx:
             conversation.send("hello")
@@ -247,9 +242,7 @@ class TestRejectedOutput(unittest.TestCase):
 
     def test_zero_output_retries_fails_the_first_bad_answer(self):
         """A judgement eval treats the output as content: no correction turn."""
-        conversation = make_conversation(
-            [{"intent": "success", "result": None}], output_retries=0
-        )
+        conversation = make_conversation([{"intent": "success", "result": None}], output_retries=0)
 
         with self.assertRaises(MaxRetriesExceededError):
             conversation.send("hello")
@@ -512,9 +505,7 @@ class TestRequestSettings(unittest.TestCase):
 
     def test_thinking_on_the_gateway_asks_for_medium_effort(self):
         """A gateway route has no profile, so the portable switch needs the effort."""
-        conversation = make_conversation(
-            [VALID], thinking=True, provider="openai"
-        )
+        conversation = make_conversation([VALID], thinking=True, provider="openai")
 
         settings = conversation.model_settings()
 
@@ -522,14 +513,13 @@ class TestRequestSettings(unittest.TestCase):
         self.assertEqual(settings["openai_reasoning_effort"], "medium")
 
     def test_a_non_gateway_provider_leaves_the_effort_to_its_profile(self):
-        conversation = make_conversation(
-            [VALID], thinking=True, provider="openrouter"
-        )
+        conversation = make_conversation([VALID], thinking=True, provider="openrouter")
 
         settings = conversation.model_settings()
 
         self.assertTrue(settings["thinking"])
         self.assertNotIn("openai_reasoning_effort", settings)
+
 
 class TestStepContext(unittest.TestCase):
     def test_a_step_starts_with_its_own_history(self):
@@ -538,9 +528,7 @@ class TestStepContext(unittest.TestCase):
 
         from chat_workflow.conversation import Transcript
 
-        transcript: list[ModelMessage] = [
-            ModelResponse(parts=[TextPart("an earlier step")])
-        ]
+        transcript: list[ModelMessage] = [ModelResponse(parts=[TextPart("an earlier step")])]
         history = Transcript([], transcript=transcript, start=len(transcript))
 
         self.assertEqual(history.messages, [])
@@ -569,9 +557,7 @@ class TestOneTranscript(unittest.TestCase):
             ModelResponse(parts=[TextPart("earlier assistant")]),
         ]
         shared = list(prior)
-        conversation = make_conversation(
-            [VALID], messages=prior, transcript=shared, start=len(shared)
-        )
+        conversation = make_conversation([VALID], messages=prior, transcript=shared, start=len(shared))
 
         self.assertEqual(conversation.messages, prior)
 
@@ -594,9 +580,7 @@ class TestMalformedResponse(unittest.TestCase):
         from chat_workflow.conversation import _is_malformed_response
 
         cause = json.JSONDecodeError("Expecting value", "", 0)
-        error = ModelAPIError(
-            model_name="test", message="Failed to decode response as JSON: Expecting value"
-        )
+        error = ModelAPIError(model_name="test", message="Failed to decode response as JSON: Expecting value")
         error.__cause__ = cause
 
         self.assertTrue(_is_malformed_response(error))
@@ -606,8 +590,4 @@ class TestMalformedResponse(unittest.TestCase):
 
         from chat_workflow.conversation import _is_malformed_response
 
-        self.assertFalse(
-            _is_malformed_response(
-                ModelAPIError(model_name="test", message="authentication failed")
-            )
-        )
+        self.assertFalse(_is_malformed_response(ModelAPIError(model_name="test", message="authentication failed")))

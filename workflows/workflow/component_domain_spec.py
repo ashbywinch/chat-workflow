@@ -13,7 +13,7 @@ from typing import Annotated, ClassVar
 
 from pydantic import ConfigDict, Field, field_validator
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
 
@@ -36,10 +36,7 @@ def _name_must_be_agreed(
     agreed = component_class_name(responsibilities.name)
     if spec.name == agreed:
         return None
-    return (
-        f"The name must be exactly '{agreed}', the agreed component name. "
-        "Return the same spec with that name."
-    )
+    return f"The name must be exactly '{agreed}', the agreed component name. Return the same spec with that name."
 
 
 class ComponentDomainSpec(LLMValidated):
@@ -71,11 +68,11 @@ class ComponentDomainSpec(LLMValidated):
         "A quality word carries its standard. 'Concise', 'readable', 'polite' "
         "are fine: their standard is intrinsic and shared. 'Complete' (with "
         "respect to what?), 'sufficient' (for what?), 'appropriate' (to what?), "
-        "'specific' (about what?) must name their reference or be replaced by "
-        "the parts that must be present. Non-deterministic is not ambiguous: do "
-        "not demand a mechanical test for 'concise'.",
-        "An entry does not encode a value from one example (a place name, a "
-        "date, a person's name) as a requirement.",
+        "'specific' (about what?), 'clear' (to whom, or by what standard?) must "
+        "name their reference or be replaced by the parts that must be present. "
+        "Non-deterministic is not ambiguous: do not demand a mechanical test "
+        "for 'concise'.",
+        "An entry does not encode a value from one example (a place name, a date, a person's name) as a requirement.",
         "A requirement a program could decide exactly — a field is present, a "
         "date has a format, an owner is not empty — belongs in the fields and "
         "validators, not in what_good_looks_like.",
@@ -158,13 +155,13 @@ class ComponentDomainSpec(LLMValidated):
         default=None,
         description=(
             'Optional conversation pattern: "exploration-then-structure" for an '
-            'entry-point workflow (warm open, explore, then propose structure) or '
+            "entry-point workflow (warm open, explore, then propose structure) or "
             '"efficient-fill" for a sub-conversation (no greeting; propose and '
             "confirm efficiently). None means the default pattern."
         ),
     )
 
-    @atomic_workflow_step(result_validator=_name_must_be_agreed)
+    @workflow_step(result_validator=_name_must_be_agreed)
     @classmethod
     def generate_from_chat(
         cls,

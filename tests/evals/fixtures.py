@@ -47,17 +47,13 @@ def meeting_minutes_deliverable() -> Deliverable:
     return Deliverable(
         name="Meeting Minutes",
         description=(
-            "The written record of the meeting: decisions made, action items "
-            "assigned, and key discussion points."
+            "The written record of the meeting: decisions made, action items assigned, and key discussion points."
         ),
         consumer="Meeting Attendees",
         format="Formatted document (PDF or shared doc)",
-        success_criteria=(
-            "Every decision is recorded and every action item names an owner."
-        ),
+        success_criteria=("Every decision is recorded and every action item names an owner."),
         integration_points=(
-            "Meeting attendees receive the document by email, review it, and "
-            "follow up on their action items."
+            "Meeting attendees receive the document by email, review it, and follow up on their action items."
         ),
         storage_requirements="Shared drive, one folder per meeting series",
     )
@@ -82,20 +78,13 @@ def weekly_meal_plan_deliverable() -> Deliverable:
     """What a family cook produces: a plan for the week's meals."""
     return Deliverable(
         name="Weekly Meal Plan",
-        description=(
-            "Seven days of meals for the family, with each day's dinner and "
-            "the groceries it needs."
-        ),
+        description=("Seven days of meals for the family, with each day's dinner and the groceries it needs."),
         consumer="Family",
         format="One-page plan",
         success_criteria=(
-            "The plan shows each day with a dinner, and every ingredient in it "
-            "is on the family's allowed list."
+            "The plan shows each day with a dinner, and every ingredient in it is on the family's allowed list."
         ),
-        integration_points=(
-            "The family receives the plan and reads it before shopping and "
-            "cooking."
-        ),
+        integration_points=("The family receives the plan and reads it before shopping and cooking."),
         storage_requirements="Kitchen wall / fridge",
     )
 
@@ -162,8 +151,7 @@ def minutes_draft_structure() -> ComponentStructure:
     """The structure a MinutesDraft design produces, including its task record."""
     return ComponentStructure(
         description=(
-            "Structured meeting minutes that capture what happened, decisions "
-            "made, and action items assigned"
+            "Structured meeting minutes that capture what happened, decisions made, and action items assigned"
         ),
         fields=[
             StructField(
@@ -199,9 +187,7 @@ def minutes_draft_structure() -> ComponentStructure:
             StructField(
                 name="action_items",
                 type_expr="list[ActionItem]",
-                field_type_hint=(
-                    "list of action items (description, owner, due date, status)"
-                ),
+                field_type_hint=("list of action items (description, owner, due date, status)"),
                 field_description="Action items with owners and due dates",
                 field_def_kwargs={
                     "description": (
@@ -278,20 +264,19 @@ def minutes_draft_structure() -> ComponentStructure:
 def minutes_draft_spec() -> ComponentSpec:
     """The meeting-minutes component a note-taker owns."""
     return ComponentSpec(
-        name="MinutesDraft",
+        name="Meeting Minutes",
         purpose=(
-            "Produces the formal written record of a meeting — decisions made "
-            "and action items assigned — for the meeting attendees."
+            "The formal written record of a meeting — the decisions made and "
+            "the action items assigned — for the meeting attendees."
         ),
         scope_description=(
-            "Produces and maintains the formal written record of a meeting: it "
-            "turns the meeting notes and attendee list into a record of what was "
-            "discussed, the decisions made, and the action items assigned. It "
-            "does NOT produce the meeting agenda, pre-meeting materials, or "
-            "follow-up communications."
+            "The formal written record of a meeting: what was discussed, the "
+            "decisions made, and the action items assigned. It does not include "
+            "the meeting agenda, pre-meeting materials, or follow-up "
+            "communications."
         ),
         required_inputs=["meeting_notes", "attendee_list"],
-        document="a report",
+        document="meeting minutes",
         owner_role="Note Taker",
         incidental_notes=(
             "The user typically takes sketchy notes during meetings and needs "

@@ -11,12 +11,12 @@ from __future__ import annotations
 import unittest
 from typing import Any
 
-from chat_workflow.atomic_workflow import AtomicWorkflow
 from chat_workflow.exceptions import MaxRetriesExceededError
+from chat_workflow.workflow_step import WorkflowStep
 from tests.conftest import (
-    make_atomic_workflow_config,
     make_conversation,
     make_valid_criteria,
+    make_workflow_step_config,
 )
 
 # A criterion list without the budget the answer model requires: a rule
@@ -50,11 +50,7 @@ class TestRejectedResult(unittest.TestCase):
             [_BUDGETLESS, _ASKS_FOR_BUDGET],
             output_retries=0,
         )
-        workflow = AtomicWorkflow(
-            config=make_atomic_workflow_config(
-                conversation=conversation, chat_on_retry=True
-            )
-        )
+        workflow = WorkflowStep(config=make_workflow_step_config(conversation=conversation, chat_on_retry=True))
 
         result = workflow.process_turn("I need a birthday present")
 
@@ -70,11 +66,7 @@ class TestRejectedResult(unittest.TestCase):
 
     def test_the_last_turn_still_fails_rather_than_asking(self):
         conversation = make_conversation([_BUDGETLESS], output_retries=0)
-        workflow = AtomicWorkflow(
-            config=make_atomic_workflow_config(
-                conversation=conversation, max_turns=1
-            )
-        )
+        workflow = WorkflowStep(config=make_workflow_step_config(conversation=conversation, max_turns=1))
 
         with self.assertRaises(MaxRetriesExceededError):
             workflow.process_turn("go")
@@ -93,11 +85,7 @@ class TestRejectedResult(unittest.TestCase):
             ],
             output_retries=0,
         )
-        workflow = AtomicWorkflow(
-            config=make_atomic_workflow_config(
-                conversation=conversation, chat_on_retry=True
-            )
-        )
+        workflow = WorkflowStep(config=make_workflow_step_config(conversation=conversation, chat_on_retry=True))
 
         first = workflow.process_turn("I need a birthday present")
         second = workflow.process_turn("About fifty pounds")
@@ -109,9 +97,7 @@ class TestRejectedResult(unittest.TestCase):
     def test_a_step_without_chat_on_retry_ends_on_the_rejection(self):
         """Chat-on-retry is an opt-in; the default is the rejection."""
         conversation = make_conversation([_BUDGETLESS], output_retries=0)
-        workflow = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=conversation)
-        )
+        workflow = WorkflowStep(config=make_workflow_step_config(conversation=conversation))
 
         with self.assertRaises(MaxRetriesExceededError):
             workflow.process_turn("I need a birthday present")

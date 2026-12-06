@@ -4,7 +4,7 @@ This module provides utilities for introspecting decorated workflow
 functions and generating structured sections (parameters, formatted
 docstrings) for inclusion in LLM system prompts.
 
-It is consumed by the ``@atomic_workflow_step`` / ``@composite_workflow_step`` decorator machinery
+It is consumed by the ``@workflow_step`` / ``@composite_workflow_step`` decorator machinery
     in :mod:`chat_workflow.decorators`.
 """
 
@@ -33,7 +33,7 @@ __all__ = [
     "user_parameter_labels",
 ]
 
-# Internal params that the @atomic_workflow_step decorator consumes and should NOT
+# Internal params that the @workflow_step decorator consumes and should NOT
 # appear in the auto-generated parameters section of the system prompt.
 # ``max_turns`` is an orchestration knob, not content; the model cannot use it.
 _INTERNAL_PARAMS: frozenset[str] = frozenset(

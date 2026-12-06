@@ -1,9 +1,9 @@
 {
  "errors": [
   {
-   "line": 54,
+   "line": 52,
    "column": 9,
-   "stop_line": 54,
+   "stop_line": 52,
    "stop_column": 24,
    "path": "chat_workflow/interactive_entity.py",
    "code": -2,
@@ -25,9 +25,9 @@
    "severity": "warn"
   },
   {
-   "line": 115,
+   "line": 111,
    "column": 23,
-   "stop_line": 115,
+   "stop_line": 111,
    "stop_column": 37,
    "path": "tests/evals/composite/test_end_to_end_component_source_code.py",
    "code": -2,
@@ -37,9 +37,9 @@
    "severity": "warn"
   },
   {
-   "line": 117,
+   "line": 113,
    "column": 17,
-   "stop_line": 117,
+   "stop_line": 113,
    "stop_column": 40,
    "path": "tests/evals/composite/test_end_to_end_component_source_code.py",
    "code": -2,
@@ -73,9 +73,9 @@
    "severity": "error"
   },
   {
-   "line": 44,
+   "line": 43,
    "column": 9,
-   "stop_line": 44,
+   "stop_line": 43,
    "stop_column": 16,
    "path": "tests/evals/test_real_api.py",
    "code": -2,
@@ -85,9 +85,9 @@
    "severity": "error"
   },
   {
-   "line": 47,
+   "line": 46,
    "column": 9,
-   "stop_line": 47,
+   "stop_line": 46,
    "stop_column": 15,
    "path": "tests/evals/test_real_api.py",
    "code": -2,
@@ -301,9 +301,9 @@
    "severity": "error"
   },
   {
-   "line": 294,
+   "line": 289,
    "column": 9,
-   "stop_line": 294,
+   "stop_line": 289,
    "stop_column": 14,
    "path": "tests/unit/test_models.py",
    "code": -2,
@@ -349,9 +349,9 @@
    "severity": "error"
   },
   {
-   "line": 49,
+   "line": 50,
    "column": 21,
-   "stop_line": 49,
+   "stop_line": 50,
    "stop_column": 23,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -361,9 +361,9 @@
    "severity": "error"
   },
   {
-   "line": 49,
+   "line": 50,
    "column": 21,
-   "stop_line": 49,
+   "stop_line": 50,
    "stop_column": 23,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -373,9 +373,9 @@
    "severity": "error"
   },
   {
-   "line": 67,
+   "line": 68,
    "column": 24,
-   "stop_line": 67,
+   "stop_line": 68,
    "stop_column": 26,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -385,9 +385,9 @@
    "severity": "error"
   },
   {
-   "line": 67,
+   "line": 68,
    "column": 24,
-   "stop_line": 67,
+   "stop_line": 68,
    "stop_column": 26,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -397,9 +397,9 @@
    "severity": "error"
   },
   {
-   "line": 67,
+   "line": 68,
    "column": 24,
-   "stop_line": 67,
+   "stop_line": 68,
    "stop_column": 26,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -409,9 +409,9 @@
    "severity": "error"
   },
   {
-   "line": 67,
+   "line": 68,
    "column": 24,
-   "stop_line": 67,
+   "stop_line": 68,
    "stop_column": 26,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -421,9 +421,9 @@
    "severity": "error"
   },
   {
-   "line": 67,
+   "line": 68,
    "column": 24,
-   "stop_line": 67,
+   "stop_line": 68,
    "stop_column": 26,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -433,9 +433,9 @@
    "severity": "error"
   },
   {
-   "line": 67,
+   "line": 68,
    "column": 24,
-   "stop_line": 67,
+   "stop_line": 68,
    "stop_column": 26,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -445,9 +445,9 @@
    "severity": "error"
   },
   {
-   "line": 97,
+   "line": 98,
    "column": 26,
-   "stop_line": 97,
+   "stop_line": 98,
    "stop_column": 28,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -457,9 +457,9 @@
    "severity": "error"
   },
   {
-   "line": 97,
+   "line": 98,
    "column": 26,
-   "stop_line": 97,
+   "stop_line": 98,
    "stop_column": 28,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -469,9 +469,9 @@
    "severity": "error"
   },
   {
-   "line": 97,
+   "line": 98,
    "column": 26,
-   "stop_line": 97,
+   "stop_line": 98,
    "stop_column": 28,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -481,9 +481,9 @@
    "severity": "error"
   },
   {
-   "line": 97,
+   "line": 98,
    "column": 26,
-   "stop_line": 97,
+   "stop_line": 98,
    "stop_column": 28,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -493,9 +493,9 @@
    "severity": "error"
   },
   {
-   "line": 97,
+   "line": 98,
    "column": 26,
-   "stop_line": 97,
+   "stop_line": 98,
    "stop_column": 28,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -505,9 +505,9 @@
    "severity": "error"
   },
   {
-   "line": 117,
+   "line": 116,
    "column": 32,
-   "stop_line": 117,
+   "stop_line": 116,
    "stop_column": 34,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,

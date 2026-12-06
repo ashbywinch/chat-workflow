@@ -123,7 +123,7 @@ def generate_field(name: str, type_: str, description: str | None = None) -> str
 
 
 def generate_workflow_method(class_name: str) -> str:
-    """Generate an ``@atomic_workflow_step`` / ``@classmethod`` decorated method.
+    """Generate an ``@workflow_step`` / ``@classmethod`` decorated method.
 
     Parameters
     ----------
@@ -136,7 +136,7 @@ def generate_workflow_method(class_name: str) -> str:
         A multi-line string with decorators and method body.
     """
     return (
-        "@atomic_workflow_step\n"
+        "@workflow_step\n"
         "@classmethod\n"
         "def generate_from_chat(\n"
         "    cls,\n"
@@ -236,9 +236,7 @@ def verify_code(code: str) -> str:
     formatted = _ruff_format(code)
     violations = _ruff_violations(formatted)
     if violations:
-        raise RuntimeError(
-            "Generated code failed `ruff check`:\n" + "\n".join(violations)
-        )
+        raise RuntimeError("Generated code failed `ruff check`:\n" + "\n".join(violations))
     return formatted
 
 
@@ -322,7 +320,7 @@ def generate_class(
     pydantic_names = ["model_validator"]
     if fields:
         pydantic_names.insert(0, "Field")
-    chat_names = ["InteractiveEntity", "atomic_workflow_step"]
+    chat_names = ["InteractiveEntity", "workflow_step"]
     if validation_rules or fields:
         chat_names.insert(1, "ValidationError")
     lines.append(f"from pydantic import {', '.join(pydantic_names)}")
@@ -354,7 +352,7 @@ def generate_class(
     lines.append("        return self")
     _method_header(
         lines,
-        ["    @atomic_workflow_step", "    @classmethod"],
+        ["    @workflow_step", "    @classmethod"],
         "    def generate_from_chat(",
     )
     lines.append("        cls,")

@@ -27,6 +27,7 @@ class TestProcessDefinition(unittest.TestCase):
         with self.assertRaises(ValidationError):
             ProcessDefinition()
 
+
 class TestResource(unittest.TestCase):
     def test_valid_instance(self):
         model = Resource(
@@ -85,7 +86,7 @@ class TestComponentSpec(unittest.TestCase):
             name="Invoice",
             purpose="Manage invoice lifecycle",
             required_inputs=["Order details"],
-            scope_description="description", 
+            scope_description="description",
             document="a report",
             owner_role="Owner",
         )
@@ -102,9 +103,7 @@ class TestComponentSpec(unittest.TestCase):
                 name="Minutes Distribution",
                 purpose="Distribute the minutes",
                 required_inputs=["Final Minutes"],
-                scope_description=(
-                    "Sends the minutes to attendees. Out of scope: editing them."
-                ),
+                scope_description=("Sends the minutes to attendees. Out of scope: editing them."),
                 document="a report",
                 owner_role="Owner",
             )

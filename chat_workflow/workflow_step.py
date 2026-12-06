@@ -12,13 +12,12 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.usage import RunUsage
 
-from .atomic_workflow_config import AtomicWorkflowConfig
 from .confirmation import ConfirmationPolicy, confirmation_policy, confirms
 from .conversation import Conversation
 from .exceptions import (
-    AtomicWorkflowFailedError,
     InvalidResponseError,
     MaxRetriesExceededError,
+    WorkflowStepFailedError,
 )
 from .models import (
     AgentIntent,
@@ -31,13 +30,15 @@ from .models import (
 )
 from .transcript import render
 from .turn_budget import TurnBudget
+from .workflow_step_config import WorkflowStepConfig
 
 if TYPE_CHECKING:
     from .confirmation import ConfirmationPolicy
 
 TResult = TypeVar("TResult")
 
-__all__ = ["AtomicWorkflow"]
+__all__ = ["WorkflowStep"]
+
 
 def _rejection_correction(exc: MaxRetriesExceededError) -> str:
     """The turn a rejected result earns: ask for the facts it could not hold.
@@ -49,7 +50,7 @@ def _rejection_correction(exc: MaxRetriesExceededError) -> str:
     correction.
     """
     reasons = " ".join(exc.reason.split())
-    limit = AtomicWorkflow._REJECTION_CORRECTION_LIMIT
+    limit = WorkflowStep._REJECTION_CORRECTION_LIMIT
     if len(reasons) > limit:
         reasons = reasons[: limit - 1].rstrip() + "…"
     return (
@@ -61,12 +62,11 @@ def _rejection_correction(exc: MaxRetriesExceededError) -> str:
     )
 
 
-
 # lucidlint: ignore latent-class the paths share the turn loop, budget and transcript; one step runtime
-class AtomicWorkflow(Generic[TResult]):
-    """Drives a single atomic workflow: one LLM conversation that produces a typed result.
+class WorkflowStep(Generic[TResult]):
+    """Drives a single workflow step: one LLM conversation that produces a typed result.
 
-    Takes an :class:`AtomicWorkflowConfig`, then :meth:`process_turn` steps
+    Takes a :class:`WorkflowStepConfig`, then :meth:`process_turn` steps
     through the conversation loop. The LLM returns an :class:`AgentResponse`
     whose ``intent`` determines what happens next (continue / success / failure).
 
@@ -78,14 +78,6 @@ class AtomicWorkflow(Generic[TResult]):
     # A rejection's own words are the rule that was broken, with its evidence
     # and a suggested repair; the turn keeps the rule and drops the bulk.
     _REJECTION_CORRECTION_LIMIT: ClassVar[int] = 2000
-    # A step sometimes calls failure when the conversation is hard. The step
-    # gets one turn to continue before the failure is accepted; the same rule
-    # applies to an object result and a file result.
-    _FAILURE_CONTINUE: ClassVar[str] = (
-        "You returned failure. Continue with what you were given: propose the "
-        "result, or ask the one question you still need. Failure is only for a "
-        "user who refuses to engage or input that cannot be interpreted."
-    )
     # Whether this step had a user of its own. A chat-off step's turns are
     # internal; the transcript projection must not show them as conversation.
     chat: bool = True
@@ -93,7 +85,7 @@ class AtomicWorkflow(Generic[TResult]):
     def __init__(
         self,
         *,
-        config: AtomicWorkflowConfig[TResult],
+        config: WorkflowStepConfig[TResult],
         chat: bool = True,
     ):
         self.chat = chat
@@ -101,7 +93,7 @@ class AtomicWorkflow(Generic[TResult]):
         # A chat-on step may repair a rejected result in conversation only when
         # it opts in; otherwise the rejection ends the run.
         self.chat_on_retry = config.chat_on_retry
-        # The session-wide guard. A direct AtomicWorkflow without a session
+        # The session-wide guard. A direct WorkflowStep without a session
         # budget gets its own from the config.
         self.budget = config.budget or TurnBudget(config.max_turns)
         self.step_name = config.step_name
@@ -111,16 +103,12 @@ class AtomicWorkflow(Generic[TResult]):
         # A deterministic check of the result against the step's inputs.
         # It returns the error the model must correct, or None. Set by the
         # decorator from the step's declared validator.
-        self.result_validator: (
-            Callable[[TResult, dict[str, Any]], str | None] | None
-        ) = None
-        # A failure is provisional until the step has had one turn to continue.
-        self._failure_given_a_turn = False
+        self.result_validator: Callable[[TResult, dict[str, Any]], str | None] | None = None
         self.model = config.model
         self.response_model = config.response_model
         self.on_continue: Callable[[Continue], TurnResult[TResult]] = config.on_continue
         self.on_success: Callable[[Success[TResult]], TurnResult[TResult]] = config.on_success
-        self.on_failure: Callable[[Failure], AtomicWorkflowFailedError] = config.on_failure
+        self.on_failure: Callable[[Failure], WorkflowStepFailedError] = config.on_failure
         self.debug = config.debug
         self.usage = RunUsage()
         self._conversation = config.conversation or Conversation(
@@ -147,9 +135,7 @@ class AtomicWorkflow(Generic[TResult]):
         self._conversation.bind_budget(self.budget)
         # Where this step begins in the one session transcript. A standalone
         # conversation has no session transcript; its turns are its own.
-        self.initial_message_count = getattr(
-            self._conversation, "transcript_start", 0
-        )
+        self.initial_message_count = getattr(self._conversation, "transcript_start", 0)
         # The confirmation is part of this step's turn loop, not a second
         # step and not a policy owned by the caller. The step decides whether
         # its own result can be shown and accepted.
@@ -159,9 +145,7 @@ class AtomicWorkflow(Generic[TResult]):
             self.confirmation = confirmation_policy(
                 io=context.io,
                 confirmed=context.confirmed,
-                messages=getattr(
-                    self._conversation, "transcript", self.messages
-                ),
+                messages=getattr(self._conversation, "transcript", self.messages),
                 key=context.key,
             )
 
@@ -180,19 +164,9 @@ class AtomicWorkflow(Generic[TResult]):
         """The system prompt this step sent, exactly as the model saw it."""
         return self._conversation.prompt
 
-    def _has_turn_room(self) -> bool:
-        """True while the session budget has another model turn.
-
-        ``max_turns=None`` removes the bound: the step ends when the model
-        returns success or failure, so there is no last turn to force.
-        """
-        return not self.budget.exhausted
-
     def _reject_result(self, error: str) -> None:
         """Feed a rejected result back as a framework turn, not a user turn."""
-        self._conversation.transcript.append(
-            ModelRequest(parts=[FrameworkMessage(text=error).part()])
-        )
+        self._conversation.transcript.append(ModelRequest(parts=[FrameworkMessage(text=error).part()]))
 
     def _result_error(self, result: Any) -> str | None:
         """The step's own check of a result, or the error it must correct."""
@@ -204,21 +178,11 @@ class AtomicWorkflow(Generic[TResult]):
         except Exception as exc:
             return str(exc)
 
-    def _failure_continue(self) -> str | None:
-        """One turn to continue after failure, or None when it is final."""
-        if self._failure_given_a_turn or not self._has_turn_room():
-            return None
-        self._failure_given_a_turn = True
-        return self._FAILURE_CONTINUE
-
-    def _failure_error(self, response: Failure) -> AtomicWorkflowFailedError:
+    def _failure_error(self, response: Failure) -> WorkflowStepFailedError:
         """The failure, with the transcript a reader needs to diagnose it."""
         error = self.on_failure(response)
         error.messages = list(self.messages)
-        error.message = (
-            f"{error.message}\n\n━━━ CONVERSATION TRANSCRIPT ━━━\n"
-            f"{render(self.messages)}"
-        )
+        error.message = f"{error.message}\n\n━━━ CONVERSATION TRANSCRIPT ━━━\n{render(self.messages)}"
         if self.debug:
             self.debug.on_error(error)
         return error
@@ -258,11 +222,6 @@ class AtomicWorkflow(Generic[TResult]):
                 continue
 
             if response.intent == AgentIntent.CONTINUE:
-                if not self.chat:
-                    raise InvalidResponseError(
-                        "A chat-off step returned 'continue'; its output schema "
-                        "does not permit a question."
-                    )
                 return self.on_continue(response)
             if response.intent == AgentIntent.SUCCESS:
                 error = self._result_error(response.result)
@@ -291,33 +250,21 @@ class AtomicWorkflow(Generic[TResult]):
                     continue
                 return self.on_success(response)
             if response.intent == AgentIntent.FAILURE:
-                prompt = self._failure_continue()
-                if prompt is not None:
-                    user_input = prompt
-                    continue
                 raise self._failure_error(response)
 
-            raise InvalidResponseError(
-                f"Invalid intent received: {response.intent}"
-            )
+            raise InvalidResponseError(f"Invalid intent received: {response.intent}")
 
     def _process_file_turn(self, user_input: str | None) -> TurnResult[TResult]:
         """A file turn uses the same result checks as an object turn.
 
         The artifact's own deterministic and judged rules run inside the
-        output validator; the step's `result_validator` and the one failure
-        correction run here, exactly as they do for an object result.
+        output validator; the step's `result_validator` runs here, exactly as
+        it does for an object result.
         """
         assert self.file_result is not None
         while True:
-            response = self._call_llm(
-                user_input, final_turn=self.budget.at_last_turn
-            )
+            response = self._call_llm(user_input, final_turn=self.budget.at_last_turn)
             if isinstance(response, Failure):
-                prompt = self._failure_continue()
-                if prompt is not None:
-                    user_input = prompt
-                    continue
                 raise self._failure_error(response)
             artifact = self.file_result.artifact
             if artifact is None:
@@ -327,18 +274,14 @@ class AtomicWorkflow(Generic[TResult]):
                 self._reject_result(error)
                 user_input = None
                 continue
-            return self.on_success(
-                Success(intent=AgentIntent.SUCCESS, result=artifact)
-            )
+            return self.on_success(Success(intent=AgentIntent.SUCCESS, result=artifact))
 
     def _call_llm(self, user_input: str | None = None, *, final_turn: bool = False) -> Any:
         """One turn with the model, timed for the debug stream."""
         started = time.monotonic()
         if self.debug:
             self.debug.on_request(self.messages, self.model)
-        turn = self._conversation.send(
-            user_input, final_turn=final_turn, chat_off=not self.chat
-        )
+        turn = self._conversation.send(user_input, final_turn=final_turn, chat_off=not self.chat)
         self.usage.incr(turn.usage)
         if self.debug:
             duration_ms = (time.monotonic() - started) * 1000
@@ -346,7 +289,7 @@ class AtomicWorkflow(Generic[TResult]):
         return turn.output
 
     @staticmethod
-    def _prompt(config: AtomicWorkflowConfig[TResult]) -> str:
+    def _prompt(config: WorkflowStepConfig[TResult]) -> str:
         """The step's prompt, plus any initial context message."""
         instructions = [config.prompt]
         for message in config.initial_messages or []:
@@ -355,7 +298,7 @@ class AtomicWorkflow(Generic[TResult]):
         return "\n\n".join(part for part in instructions if part.strip())
 
     @staticmethod
-    def _initial_transcript(config: AtomicWorkflowConfig[TResult]) -> list[ModelMessage]:
+    def _initial_transcript(config: WorkflowStepConfig[TResult]) -> list[ModelMessage]:
         """Initial context as transcript messages.
 
         The config keeps its ``role``/``content`` shape: it is the caller's

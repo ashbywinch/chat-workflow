@@ -25,9 +25,7 @@ _BETWEEN_RE = re.compile(
     r"\s*(?:\(inclusive\))?"
 )
 _AFTER_RE = re.compile(r"(?P<field>\w+)\s+must be after\s+(?P<other>\w+)")
-_CONDITIONAL_RE = re.compile(
-    r"if\s+(?P<field>\w+)\s*>\s*(?P<threshold>\d+)\s*,\s*(?P<required>\w+)\s+is required"
-)
+_CONDITIONAL_RE = re.compile(r"if\s+(?P<field>\w+)\s*>\s*(?P<threshold>\d+)\s*,\s*(?P<required>\w+)\s+is required")
 
 
 class InteractiveEntity(BaseModel):
@@ -134,11 +132,7 @@ class InteractiveEntity(BaseModel):
             return False
         field_x = self._resolve_field_name(m.group("field"))
         field_y = self._resolve_field_name(m.group("other"))
-        if (
-            field_x is not None
-            and field_y is not None
-            and not (getattr(self, field_x, 0) > getattr(self, field_y, 0))
-        ):
+        if field_x is not None and field_y is not None and not (getattr(self, field_x, 0) > getattr(self, field_y, 0)):
             self._violated(rule)
         return True
 

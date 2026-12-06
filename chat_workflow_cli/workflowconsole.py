@@ -7,7 +7,7 @@ from typing import Any
 import typer
 
 from chat_workflow.config import Config
-from chat_workflow.exceptions import AtomicWorkflowFailedError, TurnLimitExceededError
+from chat_workflow.exceptions import TurnLimitExceededError, WorkflowStepFailedError
 from chat_workflow.session import Session
 from chat_workflow.session_log import SessionLog
 from chat_workflow.session_logging import SessionRecord, log_session
@@ -89,17 +89,13 @@ class WorkflowConsole:
         except KeyboardInterrupt:
             self._console.echo("\n\nConversation cancelled.")
             raise self._console.Exit(0) from None
-        except AtomicWorkflowFailedError as e:
-            self._console.secho(
-                f"Atomic workflow failed: {e.message}", err=True, fg=self._console.colors.RED
-            )
+        except WorkflowStepFailedError as e:
+            self._console.secho(f"Workflow step failed: {e.message}", err=True, fg=self._console.colors.RED)
             self._log_and_exit(result_dict=None, default_success=False)
             raise self._console.Exit(1) from None
         except TurnLimitExceededError as e:
             self._console.secho(f"{e.message}", err=True, fg=self._console.colors.RED)
-            self._log_and_exit(
-                result_dict=None, default_success=False, feedback="Turn limit reached"
-            )
+            self._log_and_exit(result_dict=None, default_success=False, feedback="Turn limit reached")
             raise self._console.Exit(1) from None
         # lucidlint: ignore swallow the CLI's top boundary: save the crash, then render it and exit through handle_error
         except Exception as e:
@@ -112,9 +108,7 @@ class WorkflowConsole:
         default_success: bool = True,
         feedback: str | None = None,
     ) -> None:
-        judgement = self._console.confirm(
-            "\nWas this experience successful?", default=default_success
-        )
+        judgement = self._console.confirm("\nWas this experience successful?", default=default_success)
         if not judgement:
             feedback = self._console.prompt("What went wrong? (optional)", default="") or None
         try:
@@ -122,9 +116,7 @@ class WorkflowConsole:
             self._console.echo(f"\nSession logged to: {path}")
         # lucidlint: ignore swallow the report is a boundary: logging must not fail a done run
         except Exception as log_err:
-            self._console.secho(
-                f"\nFailed to log session: {log_err}", fg=self._console.colors.YELLOW
-            )
+            self._console.secho(f"\nFailed to log session: {log_err}", fg=self._console.colors.YELLOW)
 
     def _save_crash(self, error: Exception) -> None:
         """Save the transcript and companion traceback without prompting."""
@@ -140,14 +132,10 @@ class WorkflowConsole:
             self._console.echo(f"Exception details written to: {tb_path}")
         # lucidlint: ignore swallow the crash report is a boundary: logging must not mask the error
         except Exception as log_err:
-            self._console.secho(
-                f"\nFailed to log session: {log_err}", fg=self._console.colors.YELLOW
-            )
+            self._console.secho(f"\nFailed to log session: {log_err}", fg=self._console.colors.YELLOW)
 
     def _report_log_failure(self, error: Exception) -> None:
-        self._console.secho(
-            f"\nFailed to log session: {error}", fg=self._console.colors.YELLOW
-        )
+        self._console.secho(f"\nFailed to log session: {error}", fg=self._console.colors.YELLOW)
 
     def _write_session(self, criteria, success: bool, feedback: str | None) -> Path:
         record = SessionRecord(

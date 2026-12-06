@@ -21,8 +21,7 @@ from workflows.workflow.workflow_spec import (
 
 def _analysis(steps: list[str] | None = None) -> ProcessDefinition:
     return ProcessDefinition(
-        steps=steps
-        or ["Take meeting notes", "Write the minutes", "Review the minutes"],
+        steps=steps or ["Take meeting notes", "Write the minutes", "Review the minutes"],
         orchestrating_component="Note Taker",
         participants=["Note Taker", "Meeting Attendees"],
     )
@@ -94,57 +93,63 @@ class TestSteps(unittest.TestCase):
 class TestCoverage(unittest.TestCase):
     def test_a_complete_design_has_no_gaps(self):
         self.assertEqual(
-            WorkflowDesign(
-                _analysis(), _components(), _inputs(), _outputs()
-            ).coverage_errors(),
+            WorkflowDesign(_analysis(), _components(), _inputs(), _outputs()).coverage_errors(),
             [],
         )
 
     def test_a_step_with_no_component_is_named(self):
-        analysis = _analysis(
-            ["Take meeting notes", "Write the minutes", "Review the minutes", "Send the minutes"]
-        )
-        errors = WorkflowDesign(
-            analysis, _components(), _inputs(), _outputs()
-        ).coverage_errors()
+        analysis = _analysis(["Take meeting notes", "Write the minutes", "Review the minutes", "Send the minutes"])
+        errors = WorkflowDesign(analysis, _components(), _inputs(), _outputs()).coverage_errors()
         self.assertTrue(any("Send the minutes" in error for error in errors))
 
     def test_a_step_claimed_twice_is_named(self):
         components = _components()
         components[0].steps.append("Write the minutes")
-        errors = WorkflowDesign(
-            _analysis(), components, _inputs(), _outputs()
-        ).coverage_errors()
+        errors = WorkflowDesign(_analysis(), components, _inputs(), _outputs()).coverage_errors()
         self.assertTrue(any("more than one component" in error for error in errors))
 
     def test_an_invented_step_is_named(self):
         components = _components()
         components[1].steps.append("Buy a new laptop")
-        errors = WorkflowDesign(
-            _analysis(), components, _inputs(), _outputs()
-        ).coverage_errors()
+        errors = WorkflowDesign(_analysis(), components, _inputs(), _outputs()).coverage_errors()
         self.assertTrue(any("Buy a new laptop" in error for error in errors))
 
     def test_a_component_with_no_step_is_named(self):
         components = _components()
         components[0].steps = []
-        errors = WorkflowDesign(
-            _analysis(), components, _inputs(), _outputs()
-        ).coverage_errors()
+        errors = WorkflowDesign(_analysis(), components, _inputs(), _outputs()).coverage_errors()
         self.assertTrue(any("performs no step" in error for error in errors))
 
     def test_an_unconsumed_input_is_named(self):
         inputs = [*_inputs(), Resource(source="You", format="Calendar invite")]
-        errors = WorkflowDesign(
-            _analysis(), _components(), inputs, _outputs()
-        ).coverage_errors()
+        errors = WorkflowDesign(_analysis(), _components(), inputs, _outputs()).coverage_errors()
         self.assertTrue(any("Calendar invite" in error for error in errors))
+
+    def test_an_invented_required_input_is_named(self):
+        components = _components()
+        components[0].required_inputs = ["Raw notes", "Note Taker"]
+        errors = WorkflowDesign(
+            _analysis(), components, _inputs(), _outputs()
+        ).coverage_errors()
+        self.assertTrue(
+            any("Note Taker" in error and "no workflow input" in error for error in errors)
+        )
+
+    def test_an_exact_format_with_parentheses_is_accepted(self):
+        """The deterministic check compares the material, not its prose shape."""
+        material = "the meeting invite (with title, date, and attendee list)"
+        inputs = [Resource(source="Organizer", format=material)]
+        components = _components()
+        for component in components:
+            component.required_inputs = [material]
+        errors = WorkflowDesign(
+            _analysis(), components, inputs, _outputs()
+        ).coverage_errors()
+        self.assertFalse(any("meeting invite" in error for error in errors))
 
     def test_an_unproduced_output_is_named(self):
         outputs = [*_outputs(), _outputs()[0].model_copy(update={"name": "Action List"})]
-        errors = WorkflowDesign(
-            _analysis(), _components(), _inputs(), outputs
-        ).coverage_errors()
+        errors = WorkflowDesign(_analysis(), _components(), _inputs(), outputs).coverage_errors()
         self.assertTrue(any("Action List" in error for error in errors))
 
 
@@ -168,6 +173,20 @@ class TestWorkflowSpecRule(unittest.TestCase):
             outputs=_outputs(),
         )
         self.assertEqual(len(spec.components), 2)
+
+    def test_the_judge_payload_omits_the_diagram(self):
+        """The diagram is a projection; no rule judges its text."""
+        spec = WorkflowSpec.assemble(
+            analysis=_analysis(),
+            components=_components(),
+            inputs=_inputs(),
+            outputs=_outputs(),
+        )
+
+        payload = spec._judge_payload()
+
+        self.assertNotIn('"diagram"', payload)
+        self.assertNotIn("sequenceDiagram", payload)
 
 
 if __name__ == "__main__":

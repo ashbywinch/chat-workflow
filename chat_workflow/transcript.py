@@ -66,6 +66,7 @@ class AnswerEnvelope(NamedTuple):
     intent: str | None = None
     message: str | None = None
 
+
 # Entry kinds. ``output`` is the final structured response (the request's
 # schema made it, the caller validated it); ``structured-result`` is the typed
 # value the workflow produced.
@@ -98,8 +99,7 @@ _INTERNAL_PROMPTS = _FRAMEWORK_PROMPTS | _CORRECTION_PROMPTS
 
 def _has_correction_prompt(message: ModelRequest) -> bool:
     return any(
-        isinstance(part, UserPromptPart)
-        and _text(part.content).strip() in _CORRECTION_PROMPTS
+        isinstance(part, UserPromptPart) and _text(part.content).strip() in _CORRECTION_PROMPTS
         for part in message.parts
     )
 
@@ -122,11 +122,7 @@ def entries(
         for index, message in enumerate(messages):
             if isinstance(message, ModelResponse):
                 last_response = index
-            elif (
-                isinstance(message, ModelRequest)
-                and last_response is not None
-                and _has_correction_prompt(message)
-            ):
+            elif isinstance(message, ModelRequest) and last_response is not None and _has_correction_prompt(message):
                 suppressed.add(last_response)
     last_answer = _last_answer_index(messages)
     result: list[TranscriptEntry] = []
@@ -147,12 +143,7 @@ def entries(
 
 def _dedupe_assistant_repeats(deduped, result):
     for kind, text in result:
-        if (
-            deduped
-            and kind == "assistant"
-            and deduped[-1][0] == "assistant"
-            and deduped[-1][1].strip() == text.strip()
-        ):
+        if deduped and kind == "assistant" and deduped[-1][0] == "assistant" and deduped[-1][1].strip() == text.strip():
             continue
         deduped.append(TranscriptEntry(kind=kind, text=text))
 
@@ -327,10 +318,7 @@ def _visible_message(message: ModelMessage) -> ModelMessage | None:
                 and _text(part.content).strip() not in _INTERNAL_PROMPTS
                 and FrameworkMessage.parse(_text(part.content)) is None
             )
-            or (
-                isinstance(part, SystemPromptPart)
-                and FrameworkMessage.parse(_text(part.content)) is not None
-            )
+            or (isinstance(part, SystemPromptPart) and FrameworkMessage.parse(_text(part.content)) is not None)
         ]
         return ModelRequest(parts=parts) if parts else None
     if not isinstance(message, ModelResponse):
@@ -345,16 +333,9 @@ def _visible_response_parts(message: ModelResponse) -> list[Any]:
         if isinstance(part, TextPart):
             if part.content.strip():
                 parts.append(part)
-        elif (
-            isinstance(part, ToolCallPart)
-            and part.tool_name == AgentAnswer.TOOL_NAME
-        ):
+        elif isinstance(part, ToolCallPart) and part.tool_name == AgentAnswer.TOOL_NAME:
             envelope = _answer_envelope(part)
-            if (
-                envelope is not None
-                and envelope.intent == AgentIntent.CONTINUE.value
-                and envelope.message
-            ):
+            if envelope is not None and envelope.intent == AgentIntent.CONTINUE.value and envelope.message:
                 parts.append(TextPart(envelope.message))
     return parts
 
@@ -367,25 +348,28 @@ def render_call_trace(
 ) -> str:
     """Render a session tree as the call trace a judge reads.
 
-    Every step is a frame with its input, the turns it owns, the calls it made,
-    and its output. An atomic call's turns are its message slice; a composite's
-    are the gaps between the calls it made. A child session indents under its
-    parent, so a longer conversation reads as calls going in and out rather
-    than one undifferentiated transcript.
+    Every block is ``[origin] label`` followed by its content, separated by
+    blank lines. The origin says who produced the text: ``user``/``assistant``
+    are conversational turns; ``step-input``/``step-output``/``result`` are
+    typed values, never turns. A child session carries its own label, so a
+    longer run reads as calls in and out rather than one undifferentiated
+    conversation.
     """
     lines: list[str] = []
     if title:
-        lines.append(f"Call trace: {title}")
-    _append_session_frames(session, lines, depth=0)
+        lines.append(f"[trace] {title}")
+    _append_session_trace(session, lines, root=True)
     if result is not None:
         lines.append("")
-        lines.append("Result:")
-        lines.extend(_indented_json(result, "  "))
+        lines.append(f"[result] {title or 'result'}")
+        lines.extend(_indented_json(result, ""))
     return "\n".join(lines)
 
 
-def _append_session_frames(session: Any, lines: list[str], *, depth: int) -> None:
-    indent = "  " * depth
+def _append_session_trace(session: Any, lines: list[str], *, root: bool) -> None:
+    if not root:
+        lines.append("")
+        lines.append(f"[session] {session.title or session.id}")
     messages = session.state.messages
     calls = session.state.calls
     cursor = 0
@@ -393,80 +377,82 @@ def _append_session_frames(session: Any, lines: list[str], *, depth: int) -> Non
         if call.depth != 0:
             continue
         if call.start > cursor:
-            _append_caller_turns(messages[cursor : call.start], lines, indent)
-        _append_call_frame(index, calls, messages, lines, depth)
+            _append_caller_blocks(messages[cursor : call.start], lines)
+        _append_call_blocks(index, calls, messages, lines)
         cursor = call.end
     if cursor < len(messages):
-        _append_caller_turns(messages[cursor:], lines, indent)
+        _append_caller_blocks(messages[cursor:], lines)
     for child in session.children:
-        _append_session_frames(child, lines, depth=depth + 1)
+        _append_session_trace(child, lines, root=False)
 
 
-def _append_call_frame(
+def _append_call_blocks(
     index: int,
     calls: Sequence[Any],
     messages: Sequence[ModelMessage],
     lines: list[str],
-    depth: int,
 ) -> None:
     call = calls[index]
-    indent = "  " * depth
     name = call.step or "step"
-    kind = "chat" if call.chat else "chat-off"
-    lines.append(f"{indent}→ {name} ({kind})")
-    lines.append(f"{indent}  Input:")
-    lines.extend(_indented_json(call.inputs or {}, f"{indent}    "))
-    lines.append(f"{indent}  Conversation:")
+    suffix = "" if call.chat else " (chat-off)"
+    lines.append("")
+    lines.append(f"[step] {name}{suffix}")
+    lines.append(f"[step-input] {name}")
+    lines.extend(_indented_json(call.inputs or {}, ""))
     if call.chat:
-        text = _own_conversation(call, calls, messages)
-        if text:
-            lines.extend(f"{indent}    {line}" for line in text.splitlines())
-        else:
-            lines.append(f"{indent}    (no turns)")
-    else:
-        lines.append(f"{indent}    (chat-off; no user turns)")
+        _append_turn_blocks(_own_messages(call, calls, messages), name, lines)
     for child_index in call.children:
-        _append_call_frame(child_index, calls, messages, lines, depth + 1)
-    lines.append(f"{indent}  Output:")
+        _append_call_blocks(child_index, calls, messages, lines)
+    lines.append("")
+    lines.append(f"[step-output] {name}")
     if call.output is None:
-        lines.append(f"{indent}    (none)")
+        lines.append("(none)")
     else:
-        lines.extend(_indented_json(call.output, f"{indent}    "))
-    lines.append(f"{indent}← {name}")
+        lines.extend(_indented_json(call.output, ""))
+    lines.append(f"[end] {name}")
 
 
-def _own_conversation(
+def _own_messages(
     call: Any,
     calls: Sequence[Any],
     messages: Sequence[ModelMessage],
-) -> str:
-    """The turns a call owns: its span minus the spans of its direct calls."""
-    ranges: list[tuple[int, int]] = []
+) -> list[ModelMessage]:
+    """The messages a call owns: its span minus the spans of its direct calls."""
+    owned: list[ModelMessage] = []
     cursor = call.start
     for child_index in call.children:
         child = calls[child_index]
         if child.start > cursor:
-            ranges.append((cursor, child.start))
+            owned.extend(messages[cursor : child.start])
         cursor = max(cursor, child.end)
     if cursor < call.end:
-        ranges.append((cursor, call.end))
-    parts = [
-        render(messages[start:end], audience="user")
-        for start, end in ranges
-    ]
-    return "\n---\n".join(part for part in parts if part)
+        owned.extend(messages[cursor : call.end])
+    return owned
 
 
-def _append_caller_turns(
+def _append_turn_blocks(
     messages: Sequence[ModelMessage],
+    label: str,
     lines: list[str],
-    indent: str,
 ) -> None:
-    text = render(messages, audience="user")
-    if not text:
-        return
-    lines.append(f"{indent}[caller]")
-    lines.extend(f"{indent}  {line}" for line in text.splitlines())
+    for kind, text in entries(messages, suppress_corrected=True):
+        if kind not in _USER_KINDS:
+            continue
+        if kind == "user" and text.strip() in _INTERNAL_PROMPTS:
+            continue
+        lines.append(f"[{kind}] {label}")
+        lines.extend(text.splitlines())
+
+
+def _append_caller_blocks(messages: Sequence[ModelMessage], lines: list[str]) -> None:
+    for kind, text in entries(messages, suppress_corrected=True):
+        if kind not in _USER_KINDS:
+            continue
+        if kind == "user" and text.strip() in _INTERNAL_PROMPTS:
+            continue
+        lines.append(f"[{kind}] caller")
+        lines.extend(text.splitlines())
+
 
 
 def _indented_json(value: Any, indent: str) -> list[str]:
@@ -574,10 +560,7 @@ def _request_entries(message: ModelRequest) -> Iterable[TranscriptEntry]:
             yield TranscriptEntry(kind="validation", text=_text(part.content))
         elif isinstance(part, ToolReturnPart):
             outcome = getattr(part, "outcome", "success")
-            if (
-                part.tool_name == AgentAnswer.TOOL_NAME
-                and outcome != "retried"
-            ):
+            if part.tool_name == AgentAnswer.TOOL_NAME and outcome != "retried":
                 # the accepted answer, already shown as its call; a retried
                 # answer's tool result is the rejection the model answered
                 continue
@@ -591,11 +574,7 @@ def _response_entries(message: ModelResponse, *, is_answer: bool) -> Iterable[Tr
             if part.content.strip():
                 # A rejected attempt's envelope is as internal as the accepted
                 # one: no user ever saw either.
-                kind = (
-                    "output"
-                    if _text_is_an_envelope(part.content) or is_answer
-                    else "assistant"
-                )
+                kind = "output" if _text_is_an_envelope(part.content) or is_answer else "assistant"
                 yield TranscriptEntry(kind=kind, text=part.content)
         elif isinstance(part, ThinkingPart):
             yield TranscriptEntry(kind="thinking", text=part.content)

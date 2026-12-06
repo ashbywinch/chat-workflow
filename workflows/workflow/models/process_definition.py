@@ -6,7 +6,7 @@ from typing import Annotated, ClassVar
 
 from pydantic import ConfigDict, Field
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.conversation_rules import WARM_OPEN
 from chat_workflow.mixins import LLMValidated
@@ -79,7 +79,7 @@ class ProcessDefinition(LLMValidated):
         min_length=1,
     )
 
-    @atomic_workflow_step(
+    @workflow_step(
         conversation_validation_rules=[
             WARM_OPEN,
             NO_EXECUTOR_MODE,
@@ -89,16 +89,6 @@ class ProcessDefinition(LLMValidated):
     @classmethod
     def generate_from_chat(
         cls,
-        process_description: Annotated[
-            str, "What the person already told you about how their work happens"
-        ] = "",
+        process_description: Annotated[str, "What the person already told you about how their work happens"] = "",
     ) -> ProcessDefinition:
-        """Gather the steps of the person's work, then return the complete definition in their words.
-
-        The conversation has already opened. Ask what they do, and listen
-        without structuring it. Use open-ended questions like "Anything else?"
-        to make sure they have given the full list of steps before you finish.
-        Propose the rest of the definition from what they said and ask them to
-        confirm or correct it. Return the complete ProcessDefinition.
-        """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

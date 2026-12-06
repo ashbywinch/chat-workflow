@@ -18,7 +18,7 @@ from pydantic_ai.messages import ModelMessage
 from pydantic_ai.usage import RunUsage
 
 if TYPE_CHECKING:
-    from .atomic_workflow import AtomicWorkflow
+    from .workflow_step import WorkflowStep
 
 __all__ = ["SessionLog", "StepCall", "TranscriptSegment"]
 
@@ -144,9 +144,9 @@ class SessionLog:
         if call.depth == 0:
             self.final_result = output
 
-    def record_atomic(
+    def record_step(
         self,
-        workflow: AtomicWorkflow[Any],
+        workflow: WorkflowStep[Any],
         *,
         result: Any = None,
     ) -> None:

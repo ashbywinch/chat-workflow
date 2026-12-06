@@ -17,15 +17,10 @@ from .component_domain_spec import ComponentDomainSpec
 from .component_interaction_context import ComponentInteractionContext
 from .component_spec import ComponentSpec
 from .component_structure import ComponentStructure
-from .design_spec import ComponentDesignSpec
+from .design_spec import ComponentDesignSpec, parameter_name
 from .models.deliverable import Deliverable
 from .models.process_definition import ProcessDefinition
 from .models.resource import Resource
-
-
-def _parameter_name(name: str) -> str:
-    """The identifier the generator should give a required input."""
-    return "_".join(re.findall(r"[a-z0-9]+", name.lower()))
 
 
 def _check_generated_inputs(code: str, requirements: ComponentSpec) -> None:
@@ -34,7 +29,7 @@ def _check_generated_inputs(code: str, requirements: ComponentSpec) -> None:
     The inputs are the one part of the specification the code can silently
     drop: the schema describes the artifact, not the material it is made from.
     """
-    expected = [_parameter_name(name) for name in requirements.required_inputs]
+    expected = [parameter_name(name) for name in requirements.required_inputs]
     tree = ast.parse(code)
     actual: list[str] | None = None
     for node in ast.walk(tree):
@@ -44,9 +39,7 @@ def _check_generated_inputs(code: str, requirements: ComponentSpec) -> None:
             if isinstance(child, ast.FunctionDef) and child.name == "create":
                 actual = [arg.arg for arg in child.args.args if arg.arg != "cls"]
     if actual is None:
-        raise ValidationError(
-            "The generated component has no create method."
-        )
+        raise ValidationError("The generated component has no create method.")
     if actual != expected:
         raise ValidationError(
             "The generated create method does not take the component's inputs: "
@@ -315,9 +308,7 @@ class Component(LLMValidated):
         output_dir.mkdir(parents=True, exist_ok=True)
         code_path = output_dir / f"{domain_spec.name.lower()}.py"
 
-        generated = _generated_code(
-            design_spec, session, source, output_path=code_path
-        )
+        generated = _generated_code(design_spec, session, source, output_path=code_path)
         _check_generated_inputs(generated.code, requirements)
 
         return cls(

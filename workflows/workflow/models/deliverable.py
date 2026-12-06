@@ -3,11 +3,12 @@
 # lucidlint: ignore-file duplicate-module lucidlint#144: per-file mode pairs a one-class module's class with itself
 from __future__ import annotations
 
-from typing import Annotated, ClassVar
+import re
+from typing import Annotated, Any, ClassVar
 
 from pydantic import ConfigDict, Field, model_validator
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.conversation_rules import WARM_OPEN
 from chat_workflow.mixins import LLMValidated
@@ -24,6 +25,46 @@ _NO_METHOD_ADVICE: tuple[str, str] = (
 )
 
 
+def _name_words(value: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]+", value.casefold()))
+
+
+def _mentions_one_of(value: str, candidates: list[str]) -> bool:
+    """Whether *value* names one of *candidates*, allowing a broader audience."""
+    words = _name_words(value)
+    if not words:
+        return True
+    for candidate in candidates:
+        candidate_words = _name_words(candidate)
+        if candidate_words and (words <= candidate_words or candidate_words <= words):
+            return True
+    return False
+
+
+def _consumers_are_participants(result: list[Deliverable], inputs: dict[str, Any]) -> str | None:
+    """The output's consumer is a participant the process already names."""
+    analysis = inputs.get("analysis")
+    participants = getattr(analysis, "participants", None)
+    if not participants:
+        return None
+    unknown = [
+        deliverable.consumer
+        for deliverable in result
+        if deliverable.consumer.strip()
+        and not _mentions_one_of(deliverable.consumer, participants)
+    ]
+    if not unknown:
+        return None
+    return (
+        "The consumer "
+        + ", ".join(f"'{name}'" for name in unknown)
+        + " is not one of the process participants ("
+        + ", ".join(participants)
+        + "). Name a participant from the analysis, or ask the user to add "
+        "the audience to the process before finishing."
+    )
+
+
 class Deliverable(LLMValidated):
     """One thing the person makes."""
 
@@ -38,8 +79,7 @@ class Deliverable(LLMValidated):
         "What happens to it next says who receives it and what they do with it, "
         "or that it stays with the user and is not handed on. Where it is kept "
         "says where. Neither restates what it contains.",
-        "If the thing's name alone is ambiguous, the explanation says what it "
-        "contains.",
+        "If the thing's name alone is ambiguous, the explanation says what it contains.",
     ]
 
     name: Annotated[
@@ -103,26 +143,21 @@ class Deliverable(LLMValidated):
         min_length=1,
     )
 
-
     @model_validator(mode="after")
     def _parties_are_distinct(self) -> Deliverable:
         """The artifact is not its consumer, and the next step is not a repeat."""
         if self.consumer.strip().casefold() == self.name.strip().casefold():
-            raise ValueError(
-                "consumer must be a person, role, or team, not the thing itself"
-            )
-        if (
-            self.integration_points.strip().casefold()
-            == self.consumer.strip().casefold()
-        ):
+            raise ValueError("consumer must be a person, role, or team, not the thing itself")
+        if self.integration_points.strip().casefold() == self.consumer.strip().casefold():
             raise ValueError(
                 "integration_points must say what happens to it next — who "
                 "receives it and what they do with it — not repeat the consumer"
             )
         return self
 
-    @atomic_workflow_step(
+    @workflow_step(
         conversation_validation_rules=[WARM_OPEN, NO_EXECUTOR_MODE, _NO_METHOD_ADVICE],
+        result_validator=_consumers_are_participants,
     )
     @classmethod
     def generate_from_chat(
@@ -136,6 +171,8 @@ class Deliverable(LLMValidated):
 
         You help the user describe what they end up with so it can be built.
         Start with one open question about what a finished one looks like, and
-        let the user describe it in their own words.
+        let the user describe it in their own words. The consumer is one of the
+        participants in the analysis; if the audience is not listed, use the
+        person who owns and distributes the artifact.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

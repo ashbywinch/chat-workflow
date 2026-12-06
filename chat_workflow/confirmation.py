@@ -35,6 +35,7 @@ __all__ = [
 
 T = TypeVar("T")
 
+
 def _element_type(result_type: Any) -> Any:
     """The record behind a result annotation: a model, or a list of one."""
     hint = result_type
@@ -146,13 +147,7 @@ class _ProposeAndConfirm(Generic[T]):
 
         answer = self._io.confirm()
         self._messages.append(
-            ModelRequest(
-                parts=[
-                    UserPromptPart(
-                        "Yes" if isinstance(answer, Yes) else f"No: {answer.reason}"
-                    )
-                ]
-            )
+            ModelRequest(parts=[UserPromptPart("Yes" if isinstance(answer, Yes) else f"No: {answer.reason}")])
         )
 
         if isinstance(answer, Yes):
@@ -165,13 +160,7 @@ class _ProposeAndConfirm(Generic[T]):
             self._remember(text)
             return Yes()
 
-        self._messages.append(
-            ModelRequest(
-                parts=[
-                    FrameworkMessage(text=FrameworkMessage.CORRECTION).part()
-                ]
-            )
-        )
+        self._messages.append(ModelRequest(parts=[FrameworkMessage(text=FrameworkMessage.CORRECTION).part()]))
         return answer
 
     def _remember(self, text: str) -> None:

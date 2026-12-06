@@ -25,8 +25,6 @@ class _FakeIO:
         return ""
 
 
-
-
 class _FakeExitError(Exception):
     pass
 
@@ -114,9 +112,7 @@ class TestSessionTurnBudgetOption(unittest.TestCase):
         console.run(func=lambda **kwargs: None, user_params={})
 
         assert sessions[0].budget is not None
-        self.assertEqual(
-            sessions[0].budget.max_turns, DEFAULT_SESSION_MAX_TURNS
-        )
+        self.assertEqual(sessions[0].budget.max_turns, DEFAULT_SESSION_MAX_TURNS)
 
 
 class TestWorkflowConsoleErrorHandling(TestCase):
@@ -199,6 +195,7 @@ class TestWorkflowConsoleErrorHandling(TestCase):
         console.run(func=self._failing_func, user_params={})
 
         self.assertEqual(terminal.confirms, [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

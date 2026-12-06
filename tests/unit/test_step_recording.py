@@ -20,8 +20,8 @@ from pydantic_ai.models.function import FunctionModel
 from chat_workflow import (
     Session,
     SessionLog,
-    atomic_workflow_step,
     composite_workflow_step,
+    workflow_step,
 )
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import render_call_trace, render_session_tree
@@ -71,7 +71,7 @@ def _outer(*, session: Session, process_description: str) -> str:
     return result
 
 
-@atomic_workflow_step
+@workflow_step
 def _opening_atomic(*, session: Session, context: str) -> Draft:
     """Produce a draft from the context."""
     ...  # the decorator owns the conversation
@@ -79,21 +79,15 @@ def _opening_atomic(*, session: Session, context: str) -> Draft:
 
 def _scripted_session() -> Session:
     config = FakeConfig()
-    config.model_client = FunctionModel(
-        ScriptedModel([{"intent": "success", "result": {"text": "a draft"}}])
-    )
+    config.model_client = FunctionModel(ScriptedModel([{"intent": "success", "result": {"text": "a draft"}}]))
     return Session(io=_IO(), state=SessionLog(), config=config)
 
 
 class TestCallTree(unittest.TestCase):
     def test_a_root_call_owns_the_result_and_a_nested_call_does_not(self):
         session = Session(io=_IO(), state=SessionLog())
-        root = session.state.open_call(
-            step="Root.create", inputs={"process": "notes"}, chat=True
-        )
-        child = session.state.open_call(
-            step="Child.create", inputs={"detail": "x"}, chat=True
-        )
+        root = session.state.open_call(step="Root.create", inputs={"process": "notes"}, chat=True)
+        child = session.state.open_call(step="Child.create", inputs={"detail": "x"}, chat=True)
 
         session.state.close_call(child, output="child result")
         self.assertIsNone(session.state.final_result)
@@ -109,9 +103,7 @@ class TestCallTree(unittest.TestCase):
         session = Session(io=_IO(), state=SessionLog())
         session.say("a turn that came first")
 
-        root = session.state.open_call(
-            step="Later.create", inputs={"process": "more"}, chat=True
-        )
+        root = session.state.open_call(step="Later.create", inputs={"process": "more"}, chat=True)
         session.state.close_call(root, output="the second result")
 
         self.assertEqual(session.state.final_result, "the second result")
@@ -122,9 +114,7 @@ class TestDirectComposite(unittest.TestCase):
     def test_a_direct_composite_records_its_call_and_result(self):
         session = Session(io=_IO(), state=SessionLog())
 
-        result = _opening_composite(
-            process_description="sketchy meeting notes", session=session
-        )
+        result = _opening_composite(process_description="sketchy meeting notes", session=session)
 
         self.assertEqual(result, "the assembled workflow")
         call = session.state.calls[-1]
@@ -149,13 +139,13 @@ class TestDirectComposite(unittest.TestCase):
 
         trace = render_call_trace(session, result="inner notes")
 
-        self.assertIn("→ _outer (chat)", trace)
+        self.assertIn("[step] _outer", trace)
         self.assertIn('"process_description": "notes"', trace)
         self.assertIn("Let me hand this to the inner step.", trace)
         self.assertIn("The inner step is done.", trace)
-        self.assertIn("  → _inner (chat)", trace)
+        self.assertIn("[step] _inner", trace)
         self.assertIn('"detail": "notes"', trace)
-        self.assertIn('Result:\n  "inner notes"', trace)
+        self.assertIn('[result] result\n"inner notes"', trace)
 
     def test_the_user_view_shows_the_composite_result_without_a_given_block(self):
         session = Session(io=_IO(), state=SessionLog())

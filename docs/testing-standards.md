@@ -85,6 +85,11 @@ failure possible:
 - the prompt or context (a missing or conflicting instruction),
 - the turn budget (the designed flow does not fit).
 
+When the prompt is the layer, decide whether the default prompt is wrong for
+this class or the class needs a non-default prompt: improve the default if the
+defect is general; give the class its own prompt if the defect is specific to
+it. Do not use a class-specific prompt to paper over a default defect.
+
 Do not add text heuristics to guess intent, and do not suppress the
 failure. Do not blindly add to prompts: read the prompt as a whole in the
 context of the overall task, and change the instruction that is actually

@@ -61,15 +61,9 @@ def _message_belongs_to_the_turn(self):
 class _MessageBelongs:
     """A success carries its result; a continue or failure carries words."""
 
-    _SUCCESS_HAS_NO_MESSAGE: ClassVar[str] = (
-        "A success carries its result and no message."
-    )
-    _TURN_NEEDS_A_MESSAGE: ClassVar[str] = (
-        "A continue or failure must say what it is."
-    )
-    _a_message_belongs_to_the_turn = model_validator(mode="after")(
-        _message_belongs_to_the_turn
-    )
+    _SUCCESS_HAS_NO_MESSAGE: ClassVar[str] = "A success carries its result and no message."
+    _TURN_NEEDS_A_MESSAGE: ClassVar[str] = "A continue or failure must say what it is."
+    _a_message_belongs_to_the_turn = model_validator(mode="after")(_message_belongs_to_the_turn)
 
 
 class _OnlySuccessCarriesResult:
@@ -137,8 +131,7 @@ class FrameworkMessage(BaseModel):
     # the context does not: the framework wants a correction, not a fresh
     # derivation.
     CORRECTION: ClassVar[str] = (
-        "Correct the result with only the changes the user asked for. "
-        "Do not re-derive or re-present it."
+        "Correct the result with only the changes the user asked for. Do not re-derive or re-present it."
     )
 
     text: str = Field(min_length=1, description="The instruction without the prefix.")
@@ -194,9 +187,7 @@ class Failure(BaseModel):
     message: str = Field(min_length=1, description="Why the result cannot be produced.")
 
 
-type AgentResponse[TResult] = Annotated[
-    Continue | Success[TResult] | Failure, Field(discriminator="intent")
-]
+type AgentResponse[TResult] = Annotated[Continue | Success[TResult] | Failure, Field(discriminator="intent")]
 """The three turn shapes the loop switches on.
 
 This union is *internal*. The model's tool schema is :class:`AgentAnswer` — one
@@ -207,18 +198,14 @@ follows the prose, the wrapper is missing, and retries are spent on a shape
 nobody asked for. ``as_turn`` builds these three shapes from the flat answer.
 """
 
-type FinalResponse[TResult] = Annotated[
-    Success[TResult] | Failure, Field(discriminator="intent")
-]
+type FinalResponse[TResult] = Annotated[Success[TResult] | Failure, Field(discriminator="intent")]
 """The turn shapes for the last turn: no ``continue``, so no question.
 
 The wire shape is :class:`FinalAnswer`, for the same reason.
 """
 
 
-class AgentAnswer(
-    _CarriesResult, _MessageBelongs, _OnlySuccessCarriesResult, BaseModel, Generic[TResult]
-):
+class AgentAnswer(_CarriesResult, _MessageBelongs, _OnlySuccessCarriesResult, BaseModel, Generic[TResult]):
     """The wire answer: one flat object, the shape the protocol describes.
 
     A union output type makes PydanticAI wrap the answer under ``response``,
@@ -236,8 +223,7 @@ class AgentAnswer(
     TOOL_NAME: ClassVar[str] = "answer"
 
     intent: AgentIntent = Field(
-        description="continue while another turn is needed; success with the "
-        "result; failure if it cannot be produced."
+        description="continue while another turn is needed; success with the result; failure if it cannot be produced."
     )
     message: str | None = Field(
         default=None,
@@ -250,9 +236,7 @@ class AgentAnswer(
     )
 
 
-class FinalAnswer(
-    _CarriesResult, _MessageBelongs, _OnlySuccessCarriesResult, BaseModel, Generic[TResult]
-):
+class FinalAnswer(_CarriesResult, _MessageBelongs, _OnlySuccessCarriesResult, BaseModel, Generic[TResult]):
     """The last turn's wire answer: the result, or the reason it is impossible."""
 
     _RESULT_REQUIRED_MESSAGE: ClassVar[str] = (
@@ -262,17 +246,14 @@ class FinalAnswer(
         "gave; return failure with the reason only if a required value cannot "
         "be produced."
     )
-    _TURN_NEEDS_A_MESSAGE: ClassVar[str] = (
-        "A failure must say why the result cannot be produced."
-    )
+    _TURN_NEEDS_A_MESSAGE: ClassVar[str] = "A failure must say why the result cannot be produced."
 
     model_config = ConfigDict(extra="forbid")
 
     intent: Literal[AgentIntent.SUCCESS, AgentIntent.FAILURE]
     message: str | None = Field(
         default=None,
-        description="The reason on a failure. A success carries its result and "
-        "no message.",
+        description="The reason on a failure. A success carries its result and no message.",
     )
     result: TResult | None = Field(default=None)
 
@@ -317,7 +298,7 @@ class TextReply(BaseModel):
 
 
 class TurnResult(BaseModel, Generic[TResult]):
-    """The outcome of processing a single turn in an atomic workflow."""
+    """The outcome of processing a single turn in an workflow step."""
 
     result: TResult | None = None
     message: str | None = None

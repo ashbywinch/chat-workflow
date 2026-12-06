@@ -23,7 +23,7 @@ Chat Workflow is a Python library that can be used to write workflows. Workflows
 **Goal**: Create a new conversation flow for a specific domain.
 
 **Read**: [Workflow Author Guide](docs/workflow-authors/workflow-author-guide.md)
-- Understanding the `@atomic_workflow_step` and `@composite_workflow_step` decorators
+- Understanding the `@workflow_step` and `@composite_workflow_step` decorators
 - Defining Pydantic models with business rules
 - Writing conversation prompts
 - Composing multiple steps into complex workflows
@@ -121,7 +121,7 @@ suite before pushing.
 | File | What |
 |------|------|
 | `workflows/evaluation_criteria/models.py` | Data models & business rules (`EvaluationCriteria`, `Criterion`) |
-| `chat_workflow/atomic_workflow.py` | `@atomic_workflow`/`@composite_workflow` decorators, `AtomicWorkflow`, `StreamingDebug` |
+| `chat_workflow/workflow_step.py` | `@workflow_step`/`@composite_workflow_step` decorators, `WorkflowStep`, `StreamingDebug` |
 | `chat_workflow/conversation.py` | `Conversation` — the one model call, transcript and retry budgets |
 | `chat_workflow/session.py` | Recursive `Session`: parent/children, `run`, `spawn` |
 | `chat_workflow/decorators.py` | Prompt assembly, the framework aliases, chat/one-turn options |
@@ -162,8 +162,8 @@ The same applies to any command producing output: if it's tee'd, read the file. 
 
 ### Debugging Eval Failures
 
-**A failing eval is a defect, not a sample.** Read
-[An eval failure is a defect](docs/testing-standards.md#an-eval-failure-is-a-defect)
+**A failing eval is a defect, not a sample.** Load `skill://eval-triage` and
+read [An eval failure is a defect](docs/testing-standards.md#an-eval-failure-is-a-defect)
 and [When debugging a failing eval](docs/contributors/testing.md#when-debugging-a-failing-eval)
 before editing or re-running. A re-run only confirms a change or tests a named
 nondeterminism hypothesis; **"judge sample" is not a reason to re-run**. Never

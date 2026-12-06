@@ -39,15 +39,8 @@ class TestResumeComponentGeneration(unittest.TestCase):
         if not checkpoint.exists():
             self.fail(f"Checkpoint not found: {checkpoint}")
 
-        specs = [
-            ComponentSpec.model_validate(item)
-            for item in json.loads(checkpoint.read_text())
-        ]
-        names = {
-            name.strip()
-            for name in os.environ.get("RESUME_NAMES", "").split(",")
-            if name.strip()
-        }
+        specs = [ComponentSpec.model_validate(item) for item in json.loads(checkpoint.read_text())]
+        names = {name.strip() for name in os.environ.get("RESUME_NAMES", "").split(",") if name.strip()}
         if names:
             specs = [spec for spec in specs if spec.name in names]
         self.assertTrue(specs, f"No component specs matched {checkpoint}")
@@ -75,8 +68,7 @@ class TestResumeComponentGeneration(unittest.TestCase):
 
         self.assertFalse(
             failures,
-            f"{len(failures)}/{len(specs)} components failed:\n"
-            + "\n".join(failures),
+            f"{len(failures)}/{len(specs)} components failed:\n" + "\n".join(failures),
         )
 
 

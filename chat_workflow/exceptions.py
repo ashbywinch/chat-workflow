@@ -8,8 +8,8 @@ from typing import Any, override
 __all__ = [
     "APIError",
     "APIKeyError",
-    "AtomicWorkflowError",
-    "AtomicWorkflowFailedError",
+    "WorkflowStepError",
+    "WorkflowStepFailedError",
     "AuthenticationError",
     "ChatWorkflowError",
     "ConfigFileError",
@@ -90,13 +90,13 @@ class ValidationError(ChatWorkflowError, ValueError):
     pass
 
 
-class AtomicWorkflowError(ChatWorkflowError):
-    """Atomic workflow errors."""
+class WorkflowStepError(ChatWorkflowError):
+    """Workflow step errors."""
 
     pass
 
 
-class TurnLimitExceededError(AtomicWorkflowError):
+class TurnLimitExceededError(WorkflowStepError):
     """Maximum conversation turns exceeded."""
 
     def __init__(self, max_turns: int):
@@ -104,8 +104,8 @@ class TurnLimitExceededError(AtomicWorkflowError):
         super().__init__(message)
 
 
-class AtomicWorkflowFailedError(AtomicWorkflowError):
-    """LLM indicated the atomic workflow should fail."""
+class WorkflowStepFailedError(WorkflowStepError):
+    """LLM indicated the workflow step should fail."""
 
     def __init__(self, reason: str):
         message = f"LLM indicated failure: {reason}"

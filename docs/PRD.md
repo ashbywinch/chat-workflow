@@ -390,7 +390,7 @@ failure the caller can handle.
 
 ### L2 — Composition in ordinary Python
 
-Authors compose workflows with `@atomic_workflow_step` and `@composite_workflow_step`.
+Authors compose workflows with `@workflow_step` and `@composite_workflow_step`.
 Control flow stays in Python: `if`, loops, nested calls. Deterministic
 sequencing is code, not brief text.
 

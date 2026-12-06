@@ -38,6 +38,7 @@ class EvalStats:
     Tracks agent (workflow + user bot) and judge LLM calls separately
     so slow / expensive components are easy to spot.
     """
+
     test_name: str = ""
     duration_s: float = 0.0
     agent_tokens: int = 0
@@ -140,16 +141,10 @@ def _looks_garbled(text: str) -> bool:
     # "ceslsOTEL" / "WTEA" style tokens: internal capitals are a decode fault,
     # not a word a person typed.
     if any(
-        len(word) > 4 and any(c.islower() for c in word[:2])
-        and any(c.isupper() for c in word[2:])
-        for word in words
+        len(word) > 4 and any(c.islower() for c in word[:2]) and any(c.isupper() for c in word[2:]) for word in words
     ):
         return True
-    weird = sum(
-        1
-        for word in words
-        if not any(character.isalnum() for character in word) or len(word) > 40
-    )
+    weird = sum(1 for word in words if not any(character.isalnum() for character in word) or len(word) > 40)
     return len(words) >= 5 and weird / len(words) > 0.4
 
 
@@ -210,9 +205,7 @@ class AgentIO(UserIO):
         self.outputs.append(message)
         clean = message.removeprefix("\nAssistant: ").strip()
         if clean:
-            self._conversation.messages.append(
-                ModelRequest.user_text_prompt(clean)
-            )
+            self._conversation.messages.append(ModelRequest.user_text_prompt(clean))
             # A long pipeline outgrows the user bot's context. The bot needs
             # the recent exchange; its persona is in the instructions.
             if len(self._conversation.messages) > 16:
@@ -253,18 +246,12 @@ class AgentIO(UserIO):
         """
         helper_said = label.removeprefix("\nYou").strip()
         if helper_said and helper_said != "You":
-            self._conversation.messages.append(
-                ModelRequest.user_text_prompt(helper_said)
-            )
+            self._conversation.messages.append(ModelRequest.user_text_prompt(helper_said))
         before = list(self._conversation.messages)
         for _ in range(3):
             turn = self._conversation.send(None)
             text = turn.output.strip()
-            if (
-                text
-                and not _looks_garbled(text)
-                and not _echoes_persona(text, self._persona)
-            ):
+            if text and not _looks_garbled(text) and not _echoes_persona(text, self._persona):
                 return text
             self._conversation.messages = list(before)
         # Three corrupted completions in a row is a bad route, not a reason to
@@ -355,9 +342,7 @@ def llm_judge(
     The judge is deliberately deterministic: temperature 0.0 and a model that
     can be pinned independently of the agent via ``CHAT_WORKFLOW_JUDGE_MODEL``.
     """
-    rules_text = "\n".join(
-        f"{i + 1}. {name}: {desc}" for i, (name, desc) in enumerate(rules.items())
-    )
+    rules_text = "\n".join(f"{i + 1}. {name}: {desc}" for i, (name, desc) in enumerate(rules.items()))
     conversation = Conversation(
         model=os.getenv(JUDGE_MODEL_ENV) or config.model,
         provider=config.provider,
@@ -371,9 +356,7 @@ def llm_judge(
         temperature=0.0,
         extra_headers=config.extra_headers,
     )
-    turn = conversation.send(
-        f"Rules to evaluate:\n{rules_text}\n\nExecution trace:\n{transcript}"
-    )
+    turn = conversation.send(f"Rules to evaluate:\n{rules_text}\n\nExecution trace:\n{transcript}")
     return turn.output
 
 
@@ -408,11 +391,7 @@ def format_transcript(
 
 def _has_conversation(session: Session) -> bool:
     """True when the session contains at least one user or assistant turn."""
-    return any(
-        kind in ("user", "assistant")
-        for item in session.walk()
-        for kind, _ in entries(item.state.messages)
-    )
+    return any(kind in ("user", "assistant") for item in session.walk() for kind, _ in entries(item.state.messages))
 
 
 def save_success_transcript(
@@ -519,11 +498,7 @@ def _session_events(session: Session) -> list[dict[str, Any]]:
                 (entry for entry in segments if entry.start <= index < entry.end),
                 None,
             )
-            step = (
-                calls[segment.call].step
-                if segment is not None and segment.call is not None
-                else None
-            )
+            step = calls[segment.call].step if segment is not None and segment.call is not None else None
             attempt = None
             if step:
                 attempts[step] = attempts.get(step, 0) + 1
@@ -579,9 +554,7 @@ def capture_on_failure(
             test=label,
             status="judge_failed" if judge_result is not None else "error",
             transcript=transcript,
-            events=(
-                _session_events(session)
-            ),
+            events=(_session_events(session)),
             result=_jsonable(result),
             judge=judge_result.model_dump(mode="json") if judge_result else None,
             error=f"{type(exc).__name__}: {exc}",
@@ -594,11 +567,7 @@ def capture_on_failure(
         )
 
         tx_path = outdir / f"{label}-{ts}.txt"
-        tx_path.write_text(
-            f"=== CONVERSATION TRANSCRIPT ({label}) ===\n"
-            + transcript
-            + "\n=== END TRANSCRIPT ===\n"
-        )
+        tx_path.write_text(f"=== CONVERSATION TRANSCRIPT ({label}) ===\n" + transcript + "\n=== END TRANSCRIPT ===\n")
         record_path = outdir / f"{label}-{ts}.json"
         record_path.write_text(json.dumps(record.to_dict(), indent=2, default=str) + "\n")
 
@@ -626,11 +595,9 @@ def capture_on_failure(
             cause = exc
             while cause.__cause__ is not None:
                 cause = cause.__cause__
-            msg = str(cause).split("\n")[0] if str(cause) else type(cause).__name__
+            msg = str(cause) if str(cause) else type(cause).__name__
 
-        raise AssertionError(
-            f"{msg}\n[Transcript: {tx_path}]\n[Record: {record_path}]\n[Details: {tb_path}]"
-        ) from exc
+        raise AssertionError(f"{msg}\n[Transcript: {tx_path}]\n[Record: {record_path}]\n[Details: {tb_path}]") from exc
 
 
 def run_multi_turn_eval(
@@ -645,12 +612,12 @@ def run_multi_turn_eval(
 ) -> Any:
     """Run a multi-turn workflow eval with an LLM user bot and optional LLM judge.
 
-    Hands off to the model method (which is an @atomic_workflow-decorated
+    Hands off to the model method (which is an @workflow_step-decorated
     classmethod), then verifies turn efficiency, runs the judge on the
     conversation transcript, and dumps the transcript on failure.
 
     Args:
-        model_method: The @atomic_workflow or @composite_workflow classmethod to test
+        model_method: The @workflow_step or @composite_workflow_step classmethod to test
         method_kwargs: Keyword args to pass to model_method. The harness creates
             the root session and runs the step under the session budget.
         user_persona: Persona prompt for the AgentIO user bot. Ignored when
@@ -668,16 +635,12 @@ def run_multi_turn_eval(
     """
     # The transcript and usage belong to the Session; no second token counter.
     config = config or make_config()
-    step_rules = (
-        getattr(model_method, "__conversation_rules__", None) or DEFAULT_JUDGE_RULES
-    )
+    step_rules = getattr(model_method, "__conversation_rules__", None) or DEFAULT_JUDGE_RULES
     judge_rules = {**step_rules, **(judge_rules or {})}
 
     # The harness owns the root session and passes it to the step; a session
     # in method_kwargs belongs to a prebuilt harness, not to this run.
-    kwargs = {
-        key: value for key, value in method_kwargs.items() if key != "session"
-    }
+    kwargs = {key: value for key, value in method_kwargs.items() if key != "session"}
     # A test's max_turns is the whole-session guard, not a step parameter.
     max_turns = kwargs.pop("max_turns", DEFAULT_SESSION_MAX_TURNS)
 
@@ -742,17 +705,9 @@ def run_multi_turn_eval(
         ):
             raise AssertionError("[no typed result] workflow returned None")
 
-    recovered = [
-        text
-        for item in session.walk()
-        for kind, text in entries(item.state.messages)
-        if kind == "validation"
-    ]
+    recovered = [text for item in session.walk() for kind, text in entries(item.state.messages) if kind == "validation"]
     if recovered:
-        line = (
-            f"  [recovered] {test_name or 'conversation'}: "
-            f"{len(recovered)} validation correction(s)"
-        )
+        line = f"  [recovered] {test_name or 'conversation'}: {len(recovered)} validation correction(s)"
         print(line)
         if os.environ.get("CHAT_WORKFLOW_EVAL_REPORT"):
             report = Path("test-results/eval-report.txt")
@@ -767,10 +722,7 @@ def run_multi_turn_eval(
             result=result,
             started_at=started_at,
         ):
-            raise AssertionError(
-                "[no conversation] workflow returned a result without any "
-                "assistant/user turns"
-            )
+            raise AssertionError("[no conversation] workflow returned a result without any assistant/user turns")
 
     judge_transcript = render_call_trace(
         session,
@@ -793,14 +745,11 @@ def run_multi_turn_eval(
                 result=result,
                 judge_result=judge_result,
                 started_at=started_at,
-                ):
+            ):
                 raise AssertionError(
-                    "[judge malformed] expected "
-                    f"{len(judge_rules)} verdicts, got {len(judged.verdicts)}"
+                    f"[judge malformed] expected {len(judge_rules)} verdicts, got {len(judged.verdicts)}"
                 )
-        failures = [
-            verdict for verdict in judged.verdicts if not verdict.passed
-        ]
+        failures = [verdict for verdict in judged.verdicts if not verdict.passed]
 
     # Save the human transcript on success too when env var is set
     save_success_transcript(record_session, test_name or "conversation")

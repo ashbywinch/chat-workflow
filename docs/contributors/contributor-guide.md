@@ -2,7 +2,7 @@
 
 This guide is for developers working **on** the chat-workflow library itself. If you're looking to build workflows using the library, see the [workflow author guide](../workflow-authors/workflow-author-guide.md).
 
-If you are new to the codebase, start with [../reference/domain-concepts.md](../reference/domain-concepts.md) — it defines the core vocabulary (atomic workflow step, turn, session, etc.) and maps each term to equivalent concepts in the broader LLM ecosystem.
+If you are new to the codebase, start with [../reference/domain-concepts.md](../reference/domain-concepts.md) — it defines the core vocabulary (workflow step, turn, session, etc.) and maps each term to equivalent concepts in the broader LLM ecosystem.
 
 For coding standards, see [../coding-standards.md](../coding-standards.md).
 For git workflow and PR guidance, see [git-workflow.md](git-workflow.md).
@@ -17,8 +17,8 @@ Chat Workflow is a Python library that enables LLM workflow authors to generate 
 
 | File | What |
 |------|------|
-| `chat_workflow/decorators.py` | `@atomic_workflow_step`/`@composite_workflow_step` decorators |
-| `chat_workflow/atomic_workflow.py` | `AtomicWorkflow` — drives a single atomic workflow step turn loop |
+| `chat_workflow/decorators.py` | `@workflow_step`/`@composite_workflow_step` decorators |
+| `chat_workflow/workflow_step.py` | `WorkflowStep` — drives a single workflow step turn loop |
 | `chat_workflow/session.py` | `Session` — runtime context (IO, state, config) |
 | `chat_workflow/session_log.py` | `SessionLog` — accumulated session state |
 | `chat_workflow/debug.py` | `StreamingDebug` — real-time LLM tracing |
@@ -66,7 +66,7 @@ The framework uses a three-layer architecture for building components, each with
 
 #### Multi-Phase Design
 
-`Component.create()` orchestrates four phases, each a separate `@atomic_workflow_step` with its own return type and validation rules:
+`Component.create()` orchestrates four phases, each a separate `@workflow_step` with its own return type and validation rules:
 
 - **Phase 1: User Context** (`ComponentInteractionContext.generate_from_chat()`) — Gathers the user's priorities, where the assistant should offer its expertise, the tone they want, and their pain points. Returns a `ComponentInteractionContext`; it is input to the design that follows.
 - **Phase 2: Domain Exploration** (`ComponentDomainSpec.generate_from_chat()`) — Understands what the artifact IS and what makes it good in the user's domain, shaped by that context. Returns a `ComponentDomainSpec`.
@@ -83,7 +83,7 @@ The architecture follows these principles. Because we are building a **system th
 
 2. **A good workflow has loosely coupled components with clear interfaces** — Minimize dependencies. Each component's interface (what it expects and produces) is explicit and stable. Changes to internals should not ripple to other components.
 
-3. **All conversations with the user stay in the user's domain** — Workflow discusses the user's process, Component discusses the user's artifact. Never about Python, Pydantic, or code structure. Generated components' ``@atomic_workflow_step`` docstrings must frame the task around the user's domain.
+3. **All conversations with the user stay in the user's domain** — Workflow discusses the user's process, Component discusses the user's artifact. Never about Python, Pydantic, or code structure. Generated components' ``@workflow_step`` docstrings must frame the task around the user's domain.
 
 4. **"What Good Looks Like" becomes validation rules** — Proactively ask the user what makes excellent output. Encode quality criteria as ``Field(constraints=...)`` and ``@model_validator`` rules, never as prompt text.
 
@@ -91,14 +91,14 @@ The architecture follows these principles. Because we are building a **system th
 
 6. **Pydantic is the Gatekeeper** — Catch bad LLM output at construction time. Never write fallback logic, workarounds, or fuzzy matching to handle incorrect output. The correct response to bad LLM output is always: improve the prompt.
 
-**Information flow** — ``WorkflowSpec.create()`` produces ``ComponentSpec`` (name, purpose, scope, inputs, type). ``Component.create()`` takes that spec plus the workflow's ``analysis``, ``inputs`` and ``outputs``, then runs multi-phase design: ``InteractionContext.generate_from_chat()`` → ``DomainSpec.generate_from_chat()`` → ``Structure.generate_from_chat()`` → ``ComponentSourceCode.generate()``. Each phase has its own return type and validation. The generated component is a Pydantic BaseModel with its own ``@atomic_workflow_step`` method for creating business artifacts.
+**Information flow** — ``WorkflowSpec.create()`` produces ``ComponentSpec`` (name, purpose, scope, inputs, type). ``Component.create()`` takes that spec plus the workflow's ``analysis``, ``inputs`` and ``outputs``, then runs multi-phase design: ``InteractionContext.generate_from_chat()`` → ``DomainSpec.generate_from_chat()`` → ``Structure.generate_from_chat()`` → ``ComponentSourceCode.generate()``. Each phase has its own return type and validation. The generated component is a Pydantic BaseModel with its own ``@workflow_step`` method for creating business artifacts.
 
 ### File Responsibilities
 
-#### `chat_workflow/atomic_workflow.py` — Conversation Logic
-- Core class: `AtomicWorkflow`
+#### `chat_workflow/workflow_step.py` — Conversation Logic
+- Core class: `WorkflowStep`
 - Consumes the session-wide turn budget; it has no per-step limit of its own
-- Receives system prompt from `@atomic_workflow_step` decorator
+- Receives system prompt from `@workflow_step` decorator
 - Three outcomes: continue/success/failure
 
 #### `conversation.py` — LLM Abstraction
@@ -137,8 +137,8 @@ make coverage       # Unit tests + coverage.xml
 - **Tests fail (not skip) without API keys** — this exposes missing infrastructure intentionally
 - **Custom exceptions** for all error cases — CLI formats them, orchestrator raises them
 - `AgentResponse` is a Generic BaseModel with `intent: AgentIntent` and a `model_validator` for consistency
-- `AtomicWorkflow.process_turn()` checks the session turn budget, calls LLM, handles intent
-- Turn limit raises `TurnLimitExceededError`; failure intent raises `AtomicWorkflowFailedError`
+- `WorkflowStep.process_turn()` checks the session turn budget, calls LLM, handles intent
+- Turn limit raises `TurnLimitExceededError`; failure intent raises `WorkflowStepFailedError`
 
 ## Testing Strategy
 
@@ -198,15 +198,15 @@ This streams all LLM requests/responses to stderr with timing:
 | Add/modify type introspection | `chat_workflow/metadata.py` | `_format_type_name()`, `_get_return_type()` |
 | Add test for new feature | `tests/unit/` | Follow existing test patterns |
 | Add eval for new feature | `tests/evals/` | Follow existing eval patterns |
-| Modify conversation flow | `chat_workflow/atomic_workflow.py` | `AtomicWorkflow.process_turn()` |
+| Modify conversation flow | `chat_workflow/workflow_step.py` | `WorkflowStep.process_turn()` |
 | Add LLM provider | `chat_workflow/conversation.py` | `Conversation.send()` |
 | Modify CLI auto-discovery | `chat_workflow_cli/cli.py` | `build_cli_app()`, `discover_workflow_functions()` |
 
 ### Quick Start for Common Changes
 
 **Modify conversation flow:**
-1. Edit `@atomic_workflow_step`-decorated function docstrings in example workflow files
-2. Check `AtomicWorkflow.process_turn()` logic in `atomic_workflow.py`
+1. Edit `@workflow_step`-decorated function docstrings in example workflow files
+2. Check `WorkflowStep.process_turn()` logic in `workflow_step.py`
 3. Update `tests/unit/test_orchestrator_logic.py`
 
 **Add LLM provider:**

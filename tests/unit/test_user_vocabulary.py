@@ -48,21 +48,16 @@ class TestVocabularyPrompt(unittest.TestCase):
 
     def test_the_description_calls_the_title_a_user_facing_label(self):
         """A model reading the schema sees that the title is for the user."""
-        description = LabelledResult.model_json_schema()["properties"][
-            "success_criteria"
-        ]["description"]
+        description = LabelledResult.model_json_schema()["properties"]["success_criteria"]["description"]
 
-        self.assertIn(
-            'User facing label: "how you know it is good".', description
-        )
+        self.assertIn('User facing label: "how you know it is good".', description)
 
     def test_input_models_are_read_from_the_signature(self):
         from chat_workflow.prompt_builder import input_models, user_parameter_labels
 
         def step(
             analysis: Annotated[LabelledInput, "What the person told you"],
-        ) -> LabelledResult:
-            ...
+        ) -> LabelledResult: ...
 
         self.assertEqual(input_models(step), (LabelledInput,))
         self.assertEqual(

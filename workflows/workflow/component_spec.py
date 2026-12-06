@@ -8,7 +8,7 @@ from typing import Annotated, ClassVar
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
 
@@ -130,15 +130,8 @@ def concrete_artifact_name_error(value: str) -> str | None:
             continue
         stem = last[: -len(suffix)].rstrip("-_ ")
         example = " ".join([*words[:-1], stem] if stem else words[:-1]) or None
-        hint = (
-            f"Name the artifact itself, for example '{example}'."
-            if example
-            else "Name the artifact it produces."
-        )
-        return (
-            f"'{value}' names a {suffix}, not the artifact the work produces. "
-            f"{hint}"
-        )
+        hint = f"Name the artifact itself, for example '{example}'." if example else "Name the artifact it produces."
+        return f"'{value}' names a {suffix}, not the artifact the work produces. {hint}"
     return None
 
 
@@ -190,11 +183,6 @@ class ComponentSpec(LLMValidated):
         "keeps that kind of thing; do not replace the user with a domain "
         "assumption. Propose likely people from domain knowledge and confirm "
         "them.",
-        "Each entry in `required_inputs` copies the material name of one "
-        "workflow input exactly — the input's `format`, not where it comes "
-        "from (`source`). A role, person, system, or place is never a required "
-        "input; it is where the material comes from. Do not rename, shorten, "
-        "or describe the material; the coverage check compares the names.",
         "A component is a domain noun: one artifact kind, the thing someone "
         "names, keeps, and can point at. It is not a nouned verb or an agent "
         "noun — 'Emailer', 'Sender', 'Notifier', 'Approver', 'Reviewer', "
@@ -326,16 +314,13 @@ class ComponentSpec(LLMValidated):
         description=("Any incidental details the user mentioned about how the work is done"),
     )
 
-
     @field_validator("name")
     @classmethod
     def _name_is_a_concrete_artifact(cls, value: str) -> str:
         # The display name and its class-name form must both name an artifact:
         # the component uses the class-name form, the user reads the display
         # name.
-        error = concrete_artifact_name_error(
-            value
-        ) or concrete_artifact_name_error(component_class_name(value))
+        error = concrete_artifact_name_error(value) or concrete_artifact_name_error(component_class_name(value))
         if error:
             raise ValueError(error)
         return value
@@ -358,7 +343,7 @@ class ComponentSpec(LLMValidated):
             )
         return self
 
-    @atomic_workflow_step(conversation_validation_rules=[SELF_ONLY_ROLE])
+    @workflow_step(conversation_validation_rules=[SELF_ONLY_ROLE])
     @classmethod
     def generate_from_chat(
         cls,
@@ -405,6 +390,3 @@ class ComponentSpec(LLMValidated):
 from .models.deliverable import Deliverable  # noqa: E402 — after the class, to break the model cycle
 from .models.process_definition import ProcessDefinition  # noqa: E402 — after the class, to break the cycle
 from .models.resource import Resource  # noqa: E402 — after the class, to break the model cycle
-
-
-

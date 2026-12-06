@@ -54,7 +54,7 @@ class TestGenerateClassProducesValidCode(unittest.TestCase):
         result = generate_class("TestEntity", fields)
         self.assertIn("from __future__ import annotations", result)
         self.assertIn("from pydantic import Field, model_validator", result)
-        self.assertIn("from chat_workflow import InteractiveEntity, ValidationError, atomic_workflow_step", result)
+        self.assertIn("from chat_workflow import InteractiveEntity, ValidationError, workflow_step", result)
 
     def test_generated_code_includes_fields(self):
         """Generated code should include the specified fields."""
@@ -77,7 +77,7 @@ class TestGenerateClassProducesValidCode(unittest.TestCase):
         """Generated code should include a generate_from_chat classmethod."""
         fields = [FieldSpec(name="name", field_type="str", description="The name")]
         result = generate_class("TestEntity", fields)
-        self.assertIn("@atomic_workflow_step", result)
+        self.assertIn("@workflow_step", result)
         self.assertIn("@classmethod", result)
         self.assertIn("def generate_from_chat(", result)
 

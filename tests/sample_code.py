@@ -11,7 +11,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, Field
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -39,7 +39,7 @@ class MinutesDraft(LLMValidated):
         ..., description="Action items with owners and due dates"
     )
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls, context: str) -> MinutesDraft:
         """You help someone turn sketchy notes into minutes. Start from what
@@ -62,14 +62,14 @@ class Broken(BaseModel):
 NO_BASEMODEL_CODE = '''"""Just a utility module."""
 from __future__ import annotations
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 
 
 def helper():
     pass
 
 
-@atomic_workflow_step
+@workflow_step
 @classmethod
 def some_method(cls):
     ...
@@ -78,14 +78,14 @@ def some_method(cls):
 MULTIPLE_BASEMODEL_CODE = '''from __future__ import annotations
 
 from pydantic import BaseModel, Field
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 
 
 class Invoice(BaseModel):
     """An invoice."""
     amount: float = Field(..., description="Invoice amount")
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls, context: str):
         ...
@@ -121,7 +121,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, Field, model_validator
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -178,7 +178,7 @@ class MeetingMinutes(LLMValidated):
             raise ValueError("meeting_date must be an ISO date") from exc
         return self
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> MeetingMinutes:
         """You help someone turn sketchy notes into minutes. Start from what
@@ -193,7 +193,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 
 
 class Skeleton(BaseModel):
@@ -201,7 +201,7 @@ class Skeleton(BaseModel):
 
     name: str = Field(..., description="Name", min_length=1)
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> Skeleton:
         """You help someone name a thing. Ask what it is called, then return
@@ -213,14 +213,14 @@ MULTI_ARTIFACT_CODE = '''"""Multi-artifact component."""
 from __future__ import annotations
 
 from pydantic import BaseModel, Field
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 
 
 class Invoice(BaseModel):
     """An invoice."""
     amount: float = Field(..., description="Amount")
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls, context: str):
         ...
@@ -238,7 +238,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, Field
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -259,7 +259,7 @@ class MinutesDraft(LLMValidated):
     meeting_date: str = Field(..., description="When the meeting took place", min_length=1)
     action_items: list[ActionItem] = Field(..., description="Action items", min_length=1)
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> MinutesDraft:
         """Help someone create meeting minutes."""
@@ -271,7 +271,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 
 
 class Invoice(BaseModel):
@@ -285,7 +285,7 @@ class MinutesDraft(BaseModel):
 
     meeting_date: str = Field(..., description="When the meeting took place", min_length=1)
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> MinutesDraft:
         """Help someone create meeting minutes."""
@@ -297,7 +297,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 
 
 class Invoice(BaseModel):
@@ -305,7 +305,7 @@ class Invoice(BaseModel):
 
     amount: float = Field(..., description="Invoice amount")
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> Invoice:
         """Create an invoice."""
@@ -317,7 +317,7 @@ class Receipt(BaseModel):
 
     total: float = Field(..., description="Receipt total")
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> Receipt:
         """Create a receipt."""
@@ -331,7 +331,7 @@ from typing import ClassVar
 
 from pydantic import Field
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -347,14 +347,14 @@ class MeetingMinutes(LLMValidated):
     )
     decisions: list[str] = Field(..., description="Decisions made", min_length=1)
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> MeetingMinutes:
         """You help someone draft minutes. Ask what was decided, show the
         draft once, and finish on confirmation."""
         ...
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def update(cls, minutes: MeetingMinutes) -> MeetingMinutes:
         """You help someone correct existing minutes. Ask what should change,
@@ -369,7 +369,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, Field
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -391,21 +391,21 @@ class MeetingMinutes(LLMValidated):
     )
     decisions: list[str] = Field(..., description="Decisions made", min_length=1)
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> MeetingMinutes:
         """You help someone draft minutes. Ask what was decided, show the
         draft once, and finish on confirmation."""
         ...
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def update(cls, minutes: MeetingMinutes) -> MeetingMinutes:
         """You help someone correct existing minutes. Ask what should change,
         show the result once, and finish on confirmation."""
         ...
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def summarize_revision(cls) -> RevisionSummary:
         """You help someone describe what a revision changed. Ask what
@@ -421,7 +421,7 @@ from typing import ClassVar
 
 from pydantic import Field, model_validator
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -445,7 +445,7 @@ class MinutesDraft(LLMValidated):
             pass
         return self
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def create(cls) -> MinutesDraft:
         """You help someone draft minutes. Ask what was decided, show the

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from chat_workflow import InteractiveEntity, atomic_workflow_step
+from chat_workflow import InteractiveEntity, workflow_step
 
 # lucidlint: ignore-file class-module Letter is this package's one model; models.py is the package's model home
 
@@ -13,7 +13,7 @@ class Letter(InteractiveEntity):
     to: str = Field(..., description="Who is the letter addressed to")
     body: str = Field(..., description="The body of the letter")
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def generate_from_chat(
         cls,

@@ -154,7 +154,7 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
             loader.exec_module(mod)
 
             # --- Step 4: Find the workflow class and method ---
-            # Look for a BaseModel subclass with an @atomic_workflow_step method
+            # Look for a BaseModel subclass with an @workflow_step method
             # (identified by the _is_workflow_step attribute set by the decorator)
             workflow_method = None
             for attr_name in dir(mod):
@@ -185,7 +185,7 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
             ]
             self.assertIsNotNone(
                 workflow_method,
-                f"No @atomic_workflow_step method found. Classes: {classes_found}",
+                f"No @workflow_step method found. Classes: {classes_found}",
             )
 
             # --- Step 5: Run the generated workflow with a user bot ---
@@ -270,6 +270,7 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
             # Clean up sys.modules; the TemporaryDirectory owns the file.
             with suppress(KeyError):
                 del sys.modules[module_name]
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

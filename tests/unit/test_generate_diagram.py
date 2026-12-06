@@ -78,7 +78,7 @@ class TestRenderer(unittest.TestCase):
         diagram = _diagram()
 
         self.assertTrue(diagram.startswith("sequenceDiagram\n"))
-        self.assertIn('participant', diagram)
+        self.assertIn("participant", diagram)
         self.assertIn("Take meeting notes", diagram)
         self.assertIn("Write the minutes", diagram)
         self.assertIn('participant MeetingMinutes as "Meeting Minutes"', diagram)

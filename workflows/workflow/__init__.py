@@ -12,7 +12,7 @@ from .workflow_spec import WorkflowSpec
 # Only WorkflowSpec is a user-facing workflow class.
 # Internal models (ComponentDomainSpec, ComponentStructure, etc.) are
 # imported for convenience but NOT exported in __all__ to avoid CLI
-# discovery — their @atomic_workflow_step methods take complex Pydantic
+# discovery — their @workflow_step methods take complex Pydantic
 # parameters that Typer cannot handle as CLI arguments.
 __all__ = [
     "WorkflowSpec",

@@ -25,7 +25,7 @@ class TestModuleLevelVisibility(unittest.TestCase):
     """Module-level workflow function discovery rules."""
 
     def test_public_workflow_discovered(self):
-        """A public @atomic_workflow_step function is discovered by its name."""
+        """A public @workflow_step function is discovered by its name."""
         mod = types.ModuleType("test_mod")
 
         def public_wf(context: str = ""):

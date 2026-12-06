@@ -90,14 +90,9 @@ class Renderable(BaseModel):
             question = phrase.rstrip().endswith("?")
             if "\n" in rendered:
                 lines.append(phrase if question else f"{phrase}:")
-                lines.extend(
-                    f"  {line}" if line else line
-                    for line in rendered.splitlines()
-                )
+                lines.extend(f"  {line}" if line else line for line in rendered.splitlines())
             else:
-                lines.append(
-                    f"{phrase} {rendered}" if question else f"{phrase}: {rendered}"
-                )
+                lines.append(f"{phrase} {rendered}" if question else f"{phrase}: {rendered}")
         return "\n".join(lines)
 
 
@@ -124,10 +119,7 @@ def plain_type(type_expr: Any) -> str:
     elif text.startswith("dict[") or text == "dict":
         plain = "a set of values"
     else:
-        spaced = "".join(
-            f" {character}" if character.isupper() else character
-            for character in text
-        )
+        spaced = "".join(f" {character}" if character.isupper() else character for character in text)
         plain = spaced.replace("_", " ").strip().casefold()
     return plain + (" (optional)" if optional else "")
 
@@ -182,11 +174,7 @@ def _render_list(
     # A list of records is a list of blocks; a list of short phrases is one
     # sentence. The distinction is the value's kind, not its length alone.
     records = any(isinstance(item, Renderable) for item in values)
-    if (
-        not records
-        and all("\n" not in item for item in items)
-        and sum(map(len, items)) <= inline_limit
-    ):
+    if not records and all("\n" not in item for item in items) and sum(map(len, items)) <= inline_limit:
         return "; ".join(items)
     return "\n".join(_bullet(item) for item in items)
 
@@ -211,9 +199,7 @@ def _wrap_line(line: str, width: int) -> str:
             current = candidate
             continue
         if not current.strip():
-            raise RenderError(
-                f"A single word is {len(word)} characters; the limit is {width}."
-            )
+            raise RenderError(f"A single word is {len(word)} characters; the limit is {width}.")
         lines.append(current.rstrip())
         current = continuation + word
     if current.strip():

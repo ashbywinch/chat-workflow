@@ -9,13 +9,14 @@ from __future__ import annotations
 
 import concurrent.futures
 import hashlib
+import json
 import os
 from pathlib import Path
 from typing import Annotated, ClassVar, Literal, NamedTuple, Self, override
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
-from .annotations import Blob, Validation, user_labels
+from .annotations import Blob, Projection, Validation, user_labels
 from .config import Config
 from .conversation import Conversation
 from .exceptions import ValidationError
@@ -94,8 +95,7 @@ class RulePassed(BaseModel):
         ...,
         min_length=1,
         description=(
-            "Why the evidence supports the verdict. This is the judge's own "
-            "argument, kept apart from the quote."
+            "Why the evidence supports the verdict. This is the judge's own argument, kept apart from the quote."
         ),
     )
     verdict: Literal["pass"] = Field(description="The data satisfies the rule")
@@ -116,8 +116,7 @@ class RuleFailed(BaseModel):
         ...,
         min_length=1,
         description=(
-            "Why the evidence supports the verdict. This is the judge's own "
-            "argument, kept apart from the quote."
+            "Why the evidence supports the verdict. This is the judge's own argument, kept apart from the quote."
         ),
     )
     verdict: Literal["fail"] = Field(description="The data does not satisfy the rule")
@@ -134,9 +133,7 @@ type RuleVerdict = Annotated[RulePassed | RuleFailed, Field(discriminator="verdi
 class RuleVerdicts(BaseModel):
     """The judge's verdicts, one per rule, in the order the rules were given."""
 
-    verdicts: list[RuleVerdict] = Field(
-        ..., description="One verdict per rule, in order"
-    )
+    verdicts: list[RuleVerdict] = Field(..., description="One verdict per rule, in order")
 
 
 def _is_actionable_failure(verdict: RulePassed | RuleFailed) -> bool:
@@ -193,11 +190,7 @@ class LLMValidated(Renderable):
     @classmethod
     def collect_all_rules(cls) -> list[str]:
         """Collect per-field and per-model rules as a flat list of strings."""
-        rules = [
-            f"[{entry.field_name}] {rule}"
-            for entry in cls.collect_per_field_rules()
-            for rule in entry.rules
-        ]
+        rules = [f"[{entry.field_name}] {rule}" for entry in cls.collect_per_field_rules() for rule in entry.rules]
         rules.extend(cls._validation_rules)
         return rules
 
@@ -269,12 +262,16 @@ class LLMValidated(Renderable):
         return self
 
     def _judge_payload(self) -> str:
-        """The content the rule judge reads.
+        """The content the rule judge reads: the record without projections.
 
-        A structured record is its JSON. A file artifact overrides this to
-        include the file content the rules are about.
+        A projection is derived from the record and is not judged; a file
+        artifact overrides this to include the file content the rules are about.
         """
-        return self.model_dump_json(indent=2)
+        data = self.model_dump(mode="json")
+        for name, field in type(self).model_fields.items():
+            if any(isinstance(meta, Projection) for meta in field.metadata):
+                data.pop(name, None)
+        return json.dumps(data, indent=2)
 
     @model_validator(mode="after")
     def validate_llm_rules(self) -> Self:
@@ -306,18 +303,10 @@ class LLMValidated(Renderable):
 
         verdicts = self._judge_rules(self._judge_payload(), rules)
 
-        failures = [
-            verdict
-            for verdict in verdicts.verdicts
-            if _is_actionable_failure(verdict)
-        ]
+        failures = [verdict for verdict in verdicts.verdicts if _is_actionable_failure(verdict)]
         if failures:
             raise ValidationError(
-                "; ".join(
-                    f"[{verdict.rule}] {verdict.reasoning} "
-                    f"Evidence: {verdict.evidence}"
-                    for verdict in failures
-                )
+                "; ".join(f"[{verdict.rule}] {verdict.reasoning} Evidence: {verdict.evidence}" for verdict in failures)
             )
 
         self._validated_digest = digest
@@ -362,10 +351,7 @@ class LLMValidated(Renderable):
             provider=config.provider,
             api_base=config.api_base,
             api_key_env=config.api_key_env,
-            prompt=(
-                "You are a validation assistant. Evaluate the data against "
-                "each rule."
-            ),
+            prompt=("You are a validation assistant. Evaluate the data against each rule."),
             output_type=RuleVerdicts,
             output_retries=config.max_retries,
             transport_retries=config.max_retries,

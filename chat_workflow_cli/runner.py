@@ -10,7 +10,6 @@ import typer
 from chat_workflow import Confirmation, No, Yes
 from chat_workflow.exceptions import (
     APIKeyError,
-    AtomicWorkflowFailedError,
     ChatWorkflowError,
     ConfigFileError,
     ConfigurationError,
@@ -18,6 +17,7 @@ from chat_workflow.exceptions import (
     ProviderNotSupportedError,
     TurnLimitExceededError,
     ValidationError,
+    WorkflowStepFailedError,
 )
 from chat_workflow.session import UserIO
 
@@ -61,7 +61,7 @@ def handle_error(error: Exception) -> None:
         ProviderNotSupportedError: "\nProvider error: {message}",
         ProviderNotFoundError: "\nProvider not found: {message}",
         TurnLimitExceededError: "\n{message}",
-        AtomicWorkflowFailedError: "\nAtomic workflow failed: {message}",
+        WorkflowStepFailedError: "\nWorkflow step failed: {message}",
         ValidationError: "\nValidation error: {message}",
         ChatWorkflowError: "\nError: {message}",
     }

@@ -11,8 +11,6 @@ from pydantic_ai.usage import RunUsage
 from chat_workflow import (
     AgentAnswer,
     AgentIntent,
-    AtomicWorkflow,
-    AtomicWorkflowFailedError,
     Continue,
     Failure,
     InvalidResponseError,
@@ -22,13 +20,15 @@ from chat_workflow import (
     Success,
     TurnLimitExceededError,
     TurnResult,
+    WorkflowStep,
+    WorkflowStepFailedError,
 )
 from chat_workflow.session import UserIO
 from tests.conftest import (
     FakeConfig,
     ScriptedModel,
-    make_atomic_workflow_config,
     make_valid_criteria,
+    make_workflow_step_config,
 )
 from workflows.evaluation_criteria import Criterion, EvaluationCriteria
 
@@ -88,7 +88,7 @@ class _CapturingSession:
     def device(self):
         return self.io
 
-    def _run_atomic(self, *, workflow, chat):
+    def _run_step(self, *, workflow, chat):
         self.workflows.append(workflow)
         return TurnResult[EvaluationCriteria].success(self._result)
 
@@ -104,10 +104,10 @@ def _success_payload(result) -> dict:
     return {"intent": "success", "result": result.model_dump()}
 
 
-class TestAtomicWorkflow(unittest.TestCase):
+class TestWorkflowStep(unittest.TestCase):
     def test_orchestrator_initialization(self):
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(
+        orchestrator = WorkflowStep(
+            config=make_workflow_step_config(
                 max_turns=5,
                 model="test-model",
                 initial_messages=[{"role": "user", "content": "Initial context: test"}],
@@ -130,9 +130,7 @@ class TestAtomicWorkflow(unittest.TestCase):
             intent=AgentIntent.SUCCESS,
             result=make_valid_criteria(),
         )
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=_ScriptedConversation([action]))
-        )
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
         result = orchestrator.process_turn("Let's create criteria")
 
@@ -142,9 +140,7 @@ class TestAtomicWorkflow(unittest.TestCase):
 
     def test_process_turn_continue(self):
         action = Continue(intent=AgentIntent.CONTINUE, message="What's your budget range?")
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=_ScriptedConversation([action]))
-        )
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
         result = orchestrator.process_turn("Hello")
 
@@ -154,29 +150,25 @@ class TestAtomicWorkflow(unittest.TestCase):
         self.assertEqual(orchestrator.turn_count, 1)
 
     def test_process_turn_failure_raises_exception(self):
-        """A failure is provisional: the step gets one turn to continue."""
+        """A failure is final: the step does not get a repair turn."""
         action = Failure(
             intent=AgentIntent.FAILURE,
             message="I don't have enough information to help",
         )
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=_ScriptedConversation([action]))
-        )
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
-        with self.assertRaises(AtomicWorkflowFailedError) as context:
+        with self.assertRaises(WorkflowStepFailedError) as context:
             orchestrator.process_turn("Something vague")
 
         self.assertIn("I don't have enough information to help", str(context.exception))
-        self.assertEqual(orchestrator.turn_count, 2)
+        self.assertEqual(orchestrator.turn_count, 1)
 
     def test_process_turn_failure_transcript_not_duplicated(self):
         """On failure, the conversation transcript must appear exactly once."""
         action = Failure(intent=AgentIntent.FAILURE, message="I don't have enough information")
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=_ScriptedConversation([action]))
-        )
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
-        with self.assertRaises(AtomicWorkflowFailedError) as context:
+        with self.assertRaises(WorkflowStepFailedError) as context:
             orchestrator.process_turn("Something vague")
 
         error_msg = str(context.exception)
@@ -189,9 +181,7 @@ class TestAtomicWorkflow(unittest.TestCase):
 
     def test_process_turn_empty_input(self):
         action = Continue(intent=AgentIntent.CONTINUE, message="First question")
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=_ScriptedConversation([action]))
-        )
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
         result = orchestrator.process_turn("")
 
@@ -207,8 +197,8 @@ class TestAtomicWorkflow(unittest.TestCase):
                 result=make_valid_criteria(),
             ),
         ]
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(
+        orchestrator = WorkflowStep(
+            config=make_workflow_step_config(
                 max_turns=5,
                 conversation=_ScriptedConversation(responses),
             )
@@ -240,8 +230,8 @@ class TestAtomicWorkflow(unittest.TestCase):
             ),
         ]
         conversation = _ScriptedConversation(responses)
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(
+        orchestrator = WorkflowStep(
+            config=make_workflow_step_config(
                 max_turns=None,
                 conversation=conversation,
             )
@@ -262,8 +252,8 @@ class TestAtomicWorkflow(unittest.TestCase):
 
     def test_orchestrator_raises_on_max_turns(self):
         action = Continue(intent=AgentIntent.CONTINUE, message="Another question")
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(
+        orchestrator = WorkflowStep(
+            config=make_workflow_step_config(
                 max_turns=2,
                 conversation=_ScriptedConversation([action]),
             )
@@ -283,8 +273,8 @@ class TestAtomicWorkflow(unittest.TestCase):
         self.assertIn("Maximum conversation turns (2) reached", str(context.exception))
 
     def test_process_turn_propagates_llm_exceptions(self):
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(
+        orchestrator = WorkflowStep(
+            config=make_workflow_step_config(
                 conversation=_ScriptedConversation([ValueError("Validation failed after retries")])
             )
         )
@@ -299,9 +289,7 @@ class TestAtomicWorkflow(unittest.TestCase):
         mock_action.intent = "invalid_action"
         mock_action.message = "test"
         mock_action.result = None
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(conversation=_ScriptedConversation([mock_action]))
-        )
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([mock_action])))
 
         with self.assertRaises(InvalidResponseError) as context:
             orchestrator.process_turn("test")
@@ -311,9 +299,7 @@ class TestAtomicWorkflow(unittest.TestCase):
 
 class TestWorkflowIntegration(unittest.TestCase):
     def test_the_step_frame_records_its_name_inputs_and_output(self):
-        session = _integration_session(
-            [_success_payload(make_valid_criteria())], io=_RecordingIO("test response")
-        )
+        session = _integration_session([_success_payload(make_valid_criteria())], io=_RecordingIO("test response"))
 
         EvaluationCriteria.generate_from_chat(context="test", session=session)
 
@@ -324,13 +310,9 @@ class TestWorkflowIntegration(unittest.TestCase):
 
     def test_a_caller_can_build_the_session(self):
         """Caller can pass io+state+config to build the session themselves."""
-        session = _integration_session(
-            [_success_payload(make_valid_criteria())], io=_RecordingIO("test response")
-        )
+        session = _integration_session([_success_payload(make_valid_criteria())], io=_RecordingIO("test response"))
 
-        result = EvaluationCriteria.generate_from_chat(
-            context="test", session=session
-        )
+        result = EvaluationCriteria.generate_from_chat(context="test", session=session)
 
         self.assertIsInstance(result, EvaluationCriteria)
 
@@ -350,9 +332,7 @@ class TestWorkflowIntegration(unittest.TestCase):
             io=_RecordingIO("test response"),
         )
 
-        result = EvaluationCriteria.generate_from_chat(
-            context="test", session=session, tools=[lookup]
-        )
+        result = EvaluationCriteria.generate_from_chat(context="test", session=session, tools=[lookup])
 
         self.assertIsInstance(result, EvaluationCriteria)
         self.assertEqual(seen, ["budget"])
@@ -360,9 +340,7 @@ class TestWorkflowIntegration(unittest.TestCase):
     def test_the_reviewed_workflow_runs_against_a_scripted_model(self):
         from workflows.evaluation_criteria import generate_reviewed_criteria
 
-        session = _integration_session(
-            [_success_payload(make_valid_criteria())], io=_RecordingIO("looks good")
-        )
+        session = _integration_session([_success_payload(make_valid_criteria())], io=_RecordingIO("looks good"))
 
         result = generate_reviewed_criteria(
             context="test context",
@@ -438,6 +416,7 @@ class TestChatDecoratorTypeVarResolution(unittest.TestCase):
         self.assertIsNotNone(response_model, "response_model should be set")
         self.assertEqual(response_model, AgentAnswer[EvaluationCriteria])
 
+
 class TestAutoParamInjection(unittest.TestCase):
     """Tests for automatic parameter injection via build_params_section."""
 
@@ -512,9 +491,7 @@ class TestAutoParamInjection(unittest.TestCase):
         )
         session = _CapturingSession(valid_criteria)
 
-        result = EvaluationCriteria.generate_from_chat(
-            context="birthday ideas", session=session
-        )
+        result = EvaluationCriteria.generate_from_chat(context="birthday ideas", session=session)
 
         self.assertIsInstance(result, EvaluationCriteria)
         self.assertEqual(len(session.workflows), 1)
@@ -529,14 +506,10 @@ class TestAutoParamInjection(unittest.TestCase):
         EvaluationCriteria.generate_from_chat(context="birthday ideas", session=session)
 
         prompt = session.workflows[0]._conversation._prompt
-        self.assertIn(
-            "say in one sentence what this step is doing and why", prompt
-        )
-        self.assertIn(
-            "then state what you can already see from the inputs as fact", prompt
-        )
-        self.assertIn("ask only the one question the step needs", prompt)
-        self.assertNotIn("propose what you can already see from them", prompt)
+        self.assertIn("Say in one sentence what this step is doing and why", prompt)
+        self.assertIn("broadly suggest the output", prompt)
+        self.assertIn("active listening", prompt)
+        self.assertIn("single question per turn", prompt)
 
     def test_chat_decorator_preserves_inline_interpolation(self):
         """{initial_object.model_dump()} style interpolation still works."""
@@ -576,7 +549,7 @@ class TestTheStepOnTheTranscript(unittest.TestCase):
                 {"intent": "success", "result": make_valid_criteria().model_dump()},
             ]
         )
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config(conversation=conversation))
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=conversation))
 
         first = orchestrator.process_turn("I need criteria")
         second = orchestrator.process_turn("About fifty pounds")
@@ -595,12 +568,12 @@ class TestTheStepOnTheTranscript(unittest.TestCase):
             transcript=state.messages,
             start=0,
         )
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config(conversation=conversation))
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=conversation))
         mock_io = Mock()
         mock_io.display = Mock()
         session = Session(io=mock_io, state=state, config=FakeConfig())
 
-        session._run_atomic(workflow=orchestrator)
+        session._run_step(workflow=orchestrator)
 
         self.assertEqual(len(state.messages), 3)  # request, answer call, return
         self.assertEqual(state.usage.requests, 1)

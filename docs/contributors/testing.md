@@ -54,9 +54,9 @@ tests/
 
 ### 1. Orchestrator Logic (mock `_call_llm`)
 ```python
-@patch.object(AtomicWorkflow, '_call_llm')
+@patch.object(WorkflowStep, '_call_llm')
 def test_multi_turn_conversation(self, mock_call_llm):
-    orchestrator = AtomicWorkflow(
+    orchestrator = WorkflowStep(
         prompt="Test", response_model=AgentResponse[EvaluationCriteria],
         max_turns=5, initial_messages=None,
         on_continue=..., on_success=..., on_failure=...,
@@ -97,8 +97,8 @@ class TestProcessDefinitionEval(unittest.TestCase):
     def test_llm_produces_process_definition(self):
         from workflows.workflow.models import ProcessDefinition
 
-        orchestrator = AtomicWorkflow(
-            config=AtomicWorkflowConfig(
+        orchestrator = WorkflowStep(
+            config=WorkflowStepConfig(
                 prompt="You are a Business Process Analyst...",
                 response_model=AgentResponse[ProcessDefinition],
                 max_turns=3,
@@ -106,7 +106,7 @@ class TestProcessDefinitionEval(unittest.TestCase):
                 initial_messages=[{"role": "user", "content": "Customer places an order..."}],
                 on_continue=lambda action: TurnResult[...].continuing(action.message or ""),
                 on_success=lambda action: TurnResult[...].success(action.result),
-                on_failure=lambda action: AtomicWorkflowFailedError(action.message or ""),
+                on_failure=lambda action: WorkflowStepFailedError(action.message or ""),
             )
         )
         result = orchestrator.process_turn("Please analyze...")
@@ -119,7 +119,7 @@ Use one-shot evals to verify models can be populated, but understand they don't 
 workflow's decorated docstring — they test a simplified version.
 
 #### 3b. Multi-Turn Evals with AgentIO (LLM-powered user bot)
-To test an actual `@atomic_workflow_step` decorated method with its real docstring, use `AgentIO` — an
+To test an actual `@workflow_step` decorated method with its real docstring, use `AgentIO` — an
 LLM-powered `UserIO` implementation that plays a realistic user role:
 
 ```python
@@ -298,7 +298,7 @@ burn tokens indefinitely, even if all three fail partially.
 
 Evals live in two subdirectories under ``tests/evals/``:
 
-- **``single/``** — one ``@atomic_workflow_step`` method, one user persona, one
+- **``single/``** — one ``@workflow_step`` method, one user persona, one
   LLM judge. These are the cheapest to run and best for rapid iteration
   on prompt changes (like unit tests, but for prompts).
 - **``composite/``** — run full pipelines combining multiple workflow
@@ -395,53 +395,19 @@ spends the larger budget the same way.
 
 ### When debugging a failing eval
 
-When a step retried, the final error is the last attempt's symptom, not the
-cause. Read every attempt:
+Follow `skill://eval-triage` before changing anything. This repo's evidence:
 
-1. Its prompt from the run record's `prompts`, including the `correction`
-   value it carried.
-2. Its thinking and output from `events`.
-3. The files it wrote, listed in the record's `files` (every generated file
-   is copied beside the transcript). If a file is missing, fix the harness
-   before diagnosing.
+- `prompts` in the record is the exact system prompt each step sent.
+- `events` hold the model's `[thinking]` and output.
+- `files` lists every generated file, copied beside the transcript; the codegen
+  and end-to-end evals also keep `<test>-<ts>-generated.py`.
+- Read every attempt of a retried step, not only the last error.
 
-Compare the attempts. One error fixed and another introduced is whack-a-mole:
-the correction list is too narrow or the prompt contradicts a rule. It is not
-evidence that the model cannot do it.
+Transcripts are saved to `test-results/transcripts/`: the `.json` file is the
+canonical record (typed events, result, judge verdicts with evidence and
+explanation, metadata); the `.txt` file is the rendered human view; the
+`-exception.txt` file has the full traceback.
 
-
-Read the run record before changing anything. The evidence is in it:
-`prompts` is the exact system prompt each step sent; `events` hold the model's
-`[thinking]`; the codegen and end-to-end evals preserve the generated module as
-`<test>-<ts>-generated.py` beside the transcripts.
-
-1. Read the real prompt and the real generated module.
-2. Name the instruction the model followed and the one it ignored.
-3. Find the section it came from — usually the opening or the turn policy, not
-   the rule the judge named.
-4. Never substitute a reconstruction or a stub for missing evidence. If the
-   prompt or module is missing, fix the harness to preserve it, then re-run.
-   A conclusion drawn from a stub describes the stub, not the run.
-
-1. Read the judge's verdict — it tells you *which* rule was violated and *why*.
-2. If "No repetition" failed: did the agent ignore or re-ask for information the user already gave? If yes, add guidance to listen and build on answers. If the follow-up was genuinely needed (e.g., user gave a vague answer), the judge prompt may need refining instead.
-3. If "Uses expertise" failed: the agent is asking the user to fill out a form. Add language that tells it to propose, infer, and suggest — "propose the details yourself" — and give a concrete example.
-4. If "Honest about provenance" failed: the agent is hallucinating. Add language that clearly separates proposals from confirmed facts.
-5. Check the final-turn contract: a success with no result, or a confirmation
-   question, means the error the model received did not say what to do at
-   that point. Improve the `FinalAnswer` message so it says what to return.
-6. Check the turn budget: the designed flow (gather → draft → confirm →
-   result, plus a late correction) must fit. A final-turn failure often means
-   the ceiling is too tight, not that the model is incapable.
-7. Fix the contract, prompt/context or budget. Follow the
-   [prompt and framework-change rules](../testing-standards.md): a prompt
-   changes as a whole, and a framework change is a last resort that must be
-   agreed with the user. A re-run confirms a change or tests a named
-   nondeterminism hypothesis.
-8. Transcripts are saved to `test-results/transcripts/`: the `.json` file is
-   the canonical record (typed events, result, judge verdicts with evidence and
-   explanation, metadata); the `.txt` file is the rendered human view; the
-   `-exception.txt` file has the full traceback.
 ### Resuming a failed eval
 
 The workflow pipeline writes its component specs to

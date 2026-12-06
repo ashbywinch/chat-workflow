@@ -12,7 +12,7 @@ from typing import Annotated
 
 from pydantic import ConfigDict, Field, model_validator
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.rendering import Renderable
 
@@ -90,15 +90,12 @@ class ComponentStructure(Renderable):
         """A nested record is referenced by name, so the name is the contract."""
         names = [model.name.strip() for model in self.nested_models]
         if any(not name for name in names):
-            raise ValueError(
-                "Every nested record needs a name; a field references it by "
-                "that name in `type_expr`."
-            )
+            raise ValueError("Every nested record needs a name; a field references it by that name in `type_expr`.")
         if len(names) != len(set(names)):
             raise ValueError("Nested record names must be unique.")
         return self
 
-    @atomic_workflow_step
+    @workflow_step
     @classmethod
     def generate_from_chat(
         cls,

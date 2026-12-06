@@ -1,6 +1,6 @@
 """Eval tests for ComponentDomainSpec.generate_from_chat() — Phase 2 of component creation.
 
-Tests that the @atomic_workflow_step agent:
+Tests that the @workflow_step agent:
 - Proposes artifact fields based on ComponentSpec
 - Probes for holistic quality criteria ("what good looks like")
 - Asks about the expert role

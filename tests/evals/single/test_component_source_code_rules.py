@@ -38,9 +38,7 @@ class TestComponentSourceCodeLlmValidationEval(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
 
     def _source(self, code: str) -> ComponentSourceCode:
-        return ComponentSourceCode.write(
-            code, path=Path(self._tmp.name) / "component.py"
-        )
+        return ComponentSourceCode.write(code, path=Path(self._tmp.name) / "component.py")
 
     @timeout(120)
     def test_valid_code_passes_llm_validation(self):
@@ -58,6 +56,7 @@ class TestComponentSourceCodeLlmValidationEval(unittest.TestCase):
             self._source(LOW_COHESION_CODE)
 
         self.assertIn("cross-cutting", str(ctx.exception).lower())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

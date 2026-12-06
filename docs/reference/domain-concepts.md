@@ -37,27 +37,27 @@ matters; "step" alone means the unit of work.
 **Broadly known as:** an *activity* or *sub-process* (BPMN), a *step*
 (Temporal, Airflow), a *task* in most workflow engines.
 
-**In the code:** a method decorated with `@atomic_workflow_step` or
+**In the code:** a method decorated with `@workflow_step` or
 `@composite_workflow_step`.
 
-## Atomic Workflow Step
+## WorkflowStep (runtime)
 
-**What it is:** The smallest unit of LLM-driven conversation that produces a validated Pydantic object. An atomic workflow step runs a multi-turn loop (user ↔ LLM) until the LLM signals success with a valid result or failure, or the session's turn budget is exhausted.
+**What it is:** The smallest unit of LLM-driven conversation that produces a validated Pydantic object. A workflow step runs a multi-turn loop (user ↔ LLM) until the LLM signals success with a valid result or failure, or the session's turn budget is exhausted.
 
 **Broadly known as:** In other frameworks this concept appears as a *structured output agent loop*, a *function-calling agent*, a *tool-use loop*, or a *run* (OpenAI SDK). Vercel's AI SDK calls it a multi-step *generation* with `stopWhen`. LangGraph implements it as a *StateGraph* that loops until a condition is met. LlamaIndex has *FunctionAgent* for the same pattern.
 
-**In the code:** `AtomicWorkflow` (class), `@atomic_workflow_step` (decorator), `process_turn()` (method that drives one user → LLM cycle).
+**In the code:** `WorkflowStep` (class), `@workflow_step` (decorator), `process_turn()` (method that drives one user → LLM cycle).
 
 ## Composite Workflow Step
 
-**What it is:** A workflow step that composes multiple atomic workflow steps
+**What it is:** A composite workflow step composes multiple workflow steps
 and other composite workflow steps into a larger piece of work. It does not
 drive its own LLM loop — it passes a `Session` object to child steps and
 orchestrates their execution.
 
 **Broadly known as:** *Multi-agent workflow* (LlamaIndex), *workflow graph* (LangGraph), *pipeline* or *orchestration*. The pattern of composing reusable steps into a larger process is universal in workflow systems (Amazon States Language, Temporal, Airflow).
 
-**In the code:** `@composite_workflow_step` (decorator), `Session.run()` (drives an atomic workflow step within a composite), `generate_reviewed_criteria` (example).
+**In the code:** `@composite_workflow_step` (decorator), `Session.run()` (drives a workflow step within a composite), `generate_reviewed_criteria` (example).
 
 ## Artifact
 
@@ -210,7 +210,7 @@ workflow spec lists the component specs that will define them.
 Session (one conversation; may spawn child sessions)
   └── Workflow
         └── Component (owns one artifact kind)
-              ├── Atomic Workflow Step       ← has its own turn loop
+              ├── Workflow Step       ← has its own turn loop
               │     ├── Turn 1 (user → LLM → AgentResponse)
               │     ├── Turn 2 (user → LLM → AgentResponse)
               │     └── ... → returns TurnResult
@@ -219,7 +219,7 @@ Session (one conversation; may spawn child sessions)
                     └── (steps on this or other components)
 ```
 
-The outer container is a **Session** (one conversation). A session runs one step; there is no greeting or closing layer. Inside it, a **Workflow** is made of **Components**; each component owns one **artifact kind** and the workflow steps that produce and change its instances. An **Atomic Workflow Step** runs a **turn** loop until the LLM returns an **Agent Response** with `intent=SUCCESS` or `intent=FAILURE`, and its result is an **artifact instance**. A **Composite Workflow Step** runs other steps. Each response is wrapped in a **Turn Result** and recorded in the session's log. A step that routes to a meeting calls `Session.spawn()` and runs the child session's step with `Session.run`.
+The outer container is a **Session** (one conversation). A session runs one step; there is no greeting or closing layer. Inside it, a **Workflow** is made of **Components**; each component owns one **artifact kind** and the workflow steps that produce and change its instances. A **Workflow Step** runs a **turn** loop until the LLM returns an **Agent Response** with `intent=SUCCESS` or `intent=FAILURE`, and its result is an **artifact instance**. A **Composite Workflow Step** runs other steps. Each response is wrapped in a **Turn Result** and recorded in the session's log. A step that routes to a meeting calls `Session.spawn()` and runs the child session's step with `Session.run`.
 
 The **process definition** is the work in the user's words; the division into
 components belongs to the component step, because only then are the outputs and
@@ -233,6 +233,15 @@ inputs known.
 
 **In the code:** `Blob` (annotation, in `chat_workflow/annotations.py`), `BlobSyncMixin` (mixin, in `chat_workflow/mixins.py`).
 
+## Projection
+
+**What it is:** A field derived deterministically from the record — a rendered
+diagram, a formatted view. It is part of the record and its result, but the
+rule judge does not read it: judging it would judge the same facts twice.
+
+**In the code:** the `Projection()` annotation; `LLMValidated._judge_payload()`
+omits projected fields. `WorkflowSpec.diagram` is a projection.
+
 ## Validation Rule
 
 **What it is:** A natural-language business rule attached to a field via `Annotated[str, Validation("rule text")]`. The rule is enforced by the LLM during validation — rather than a hard-coded constraint in Python, the validator checks whether the field's value satisfies the described rule. Multiple validation rules can be stacked on a single field.
@@ -243,7 +252,7 @@ inputs known.
 
 ## Gap Resolution Loop
 
-**What it is:** A looping pattern inside a `@composite_workflow_step` function where an atomic workflow step identifies gaps or issues in a result, a follow-up refinement step addresses them, and the cycle repeats until all gaps are resolved. Each iteration narrows the delta between the current state and the desired outcome.
+**What it is:** A looping pattern inside a `@composite_workflow_step` function where a workflow step identifies gaps or issues in a result, a follow-up refinement step addresses them, and the cycle repeats until all gaps are resolved. Each iteration narrows the delta between the current state and the desired outcome.
 
 **Broadly known as:** *Iterative refinement*, *critique-revise loop*, *reflection agent pattern*. LangGraph implements this as a *feedback loop* between nodes. Vercel's AI SDK supports it through chained generations. The key idea is that a second pass (often a different prompt or model) finds flaws the first pass missed.
 

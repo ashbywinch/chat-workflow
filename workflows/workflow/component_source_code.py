@@ -14,7 +14,7 @@ from typing import Annotated, Any, ClassVar, TypedDict, override
 
 from pydantic import BaseModel
 
-from chat_workflow import atomic_workflow_step
+from chat_workflow import workflow_step
 from chat_workflow.conversation_rules import DEFAULT_RULES
 from chat_workflow.exceptions import ValidationError
 from chat_workflow.file_artifact import TextFileArtifact
@@ -40,6 +40,7 @@ _BASE_MODEL_SOURCES = frozenset(
         "chat_workflow.rendering",
     }
 )
+
 
 class _ComponentJudgePayload(TypedDict):
     """The module the judge reads, plus the checklist its steps are held to.
@@ -70,7 +71,6 @@ class SourceRules:
         "set `intent`",
         "set intent to",
     )
-
 
 
 def _basemodel_class_names(tree: ast.AST) -> set[str]:
@@ -252,19 +252,14 @@ def _uses_llm_validated(main_cls: object, tree: ast.AST) -> bool:
         return True
     name = _class_name(main_cls)
     node = next(
-        (
-            candidate
-            for candidate in ast.walk(tree)
-            if isinstance(candidate, ast.ClassDef) and candidate.name == name
-        ),
+        (candidate for candidate in ast.walk(tree) if isinstance(candidate, ast.ClassDef) and candidate.name == name),
         None,
     )
     if node is None:
         return False
     return any(
         isinstance(base, ast.Name)
-        and base.id
-        in {"LLMValidated", "FileArtifact", "TextFileArtifact", "BinaryFileArtifact"}
+        and base.id in {"LLMValidated", "FileArtifact", "TextFileArtifact", "BinaryFileArtifact"}
         for base in node.bases
     )
 
@@ -302,8 +297,7 @@ def _is_plain_data_type(node: ast.ClassDef) -> bool:
         }:
             return True
     return any(
-        (isinstance(d, ast.Name) and d.id == "dataclass")
-        or (isinstance(d, ast.Attribute) and d.attr == "dataclass")
+        (isinstance(d, ast.Name) and d.id == "dataclass") or (isinstance(d, ast.Attribute) and d.attr == "dataclass")
         for d in node.decorator_list
     )
 
@@ -329,26 +323,18 @@ def _field_has_default(statement: ast.AnnAssign) -> bool:
     if value is None:
         return False
     if isinstance(value, ast.Call):
-        name = (
-            value.func.id
-            if isinstance(value.func, ast.Name)
-            else getattr(value.func, "attr", "")
-        )
+        name = value.func.id if isinstance(value.func, ast.Name) else getattr(value.func, "attr", "")
         if name == "Field":
             if any(keyword.arg in {"default", "default_factory"} for keyword in value.keywords):
                 return True
             if value.args:
                 first = value.args[0]
-                return not (
-                    isinstance(first, ast.Constant) and first.value is Ellipsis
-                )
+                return not (isinstance(first, ast.Constant) and first.value is Ellipsis)
             return False
     return True
 
 
-def _plain_nested_types(
-    node: ast.ClassDef | None, plain_names: set[str]
-) -> list[str]:
+def _plain_nested_types(node: ast.ClassDef | None, plain_names: set[str]) -> list[str]:
     """Field annotations that name a plain class the module defines.
 
     ``plain_names`` are the module's class definitions that are not a
@@ -384,26 +370,14 @@ def _resolve_primary_model(
     if len(returned) == 1:
         return next(iter(returned))
 
-    reachable = {
-        name: _reachable_model_names(name, class_nodes, base_names)
-        for name in returned
-    }
-    roots = [
-        name
-        for name in sorted(returned)
-        if all(other in reachable[name] for other in returned)
-    ]
+    reachable = {name: _reachable_model_names(name, class_nodes, base_names) for name in returned}
+    roots = [name for name in sorted(returned) if all(other in reachable[name] for other in returned)]
     if roots:
         return roots[0]
 
     # No model contains the others; the one most methods return is the
     # artifact, as in a create/update pair that also returns a helper type.
-    counts = {
-        name: sum(
-            1 for node in workflow_methods if name in _annotation_names(node.returns)
-        )
-        for name in returned
-    }
+    counts = {name: sum(1 for node in workflow_methods if name in _annotation_names(node.returns)) for name in returned}
     best = max(counts.values())
     leaders = [name for name, count in counts.items() if count == best]
     if len(leaders) == 1:
@@ -451,31 +425,23 @@ def _workflow_kind(node: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[bool, 
             name = target.attr
         else:
             name = None
-        if name == "atomic_workflow_step":
+        if name == "workflow_step":
             is_atomic = True
         if isinstance(decorator, ast.Call):
             for kw in decorator.keywords:
-                if (
-                    kw.arg == "chat"
-                    and isinstance(kw.value, ast.Constant)
-                    and kw.value.value is False
-                ):
+                if kw.arg == "chat" and isinstance(kw.value, ast.Constant) and kw.value.value is False:
                     is_chat_off = True
     return is_atomic, is_chat_off
-
 
 
 def _is_workflow_step(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     """True when the method is decorated with an atomic or composite step."""
     return any(
-        (
-            isinstance(d, ast.Name)
-            and d.id in ("atomic_workflow_step", "composite_workflow_step")
-        )
+        (isinstance(d, ast.Name) and d.id in ("workflow_step", "composite_workflow_step"))
         or (
             isinstance(d, ast.Call)
             and isinstance(d.func, ast.Name)
-            and d.func.id in ("atomic_workflow_step", "composite_workflow_step")
+            and d.func.id in ("workflow_step", "composite_workflow_step")
         )
         for d in node.decorator_list
     )
@@ -580,10 +546,7 @@ def _import_failure(code: str, cache: dict[str, str | None]) -> str | None:
     digest = hashlib.sha256(code.encode()).hexdigest()
     if digest in cache:
         return cache[digest]
-    if any(
-        isinstance(node, ast.ImportFrom) and node.level
-        for node in ast.walk(ast.parse(code))
-    ):
+    if any(isinstance(node, ast.ImportFrom) and node.level for node in ast.walk(ast.parse(code))):
         return None
     script = """
 import importlib.util
@@ -602,9 +565,7 @@ spec.loader.exec_module(module)
         path.write_text(code, encoding="utf-8")
         root = str(Path(__file__).resolve().parents[2])
         env = dict(os.environ)
-        env["PYTHONPATH"] = os.pathsep.join(
-            [root, env["PYTHONPATH"]] if env.get("PYTHONPATH") else [root]
-        )
+        env["PYTHONPATH"] = os.pathsep.join([root, env["PYTHONPATH"]] if env.get("PYTHONPATH") else [root])
         try:
             completed = subprocess.run(
                 [sys.executable, "-c", script, str(path)],
@@ -628,11 +589,7 @@ spec.loader.exec_module(module)
 
 def _assigned_value(node: ast.stmt, name: str) -> ast.expr | None:
     """The value assigned to *name* in one class body statement."""
-    if (
-        isinstance(node, ast.AnnAssign)
-        and isinstance(node.target, ast.Name)
-        and node.target.id == name
-    ):
+    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == name:
         return node.value
     if isinstance(node, ast.Assign) and any(
         isinstance(target, ast.Name) and target.id == name for target in node.targets
@@ -653,17 +610,11 @@ def _declared_rules(code: str) -> list[list[str]]:
             if value is None:
                 continue
             if not isinstance(value, ast.List):
-                raise ValueError(
-                    "`_validation_rules` must be a list of strings."
-                )
+                raise ValueError("`_validation_rules` must be a list of strings.")
             rules: list[str] = []
             for element in value.elts:
-                if not isinstance(element, ast.Constant) or not isinstance(
-                    element.value, str
-                ):
-                    raise ValueError(
-                        "Every `_validation_rules` entry must be a string."
-                    )
+                if not isinstance(element, ast.Constant) or not isinstance(element.value, str):
+                    raise ValueError("Every `_validation_rules` entry must be a string.")
                 rules.append(element.value)
             declarations.append(rules)
     return declarations
@@ -681,10 +632,7 @@ def _validation_rules_error(code: str, expected: list[str]) -> str | None:
     except (SyntaxError, ValueError) as exc:
         return f"The generated `_validation_rules` could not be read: {exc}"
     if len(declarations) > 1:
-        return (
-            "Only the primary model may declare `_validation_rules`; "
-            f"{len(declarations)} classes declare them."
-        )
+        return f"Only the primary model may declare `_validation_rules`; {len(declarations)} classes declare them."
     actual = declarations[0] if declarations else []
     if actual == expected:
         return None
@@ -702,8 +650,7 @@ def _validation_rules_error(code: str, expected: list[str]) -> str | None:
         "design spec's `what_good_looks_like`, in the same order and words. "
         "Do not add, drop, reword, merge, or convert a quality criterion to a "
         "validator here; domain-knowledge criteria are agreed during the "
-        "domain-spec conversation. "
-        + "\n".join(detail)
+        "domain-spec conversation. " + "\n".join(detail)
     )
 
 
@@ -715,9 +662,7 @@ def _rules_match_the_design(
     design = step_inputs.get("design_spec")
     if not isinstance(design, ComponentDesignSpec):
         return None
-    return _validation_rules_error(
-        artifact.text, design.domain_spec.what_good_looks_like
-    )
+    return _validation_rules_error(artifact.text, design.domain_spec.what_good_looks_like)
 
 
 class ComponentSourceCode(TextFileArtifact):
@@ -733,11 +678,7 @@ class ComponentSourceCode(TextFileArtifact):
     # exercise the import itself.
     _skip_import_check: ClassVar[bool] = False
     content_instructions: ClassVar[str] = (
-        "Use the file editor tools to create the module and to repair it: "
-        "`create_file` creates it, and `view_file`, `replace_in_file`, "
-        "`insert_in_file`, or `undo_edit` inspect and edit it. When the file "
-        "is correct, reply `done`. The file on disk is the result; do not "
-        "return its contents in your answer."
+        "Create the module for the component: its artifact model and its workflow step."
     )
 
     _validation_rules: ClassVar[list[str]] = [
@@ -756,14 +697,6 @@ class ComponentSourceCode(TextFileArtifact):
         "question-and-answer script, or a sequence with no judgement left to "
         "the agent. Deterministic control flow belongs in code, not in a "
         "brief.",
-        "REJECT an entry in the generated model's _validation_rules or a "
-        "Validation annotation that a machine can decide exactly: a field's "
-        "presence, type, length, range or pattern, or a comparison of field "
-        "values by equality, order or arithmetic. A rule that needs judgement "
-        "about meaning is not deterministic. Deterministic rules are "
-        "encouraged, but they belong in a Pydantic constraint, a "
-        "@model_validator, or deterministic validation — not in the "
-        "LLM-validated rules.",
         "A rule must be satisfiable with what the user can reasonably supply in "
         "the conversation. REJECT a rule that demands an identifier the user "
         "would not have — a last name, an email address, an employee number — "
@@ -779,11 +712,6 @@ class ComponentSourceCode(TextFileArtifact):
         "of quality. A whole-artifact criterion ('someone who missed the meeting "
         "can understand it') is a rule about the artifact, not a demand on "
         "every item's description.",
-        "A generated _validation_rules entry does not rest on an unstated "
-        "reference. REJECT 'specific enough', 'clear', 'complete', "
-        "'appropriate', or 'sufficient' unless the rule says for whom or with "
-        "respect to what. 'Specific enough that someone who did not attend "
-        "could act on it' names its standard; the bare word does not.",
         "REJECT a rule that turns one example from the conversation into a "
         "universal constraint — a place named 'Zoom', one date, one person's "
         "name. A rule holds for every valid artifact; the conversation's "
@@ -798,8 +726,7 @@ class ComponentSourceCode(TextFileArtifact):
         "storage, tenancy, audit, or delivery state — or with an unrelated "
         "sub-artifact or utility. The examples are illustrative, not "
         "exhaustive. All fields and helpers must serve the one artifact.",
-        "REJECT if the class docstring describes the model's fields, "
-        "structure, or validation rules.",
+        "REJECT if the class docstring describes the model's fields, structure, or validation rules.",
         "A generated step may omit its docstring; the default prompt runs its "
         "conversation. If it has one, the docstring describes that step's "
         "conversation procedure only.",
@@ -821,9 +748,7 @@ class ComponentSourceCode(TextFileArtifact):
             "media_type": self.media_type,
             "description": self.description,
             "content": self.text,
-            "default_conversation_rules": [
-                f"[{name}] {rule}" for name, rule in DEFAULT_RULES
-            ],
+            "default_conversation_rules": [f"[{name}] {rule}" for name, rule in DEFAULT_RULES],
         }
         return json.dumps(payload, indent=2)
 
@@ -847,11 +772,7 @@ class ComponentSourceCode(TextFileArtifact):
         inheritance like LLMValidated → BaseModel), public workflow step,
         return type check, and business validation presence check.
         """
-        code = (
-            content
-            if isinstance(content, str)
-            else content.decode("utf-8", "replace")
-        )
+        code = content if isinstance(content, str) else content.decode("utf-8", "replace")
 
         try:
             tree = ast.parse(code)
@@ -876,10 +797,7 @@ class ComponentSourceCode(TextFileArtifact):
                 if isinstance(node, ast.AnnAssign)
                 and isinstance(node.target, ast.Name)
                 and "ClassVar" not in _annotation_names(node.annotation)
-                and any(
-                    isinstance(sub, ast.Name) and sub.id == "tuple"
-                    for sub in ast.walk(node.annotation)
-                )
+                and any(isinstance(sub, ast.Name) and sub.id == "tuple" for sub in ast.walk(node.annotation))
             }
         )
         if tuple_fields:
@@ -928,9 +846,7 @@ class ComponentSourceCode(TextFileArtifact):
                 )
 
         # Find BaseModel subclasses — try runtime issubclass first, fall back to AST
-        defined_names = {
-            node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
-        }
+        defined_names = {node.name for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
         try:
             namespace: dict = {}
             exec(compile(tree, filename="<generated>", mode="exec"), namespace)
@@ -951,39 +867,30 @@ class ComponentSourceCode(TextFileArtifact):
                 node
                 for node in ast.walk(tree)
                 if isinstance(node, ast.ClassDef)
-                and any(
-                    isinstance(base, ast.Name) and base.id in known_basemodel_names
-                    for base in node.bases
-                )
+                and any(isinstance(base, ast.Name) and base.id in known_basemodel_names for base in node.bases)
             ]
             runtime_available = False
 
         if len(base_model_subclasses) == 0:
             raise ValidationError("Generated code must define at least one BaseModel subclass")
 
-        # Find workflow steps (@atomic_workflow_step / @composite_workflow_step).
+        # Find workflow steps (@workflow_step / @composite_workflow_step).
         # A private step is still a step: its return type is a type the
         # component uses, not a second artifact.
         all_workflow_methods = [
             node
             for node in ast.walk(tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and _is_workflow_step(node)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and _is_workflow_step(node)
         ]
-        workflow_methods = [
-            node for node in all_workflow_methods if not node.name.startswith("_")
-        ]
+        workflow_methods = [node for node in all_workflow_methods if not node.name.startswith("_")]
 
         if len(workflow_methods) == 0:
             raise ValidationError(
                 "Generated code must have at least one public method decorated with "
-                "@atomic_workflow_step or @composite_workflow_step (imported from chat_workflow)"
+                "@workflow_step or @composite_workflow_step (imported from chat_workflow)"
             )
 
-        artifact_class_names = {
-            obj.__name__ if isinstance(obj, type) else obj.name
-            for obj in base_model_subclasses
-        }
+        artifact_class_names = {obj.__name__ if isinstance(obj, type) else obj.name for obj in base_model_subclasses}
         artifact_steps = [
             child
             for node in ast.walk(tree)
@@ -998,7 +905,7 @@ class ComponentSourceCode(TextFileArtifact):
                 "Generated code must define its public workflow step on the "
                 "artifact class ("
                 + ", ".join(sorted(artifact_class_names))
-                + "), as an @atomic_workflow_step method. A module-level step "
+                + "), as an @workflow_step method. A module-level step "
                 "or a step on a helper class is not the component's workflow."
             )
 
@@ -1022,13 +929,9 @@ class ComponentSourceCode(TextFileArtifact):
         # are auxiliary — a nested value object reachable through the
         # artifact's fields, or a type a method uses or returns.
         base_names = {_class_name(cls) for cls in base_model_subclasses}
-        class_nodes = {
-            node.name: node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)
-        }
+        class_nodes = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
         returned = _returned_model_names(all_workflow_methods, base_names)
-        primary_name = _resolve_primary_model(
-            all_workflow_methods, returned, class_nodes, base_names
-        )
+        primary_name = _resolve_primary_model(all_workflow_methods, returned, class_nodes, base_names)
         if primary_name is None:
             if len(base_names) > 1:
                 raise ValidationError(
@@ -1056,9 +959,7 @@ class ComponentSourceCode(TextFileArtifact):
                 "separate component."
             )
 
-        main_cls = next(
-            cls for cls in base_model_subclasses if _class_name(cls) == primary_name
-        )
+        main_cls = next(cls for cls in base_model_subclasses if _class_name(cls) == primary_name)
 
         # AST checks for the primary model's required strings and descriptions.
         # They run even when runtime introspection falls back (forward-ref
@@ -1069,42 +970,26 @@ class ComponentSourceCode(TextFileArtifact):
             missing_min_length: list[str] = []
             tuple_descriptions: list[str] = []
             for statement in primary_node.body:
-                if not (
-                    isinstance(statement, ast.AnnAssign)
-                    and isinstance(statement.target, ast.Name)
-                ):
+                if not (isinstance(statement, ast.AnnAssign) and isinstance(statement.target, ast.Name)):
                     continue
                 annotation = statement.annotation
-                is_str = (
-                    isinstance(annotation, ast.Name) and annotation.id == "str"
-                ) or (
+                is_str = (isinstance(annotation, ast.Name) and annotation.id == "str") or (
                     isinstance(annotation, ast.Constant) and annotation.value == "str"
                 )
                 if not is_str:
                     continue
                 call = statement.value
-                if not (
-                    isinstance(call, ast.Call)
-                    and isinstance(call.func, ast.Name)
-                    and call.func.id == "Field"
-                ):
+                if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "Field"):
                     continue
                 has_ellipsis = bool(
-                    call.args
-                    and isinstance(call.args[0], ast.Constant)
-                    and call.args[0].value is Ellipsis
+                    call.args and isinstance(call.args[0], ast.Constant) and call.args[0].value is Ellipsis
                 )
-                has_default = any(
-                    kw.arg in ("default", "default_factory") for kw in call.keywords
-                )
+                has_default = any(kw.arg in ("default", "default_factory") for kw in call.keywords)
                 if not has_ellipsis and (call.args or has_default):
                     continue
                 if not any(kw.arg == "min_length" for kw in call.keywords):
                     missing_min_length.append(statement.target.id)
-                if any(
-                    kw.arg == "description" and isinstance(kw.value, ast.Tuple)
-                    for kw in call.keywords
-                ):
+                if any(kw.arg == "description" and isinstance(kw.value, ast.Tuple) for kw in call.keywords):
                     tuple_descriptions.append(statement.target.id)
             if tuple_descriptions:
                 raise ValidationError(
@@ -1115,8 +1000,7 @@ class ComponentSourceCode(TextFileArtifact):
             if missing_min_length:
                 raise ValidationError(
                     "Required string field(s) must declare min_length=1 "
-                    "(or min_length=0 if empty is intentionally allowed): "
-                    + ", ".join(missing_min_length)
+                    "(or min_length=0 if empty is intentionally allowed): " + ", ".join(missing_min_length)
                 )
 
         if runtime_available and isinstance(main_cls, type):
@@ -1130,20 +1014,15 @@ class ComponentSourceCode(TextFileArtifact):
             if missing_min_length:
                 raise ValidationError(
                     "Required string field(s) must declare min_length=1 "
-                    "(or min_length=0 if empty is intentionally allowed): "
-                    + ", ".join(missing_min_length)
+                    "(or min_length=0 if empty is intentionally allowed): " + ", ".join(missing_min_length)
                 )
 
         plain_names = {
             name
             for name, node in class_nodes.items()
-            if name not in base_names
-            and name != primary_name
-            and not _is_plain_data_type(node)
+            if name not in base_names and name != primary_name and not _is_plain_data_type(node)
         }
-        inaccessible = _plain_nested_types(
-            class_nodes.get(primary_name), plain_names
-        )
+        inaccessible = _plain_nested_types(class_nodes.get(primary_name), plain_names)
         if inaccessible:
             raise ValidationError(
                 "Field type(s) must be Pydantic models, not plain classes: "
@@ -1152,11 +1031,7 @@ class ComponentSourceCode(TextFileArtifact):
                 "so it can be a field of the artifact."
             )
 
-        all_optional = [
-            name
-            for name in sorted(base_names - {primary_name})
-            if _is_all_optional(class_nodes.get(name))
-        ]
+        all_optional = [name for name in sorted(base_names - {primary_name}) if _is_all_optional(class_nodes.get(name))]
         if all_optional:
             raise ValidationError(
                 "Nested model(s) must require at least one field: "
@@ -1183,27 +1058,18 @@ class ComponentSourceCode(TextFileArtifact):
                 and isinstance(body[0].value, ast.Constant)
                 and body[0].value.value is Ellipsis
             ):
-                raise ValidationError(
-                    f"@atomic_workflow_step method '{node.name}' must have a body of exactly '...'"
-                )
+                raise ValidationError(f"@workflow_step method '{node.name}' must have a body of exactly '...'")
 
         # Check that at least one method returns the class type
         main_cls_name = main_cls.__name__ if isinstance(main_cls, type) else main_cls.name
         main_cls_node = next(
-            (
-                node
-                for node in ast.walk(tree)
-                if isinstance(node, ast.ClassDef) and node.name == main_cls_name
-            ),
+            (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and node.name == main_cls_name),
             None,
         )
         class_docstring = ast.get_docstring(main_cls_node) if main_cls_node else None
         field_descriptions: dict[str, str] = {}
         if runtime_available and isinstance(main_cls, type):
-            field_descriptions = {
-                name: (field.description or "")
-                for name, field in main_cls.model_fields.items()
-            }
+            field_descriptions = {name: (field.description or "") for name, field in main_cls.model_fields.items()}
         elif main_cls_node is not None:
             for node in main_cls_node.body:
                 if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
@@ -1232,10 +1098,7 @@ class ComponentSourceCode(TextFileArtifact):
                     and isinstance(node.annotation.value, ast.Name)
                     and node.annotation.value.id == "ClassVar"
                 )
-                and not (
-                    isinstance(node.annotation, ast.Name)
-                    and node.annotation.id == "ClassVar"
-                )
+                and not (isinstance(node.annotation, ast.Name) and node.annotation.id == "ClassVar")
             ]
         else:
             field_names = []
@@ -1258,14 +1121,13 @@ class ComponentSourceCode(TextFileArtifact):
         if missing_descriptions:
             raise ValidationError(
                 "Every field of the primary Pydantic model must pass a "
-                "plain-English description= to Field(...). Missing: "
-                + ", ".join(missing_descriptions)
+                "plain-English description= to Field(...). Missing: " + ", ".join(missing_descriptions)
             )
 
         for node in workflow_methods:
             is_atomic, is_chat_off = _workflow_kind(node)
             if not is_atomic or is_chat_off:
-                # Only a chat-on atomic workflow step has a conversation prompt.
+                # Only a chat-on workflow step has a conversation prompt.
                 # A chat-off or composite docstring is documentation.
                 continue
             method_docstring = ast.get_docstring(node)
@@ -1288,9 +1150,7 @@ class ComponentSourceCode(TextFileArtifact):
                         "the conversation, not what the model's fields mean."
                     )
 
-        returns_class_type = any(
-            main_cls_name in _annotation_names(n.returns) for n in workflow_methods
-        )
+        returns_class_type = any(main_cls_name in _annotation_names(n.returns) for n in workflow_methods)
         if not returns_class_type:
             raise ValidationError(
                 f"Generated code must have a public workflow step with a return "
@@ -1306,13 +1166,10 @@ class ComponentSourceCode(TextFileArtifact):
                 targets = [node.target]
             else:
                 return False
-            return any(
-                isinstance(t, ast.Name) and t.id == "_validation_rules" for t in targets
-            )
+            return any(isinstance(t, ast.Name) and t.id == "_validation_rules" for t in targets)
 
         has_validation_rules = any(
-            _assigns_validation_rules(node)
-            for node in (main_cls_node.body if main_cls_node else [])
+            _assigns_validation_rules(node) for node in (main_cls_node.body if main_cls_node else [])
         )
 
         # A private attribute is not a rule. Pydantic treats
@@ -1326,9 +1183,7 @@ class ComponentSourceCode(TextFileArtifact):
             if not (isinstance(target, ast.Name) and target.id == "_validation_rules"):
                 continue
             annotation = node.annotation
-            is_classvar = (
-                isinstance(annotation, ast.Name) and annotation.id == "ClassVar"
-            ) or (
+            is_classvar = (isinstance(annotation, ast.Name) and annotation.id == "ClassVar") or (
                 isinstance(annotation, ast.Subscript)
                 and isinstance(annotation.value, ast.Name)
                 and annotation.value.id == "ClassVar"
@@ -1362,9 +1217,7 @@ class ComponentSourceCode(TextFileArtifact):
                 if match:
                     line_number = int(match.group(1))
                     if 0 < line_number <= len(source_lines):
-                        details.append(
-                            f"    line {line_number}: {source_lines[line_number - 1]!r}"
-                        )
+                        details.append(f"    line {line_number}: {source_lines[line_number - 1]!r}")
             if any(": E501 " in violation for violation in violations):
                 details.append(
                     "E501: a prose line may exceed the limit. Wrap the string "
@@ -1373,8 +1226,7 @@ class ComponentSourceCode(TextFileArtifact):
                     "for prompt text."
                 )
             raise ValidationError(
-                "Generated code must pass `ruff check`. The remaining "
-                "violations are:\n" + "\n".join(details)
+                "Generated code must pass `ruff check`. The remaining violations are:\n" + "\n".join(details)
             )
 
         if not cls._skip_import_check:
@@ -1383,7 +1235,7 @@ class ComponentSourceCode(TextFileArtifact):
                 raise ValidationError(
                     "Generated code fails when imported. Import framework types "
                     "from `chat_workflow` — for example "
-                    "`from chat_workflow import atomic_workflow_step` — and other "
+                    "`from chat_workflow import workflow_step` — and other "
                     "packages from their installed names:\n" + import_failure
                 )
 
@@ -1392,7 +1244,7 @@ class ComponentSourceCode(TextFileArtifact):
         """The module text. The artifact is the file; this is its content."""
         return self.text
 
-    @atomic_workflow_step(chat=False, result_validator=_rules_match_the_design)
+    @workflow_step(chat=False, result_validator=_rules_match_the_design)
     @classmethod
     def generate(
         cls,
@@ -1406,19 +1258,18 @@ class ComponentSourceCode(TextFileArtifact):
         output_path: Path,
     ) -> ComponentSourceCode:
         """Generate the module from the design spec: one LLMValidated class
-        for the artifact, and a @atomic_workflow_step classmethod for the
+        for the artifact, and a @workflow_step classmethod for the
         conversation that creates it.
 
         The class docstring is one sentence naming the artifact in the user's
         language — never its fields, structure, or validation rules. Example:
         `\"\"\"Structured meeting minutes.\"\"\"`
 
-        Give the class a `create` method. It takes one `str` parameter for each
-        entry in `design_spec.required_inputs`, in order: snake_case the whole
-        entry for the parameter name. Do not abbreviate or drop words: 'previous
-        meeting minutes' becomes `previous_meeting_minutes`, not
-        `previous_minutes`. The parameter name is the material name, so the
-        parameter needs no `Annotated` description; keep the signature plain.
+        Give the class a `create` method. Its parameters are exactly
+        `design_spec.parameter_names`, in order, each typed `str`; use those
+        names verbatim. Do not re-derive the snake_case, abbreviate, or drop
+        words. The parameter name is the material name, so the parameter needs
+        no `Annotated` description; keep the signature plain.
         The method carries no conversation docstring: the framework's default
         prompt runs the conversation, and the schema defines the result. The
         conversation has the input material; it does not ask the user for it
@@ -1431,7 +1282,7 @@ class ComponentSourceCode(TextFileArtifact):
 
             from pydantic import Field
 
-            from chat_workflow import LLMValidated, atomic_workflow_step
+            from chat_workflow import LLMValidated, workflow_step
 
             class MinutesDraft(LLMValidated):
                 \"\"\"Structured meeting minutes.\"\"\"
@@ -1444,7 +1295,7 @@ class ComponentSourceCode(TextFileArtifact):
                     ..., min_length=1, description="When the meeting took place"
                 )
 
-                @atomic_workflow_step
+                @workflow_step
                 @classmethod
                 def create(
                     cls,

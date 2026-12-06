@@ -77,11 +77,10 @@ class FileArtifact(LLMValidated):
     def filename(cls, inputs: dict[str, Any]) -> str:
         """The filename this artifact gets from the step's inputs."""
         return f"{cls.__name__.lower()}{cls.extension}"
+
     @classmethod
     # lucidlint: ignore record-shape the step inputs are arbitrary per function
-    def default_path(
-        cls, inputs: dict[str, Any], directory: Path | None = None
-    ) -> Path:
+    def default_path(cls, inputs: dict[str, Any], directory: Path | None = None) -> Path:
         return (directory or Path.cwd()) / cls.filename(inputs)
 
     @classmethod
@@ -252,15 +251,22 @@ class FileContent(BaseModel):
 
     content: str = Field(
         "",
-        description=(
-            "The complete file content. Leave empty when you edited the file "
-            "with the file editor tools."
-        ),
+        description=("The complete file content. Leave empty when you edited the file with the file editor tools."),
     )
 
 
 class FileOutput:
     """The file a file step writes, and the transport that captures it."""
+
+    # The editor mechanics every text file shares. The transport adds only
+    # what differs; the artifact adds only its own content guidance.
+    EDIT_THE_FILE_WITH_THE_TOOLS: ClassVar[str] = (
+        "Use the file editor tools to create and repair the file: `create_file` "
+        "creates it; `view_file`, `replace_in_file`, `insert_in_file`, and "
+        "`undo_edit` inspect and edit it. The file on disk is the result; end "
+        "your turn when it is correct. Do not return its contents in your "
+        "answer."
+    )
 
     __slots__ = ("artifact_type", "path", "_parts", "_editor", "_tools")
 
@@ -305,10 +311,7 @@ class FileOutput:
         if self.transport == "tool":
             if self.mode == "text":
                 if not self.path.exists():
-                    raise ValidationError(
-                        f"The file was not created. Use the file editor tools "
-                        f"to create {self.path}."
-                    )
+                    raise ValidationError(f"The file was not created. Use the file editor tools to create {self.path}.")
                 return self.artifact_type.load(path=self.path)
             return self.artifact_type.write(self.content(), path=self.path)
         if not content and self.path.exists():
@@ -319,21 +322,10 @@ class FileOutput:
         """The rejection the model receives, with the editor hint for text."""
         if self.mode != "text":
             return message
+        hint = f"\n\nThe file is at {self.path}. " + self.EDIT_THE_FILE_WITH_THE_TOOLS
         if self.transport == "tool":
-            return (
-                message
-                + f"\n\nThe file is at {self.path}. Use the file editor tools "
-                "(`view_file`, `create_file`, `replace_in_file`, "
-                "`insert_in_file`, `undo_edit`) to inspect and edit it, then "
-                "reply `done`."
-            )
-        return (
-            message
-            + f"\n\nThe file is at {self.path}. Use the file editor tools "
-            "(`view_file`, `create_file`, `replace_in_file`, `insert_in_file`, "
-            "`undo_edit`) to inspect and edit it, then return success with an "
-            "empty content."
-        )
+            return message + hint
+        return message + hint + " Return success with an empty content."
 
     def reset(self) -> None:
         self._parts = []
@@ -370,32 +362,22 @@ class FileOutput:
         path = f"The file is at {self.path}."
         if self.transport == "structured":
             return (
-                path
-                + " Return the complete file content in the `content` field of "
-                "the success result. If the file is rejected, use the file "
-                "editor tools to inspect and edit it, then return success with "
-                "an empty content."
+                path + " Return the complete file content in the `content` field of "
+                "the success result. If the file is rejected, "
+                + self.EDIT_THE_FILE_WITH_THE_TOOLS
+                + " Return success with an empty content."
             )
         if self.transport == "tool":
             if self.mode == "text":
-                return (
-                    path
-                    + " Create and edit the file with the file editor tools "
-                    "(`view_file`, `create_file`, `replace_in_file`, "
-                    "`insert_in_file`, `undo_edit`). When it is correct, reply "
-                    "`done`. The file on disk is the result; do not return its "
-                    "contents in your answer."
-                )
+                return path + " " + self.EDIT_THE_FILE_WITH_THE_TOOLS
             return (
-                path
-                + " Call the `write_file` tool once with the complete file "
+                path + " Call the `write_file` tool once with the complete file "
                 "content. Include every line and its newline; do not split the "
-                "file or put it in a message. When it is complete, reply "
-                "`done`. The file on disk is the result."
+                "file or put it in a message. When it is complete, end your "
+                "turn. The file on disk is the result."
             )
         return (
-            path
-            + " Return the complete contents of the file as your answer and "
+            path + " Return the complete contents of the file as your answer and "
             "nothing else. Do not return JSON, an intent, a message, or a "
             "Markdown fence. Use the file editor tools to create, inspect, or "
             "repair the file; when it is correct, return its complete contents."

@@ -10,7 +10,6 @@ from pydantic_ai.usage import RunUsage
 from chat_workflow import (
     AgentAnswer,
     AgentIntent,
-    AtomicWorkflow,
     Confirmation,
     FrameworkMessage,
     ModelTurn,
@@ -18,6 +17,7 @@ from chat_workflow import (
     SessionLog,
     Success,
     TurnResult,
+    WorkflowStep,
     Yes,
 )
 from chat_workflow.confirmation import (
@@ -28,7 +28,7 @@ from chat_workflow.confirmation import (
 from chat_workflow.rendering import Renderable, RenderContext
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import conversation_messages, entries, render
-from tests.conftest import make_atomic_workflow_config
+from tests.conftest import make_workflow_step_config
 
 
 class _Artifact(Renderable):
@@ -142,15 +142,12 @@ class TestProposeAndConfirm(unittest.TestCase):
         # of the visible context a later step receives.
         visible = conversation_messages(messages)
         self.assertTrue(any("No: make it shorter" in str(m) for m in visible))
-        self.assertFalse(
-            any(FrameworkMessage.PREFIX in str(message) for message in visible)
-        )
+        self.assertFalse(any(FrameworkMessage.PREFIX in str(message) for message in visible))
         framework_parts = [
             part
             for message in messages
             for part in message.parts
-            if isinstance(part, UserPromptPart)
-            and FrameworkMessage.PREFIX in str(part.content)
+            if isinstance(part, UserPromptPart) and FrameworkMessage.PREFIX in str(part.content)
         ]
         self.assertEqual(len(framework_parts), 1)
         self.assertEqual(
@@ -227,13 +224,11 @@ class TestTheTurnLoop(unittest.TestCase):
                 Success(intent=AgentIntent.SUCCESS, result=_Artifact(text="two")),
             ]
         )
-        workflow = AtomicWorkflow(
-            config=make_atomic_workflow_config(
+        workflow = WorkflowStep(
+            config=make_workflow_step_config(
                 response_model_override=AgentAnswer[_Artifact],
                 conversation=conversation,
-                on_success=lambda response: TurnResult[_Artifact].success(
-                    response.result
-                ),
+                on_success=lambda response: TurnResult[_Artifact].success(response.result),
                 confirmation=ConfirmationContext(
                     io=session.fake_io,
                     confirmed=session.state.confirmed,

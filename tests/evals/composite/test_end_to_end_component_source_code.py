@@ -90,7 +90,7 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
 
             # Verify the Component record
             self.assertIsInstance(component, Component)
-            self.assertEqual(component.name, "MinutesDraft")
+            self.assertEqual(component.name, "Meeting Minutes")
             self.assertTrue(component.code_path.exists())
 
             # Read generated code
@@ -106,12 +106,8 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
 
             try:
                 module_name = "minutesdraft"
-                spec = importlib.util.spec_from_file_location(
-                    module_name, str(component.code_path)
-                )
-                self.assertIsNotNone(
-                    spec, f"Could not create spec for {component.code_path}"
-                )
+                spec = importlib.util.spec_from_file_location(module_name, str(component.code_path))
+                self.assertIsNotNone(spec, f"Could not create spec for {component.code_path}")
                 mod = importlib.util.module_from_spec(spec)
                 sys.modules[module_name] = mod
                 spec.loader.exec_module(mod)
@@ -147,7 +143,7 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
                 ]
                 self.assertIsNotNone(
                     workflow_method,
-                    f"No @atomic_workflow_step method found. Classes: {classes_found}",
+                    f"No @workflow_step method found. Classes: {classes_found}",
                 )
 
                 # --- Phase C: Run the generated workflow with a user bot ---
@@ -197,9 +193,7 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
                             "$50,000. Sarah: creative brief by Friday. Mike: "
                             "mockups next Wednesday. Lisa: estimate by Thursday."
                         ),
-                        attendee_list=(
-                            "Sarah (PM), Mike (Design), Lisa (Engineering), Alex"
-                        ),
+                        attendee_list=("Sarah (PM), Mike (Design), Lisa (Engineering), Alex"),
                     ),
                     user_persona=user_persona,
                     judge_rules=judge_rules,

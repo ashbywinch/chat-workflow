@@ -4,13 +4,13 @@ import unittest
 from chat_workflow import (
     AgentAnswer,
     AgentIntent,
-    AtomicWorkflow,
-    AtomicWorkflowConfig,
-    AtomicWorkflowFailedError,
     Session,
     SessionLog,
     TurnLimitExceededError,
     TurnResult,
+    WorkflowStep,
+    WorkflowStepConfig,
+    WorkflowStepFailedError,
 )
 from chat_workflow.session import UserIO
 from chat_workflow.turn_budget import TurnBudget
@@ -21,19 +21,18 @@ from workflows.evaluation_criteria import EvaluationCriteria
 _CONFIG = make_config()
 
 
-
 def _continuing(action) -> TurnResult:
     return TurnResult[EvaluationCriteria].continuing(action.message or "")
 
 
 def _success(action) -> TurnResult:
     if action.result is None:
-        raise AtomicWorkflowFailedError("SUCCESS intent returned no result")
+        raise WorkflowStepFailedError("SUCCESS intent returned no result")
     return TurnResult[EvaluationCriteria].success(action.result)
 
 
-def _failure(action) -> AtomicWorkflowFailedError:
-    return AtomicWorkflowFailedError(action.message or "No reason given")
+def _failure(action) -> WorkflowStepFailedError:
+    return WorkflowStepFailedError(action.message or "No reason given")
 
 
 class MockIO(UserIO):
@@ -53,8 +52,8 @@ class MockIO(UserIO):
 class TestRealAPI(unittest.TestCase):
     @timeout(eval_timeout(_CONFIG))
     def test_call_llm_returns_valid_action(self):
-        orchestrator = AtomicWorkflow(
-            config=AtomicWorkflowConfig(
+        orchestrator = WorkflowStep(
+            config=WorkflowStepConfig(
                 prompt=(
                     "You are a helpful assistant that creates evaluation criteria. "
                     "When returning intent='success' with criteria, you MUST include "
@@ -85,7 +84,6 @@ class TestRealAPI(unittest.TestCase):
 
         action = orchestrator._call_llm()
 
-
         if action.intent in [AgentIntent.CONTINUE, AgentIntent.FAILURE]:
             self.assertIsNotNone(action.message)
             self.assertTrue(len(action.message) > 0)
@@ -100,7 +98,6 @@ class TestRealAPI(unittest.TestCase):
             )
 
         action = orchestrator._call_llm()
-
 
         if action.intent in [AgentIntent.CONTINUE, AgentIntent.FAILURE]:
             self.assertIsNotNone(action.message)
@@ -140,9 +137,9 @@ class TestRealAPI(unittest.TestCase):
         )
 
     @timeout(eval_timeout(_CONFIG))
-    def test_direct_atomic_workflow_with_real_llm(self):
-        orchestrator = AtomicWorkflow(
-            config=AtomicWorkflowConfig(
+    def test_direct_workflow_step_with_real_llm(self):
+        orchestrator = WorkflowStep(
+            config=WorkflowStepConfig(
                 prompt=(
                     "You are a helpful assistant for creating evaluation criteria. "
                     "When returning intent='success' with criteria, you MUST include "
@@ -226,7 +223,7 @@ class TestRealAPI(unittest.TestCase):
             ]
         )
 
-        with self.assertRaises((TurnLimitExceededError, AtomicWorkflowFailedError)):
+        with self.assertRaises((TurnLimitExceededError, WorkflowStepFailedError)):
             EvaluationCriteria.generate_from_chat(
                 context="choosing a laptop for programming",
                 session=Session(
@@ -240,8 +237,8 @@ class TestRealAPI(unittest.TestCase):
 
     @timeout(eval_timeout(_CONFIG))
     def test_conversation_action_format(self):
-        orchestrator = AtomicWorkflow(
-            config=AtomicWorkflowConfig(
+        orchestrator = WorkflowStep(
+            config=WorkflowStepConfig(
                 prompt=(
                     "You are a helpful assistant for creating evaluation criteria. "
                     "When returning intent='success' with criteria, you MUST include "

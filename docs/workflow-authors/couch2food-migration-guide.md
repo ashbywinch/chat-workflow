@@ -98,22 +98,22 @@ Each playbook assigns a single expert role responsible for execution. Examples i
 |---|---|
 | AGENT.md (bootloader) | AGENTS.md + workflow discovery in `chat_workflow_cli/cli.py` |
 | DQS Document (quality standard) | Pydantic `BaseModel` -- defines structure, types, validation |
-| Playbook (executable process) | Python function with `@atomic_workflow_step` or `@composite_workflow_step` decorator |
+| Playbook (executable process) | Python function with `@workflow_step` or `@composite_workflow_step` decorator |
 | Business Component (folder with DQS + Playbooks) | Python package under `workflows/` with models + workflow steps |
 | Playbook Parameters (required/optional) | Function parameters + `Annotated` descriptions |
 | Return Types | Pydantic return type annotation on the function |
 | Expert Role | System prompt in the workflow step's docstring |
-| Steps (numbered process) | Atomic workflow step orchestrated by composite workflow step |
+| Steps (numbered process) | Workflow step step orchestrated by composite workflow step |
 | DQS Compliance Checklist | Pydantic validators (`min_length`, `ge`, `le`, `@model_validator`) |
 | Related Documents section | Cross-references in `docs/` |
 | Component Index File | `__init__.py` that exports workflow steps for CLI discovery |
-| Composability (playbooks calling playbooks) | Composite workflow steps calling atomic workflow steps |
+| Composability (playbooks calling playbooks) | Composite workflow steps calling workflow steps |
 
 ### What the Mapping Means in Practice
 
 **DQS to Pydantic Model**: A DQS defines what fields an artifact has, what types they are, what valid ranges exist, and what business rules apply. A Pydantic `BaseModel` does the same thing, but with deterministic enforcement. The `description` parameter in `Field()` carries the "what good looks like" guidance that the prototype encoded in DQS sections. The `ge`, `le`, `min_length`, and `@model_validator` checks replace the validation checklist.
 
-**Playbook to Workflow Function**: A playbook has a purpose, parameters, return types, and steps. A Python function with `@atomic_workflow_step` has the same structure: the docstring is the purpose (and the system prompt), the function signature is the parameter list, the return type annotation is the return type, and the decorator handles the step-by-step conversation loop.
+**Playbook to Workflow Function**: A playbook has a purpose, parameters, return types, and steps. A Python function with `@workflow_step` has the same structure: the docstring is the purpose (and the system prompt), the function signature is the parameter list, the return type annotation is the return type, and the decorator handles the step-by-step conversation loop.
 
 **Business Component to Python Package**: A component folder contains a DQS and related playbooks. A Python package under `workflows/` contains a Pydantic model file and workflow step files, exported through `__init__.py`. The CLI discovers packages automatically.
 
@@ -133,11 +133,11 @@ Every playbook in the prototype declares its parameters and return types explici
 
 ### Composability via Orchestration
 
-Playbooks calling playbooks is the same pattern as composite workflow steps calling atomic workflow steps. The prototype showed that this pattern works for business processes. Chat-workflow makes it explicit in code with two decorator types: one for atomic conversations, one for orchestration logic.
+Playbooks calling playbooks is the same pattern as composite workflow steps calling workflow steps. The prototype showed that this pattern works for business processes. Chat-workflow makes it explicit in code with two decorator types: one for atomic conversations, one for orchestration logic.
 
 ### Expert Role as Prompt
 
-Each playbook assigns an expert role. In chat-workflow, this goes in the atomic workflow step's docstring. It tells the LLM how to behave, what perspective to take, and what kind of questions to ask. This is the simplest and most effective way to shape conversation quality.
+Each playbook assigns an expert role. In chat-workflow, this goes in the workflow step's docstring. It tells the LLM how to behave, what perspective to take, and what kind of questions to ask. This is the simplest and most effective way to shape conversation quality.
 
 ### AI as Computer, Not Technical Writer
 
@@ -164,8 +164,8 @@ The Engagement Playbook DQS includes a section on "Compilable Format Requirement
 | Process definition | Playbook document (numbered steps) | Decorated Python function (atomic or composite) |
 | Unit of organization | Business Component folder | Python package under `workflows/` |
 | Validation | AI agent interprets DQS checklist | Python enforces types + Pydantic validates |
-| Conversation flow | AI agent reads playbook steps, executes them | `@atomic_workflow_step` decorator manages LLM conversation |
-| Composability | Playbooks call other playbooks via markdown references | Composite workflow steps call atomic workflow steps via function calls |
+| Conversation flow | AI agent reads playbook steps, executes them | `@workflow_step` decorator manages LLM conversation |
+| Composability | Playbooks call other playbooks via markdown references | Composite workflow steps call workflow steps via function calls |
 | CLI discovery | None (agent reads AGENT.md) | Automatic via `chat_workflow_cli/cli.py` scanning `workflows/` packages |
 | Type safety | Document-level (DQS conformance) | Field-level (Python types, Pydantic validators) |
 

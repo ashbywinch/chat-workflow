@@ -9,7 +9,14 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 
-__all__ = ["Blob", "UserLabel", "UserLabels", "Validation", "user_labels"]
+__all__ = [
+    "Blob",
+    "Projection",
+    "UserLabel",
+    "UserLabels",
+    "Validation",
+    "user_labels",
+]
 
 
 class Blob:
@@ -26,6 +33,20 @@ class Blob:
 
     def __init__(self, extension: str = ".txt"):
         self.extension = extension
+
+
+class Projection:
+    """Annotation: a field derived from the record; rules do not judge it.
+
+    A projection is computed from the record — a rendered diagram, a summary —
+    and is not content the rule judge reads. It stays in the model and in its
+    result; only the judge payload omits it.
+
+    Usage::
+
+        class WorkflowSpec(BaseModel):
+            diagram: Annotated[str, Blob(".mmd"), Projection()]
+    """
 
 
 class Validation:
@@ -89,9 +110,7 @@ class UserLabel:
         resolved["title"] = self.phrase
         label = f'User facing label: "{self.phrase}".'
         description = resolved.get("description")
-        resolved["description"] = (
-            f"{label} {description}" if description else label
-        )
+        resolved["description"] = f"{label} {description}" if description else label
         return json_schema
 
 

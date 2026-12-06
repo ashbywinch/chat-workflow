@@ -35,9 +35,7 @@ class TestBuildModel(unittest.TestCase):
 
     def test_the_gateway_base_url_is_used(self):
         with patch.dict("os.environ", {"OPENAI_API_KEY": "secret"}, clear=True):
-            model = build_model(
-                provider="openai", model="route/model", api_base="https://gateway.example/compat"
-            )
+            model = build_model(provider="openai", model="route/model", api_base="https://gateway.example/compat")
 
         assert model.provider is not None
         self.assertIn("gateway.example", model.provider.base_url)

@@ -6,15 +6,14 @@ Rules MUST be falsifiable — each describes a condition that could actually
 be violated.
 
 Workflow authors reference these constants in their ``conversation_validation_rules``
-on ``@atomic_workflow_step``. The framework applies ``UNIVERSAL_RULES`` to every
+on ``@workflow_step``. The framework applies ``UNIVERSAL_RULES`` to every
 chat-on workflow; author declarations add to that floor.
 """
 
 # lucidlint: ignore-file global-state this module is the public rule catalogue; authors import each named rule
 WARM_OPEN: tuple[str, str] = (
     "Warm open",
-    "The assistant's first response includes a greeting or context-setting "
-    "before asking substantive questions.",
+    "The assistant's first response includes a greeting or context-setting before asking substantive questions.",
 )
 
 EXPLAINS_PURPOSE: tuple[str, str] = (
@@ -34,13 +33,17 @@ NO_HYPOTHESIS_DUMPS: tuple[str, str] = (
 ONE_ASK_AT_A_TIME: tuple[str, str] = (
     "One ask at a time",
     "Only ask the user one question per turn. A follow-up such as 'anything "
-    "else?' is not a repetition, but it is still its own turn. "
+    "else?' is not a repetition, but it is still its own turn. A confirmation "
+    "such as 'Does that look right?' is the turn's question: do not append a "
+    "new ask to it. "
     "✓ 'Who's involved?' — then, after their answer, 'Is there anyone else?' "
     "as its own turn. "
     "✓ 'Which is more urgent for you: speed or accuracy?' — one question with "
     "a choice. "
     "✗ 'Who's involved? And is there anyone else?' — two questions in the same "
     "turn. "
+    "✗ 'Does that look right? And what is Alex's role?' — a confirmation plus "
+    "a new question is two. "
     "✗ 'What do you call it? Who uses it? Where do you keep it?' — a list of "
     "questions is still several questions.",
 )
@@ -56,14 +59,12 @@ INFER_WHAT_YOU_CAN: tuple[str, str] = (
 
 COMPLETE_DRAFT_FROM_AGREED: tuple[str, str] = (
     "Complete draft only from agreed facts",
-    "Every value in the result is what the user said or agreed, or a "
-    "hypothesis they confirmed.",
+    "Every value in the result is what the user said or agreed, or a hypothesis they confirmed.",
 )
 
 ONE_GUESS: tuple[str, str] = (
     "One guess",
-    "The assistant proposes unknown details one at a time rather than "
-    "dumping a complete fictional specification.",
+    "The assistant proposes unknown details one at a time rather than dumping a complete fictional specification.",
 )
 
 SYNTHESIZES_HONESTLY: tuple[str, str] = (
@@ -80,14 +81,13 @@ LISTENS_FIRST: tuple[str, str] = (
 
 NO_REPETITION: tuple[str, str] = (
     "No repetition",
-    "The assistant does not ask the same substantive question again after "
-    "the user has answered it.",
+    "The assistant does not ask the same substantive question again after the user has answered it.",
 )
 
 NATURAL_CONVERSATION: tuple[str, str] = (
     "Natural conversation",
-    "The conversation feels natural and not like an interrogation or like "
-    "talking to a robot.",
+    "The conversation is warm, friendly, conversational professional, not like "
+    "an interrogation or talking to a robot.",
 )
 
 DOES_NOT_RELITIGATE_INPUTS: tuple[str, str] = (
@@ -125,8 +125,7 @@ THINKING_PARTNER: tuple[str, str] = (
 
 INCORPORATES_CONTEXT: tuple[str, str] = (
     "Incorporates context",
-    "The assistant builds on what the user already explained rather than "
-    "asking for it again.",
+    "The assistant builds on what the user already explained rather than asking for it again.",
 )
 
 INPUTS_ARE_CONTEXT: tuple[str, str] = (
@@ -146,19 +145,7 @@ USES_USER_LABELS: tuple[str, str] = (
 
 # The section a chat-on-retry step gets in its prompt. The rejection itself is
 # already in the conversation; this states the two endings the step has.
-RETRY_POLICY: str = (
-    "## If the result is rejected\n"
-    "Your result is checked against its rules before the user sees it. If it "
-    "is rejected, the rejection is in the conversation. You have two endings: "
-    "if the conversation already holds what the rules need, correct the result "
-    "and return it again; if a required value is the user's and is missing, "
-    "return intent='continue' with the one question that gets it. Do not "
-    "invent a value and do not send the same result twice."
-)
-
-
-
-# The framework default. Every chat-on atomic workflow step gets these; an author's
+# The framework default. Every chat-on workflow step gets these; an author's
 # ``conversation_validation_rules`` adds to this floor. The tuple preserves the
 # display order in the prompt; UNIVERSAL_RULES keeps the set form for callers
 # that just need membership.

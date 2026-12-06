@@ -7,8 +7,8 @@ from typing import Annotated, Any, ClassVar, NamedTuple, override
 
 from pydantic import Field
 
-from chat_workflow import Session, atomic_workflow_step, composite_workflow_step
-from chat_workflow.annotations import Blob
+from chat_workflow import Session, composite_workflow_step, workflow_step
+from chat_workflow.annotations import Blob, Projection
 from chat_workflow.exceptions import ValidationError
 from chat_workflow.mixins import BlobSyncMixin, LLMValidated
 from chat_workflow.rendering import RenderContext, render_result
@@ -17,9 +17,7 @@ from .component_spec import ComponentSpec, component_class_name
 from .models import Deliverable, ProcessDefinition, Resource
 
 # Determiners and possessives do not change which party a name refers to.
-_NAME_DETERMINERS = frozenset(
-    {"the", "a", "an", "my", "our", "your", "their", "his", "her", "its", "this", "that"}
-)
+_NAME_DETERMINERS = frozenset({"the", "a", "an", "my", "our", "your", "their", "his", "her", "its", "this", "that"})
 
 
 def _normalise_name(name: str) -> str:
@@ -92,17 +90,11 @@ def _primary_output(outputs: Any, components: Any = None) -> PrimaryOutput | Non
     """
     pairs = [
         (name, consumer)
-        for name, consumer in zip(
-            _item_field(outputs, "name"), _item_field(outputs, "consumer"), strict=False
-        )
+        for name, consumer in zip(_item_field(outputs, "name"), _item_field(outputs, "consumer"), strict=False)
     ]
     if not pairs:
         return None
-    owner_roles = {
-        _normalise_name(owner)
-        for owner in _item_field(components, "owner_role")
-        if owner.strip()
-    }
+    owner_roles = {_normalise_name(owner) for owner in _item_field(components, "owner_role") if owner.strip()}
     self_words = {"you", "me", "i", "user", "self", "myself"}
     for name, consumer in pairs:
         words = set(_name_words(consumer.split(":", 1)[0]))
@@ -146,9 +138,7 @@ def _message(text: str) -> str:
     return clean
 
 
-def _input_target(
-    components: list[ComponentSpec], resource: Resource
-) -> ComponentSpec:
+def _input_target(components: list[ComponentSpec], resource: Resource) -> ComponentSpec:
     """The component that first works on an input."""
     for component in components:
         if any(_input_matches(required, resource) for required in component.required_inputs):
@@ -195,14 +185,14 @@ class WorkflowDesign(NamedTuple):
             *self._step_errors(),
             *self._input_errors(),
             *self._output_errors(),
+            *self._consumer_errors(),
         ]
 
     def _step_errors(self) -> list[str]:
         """Every process step has exactly one component, and nothing is invented."""
         assert self.analysis is not None
         errors: list[str] = [
-            f"The component '{component.name}' performs no step. Give it "
-            "the process steps it performs."
+            f"The component '{component.name}' performs no step. Give it the process steps it performs."
             for component in self.components
             if not component.steps
         ]
@@ -222,8 +212,7 @@ class WorkflowDesign(NamedTuple):
             ]
             if not owners:
                 errors.append(
-                    f"The step '{step}' is not performed by any component. Add it "
-                    "to the component that does it."
+                    f"The step '{step}' is not performed by any component. Add it to the component that does it."
                 )
             elif len(owners) > 1:
                 errors.append(
@@ -234,8 +223,8 @@ class WorkflowDesign(NamedTuple):
         return errors
 
     def _input_errors(self) -> list[str]:
-        """Every material reaches a component, copied by its exact name."""
-        return [
+        """Every material is copied exactly, and every entry names a material."""
+        errors = [
             f"The material '{resource.format}' (from {resource.source}) is not "
             "copied into any component's `required_inputs`. Use the material "
             f"name '{resource.format}' exactly; a role or person is not an input."
@@ -245,6 +234,28 @@ class WorkflowDesign(NamedTuple):
                 for component in self.components
                 for required in component.required_inputs
             )
+        ]
+        errors.extend(
+            f"The component '{component.name}' lists '{required}' in "
+            "`required_inputs`, but no workflow input has that material name. "
+            "Copy an input's `format` exactly; a role, person, system, or place "
+            "is where the material comes from, not an input."
+            for component in self.components
+            for required in component.required_inputs
+            if not any(_input_matches(required, resource) for resource in self.inputs)
+        )
+        return errors
+
+    def _consumer_errors(self) -> list[str]:
+        """Every output's consumer is a participant the work reaches."""
+        assert self.analysis is not None
+        return [
+            f"The output '{output.name}' is for '{output.consumer}', which is "
+            "not a participant the work reaches. Name a participant from the "
+            "process."
+            for output in self.outputs
+            if output.consumer.strip()
+            and not _matches_any(output.consumer, self.analysis.participants)
         ]
 
     def _output_errors(self) -> list[str]:
@@ -264,9 +275,7 @@ class WorkflowDesign(NamedTuple):
         ]
 
     @staticmethod
-    def _declare(
-        prefix: str, label: str, taken: set[str], lines: list[str]
-    ) -> str:
+    def _declare(prefix: str, label: str, taken: set[str], lines: list[str]) -> str:
         """Declare one participant and return its alias."""
         alias = _alias(prefix + component_class_name(label), taken)
         lines.append(f'    participant {alias} as "{_message(label)}"')
@@ -303,9 +312,7 @@ class WorkflowDesign(NamedTuple):
         """Declare the components, inputs and consumers, once each."""
         taken: set[str] = set()
         lines: list[str] = []
-        components = self._declare_all(
-            [component.name for component in self.components], "", taken, lines
-        )
+        components = self._declare_all([component.name for component in self.components], "", taken, lines)
         inputs = self._declare_all(
             [resource.source for resource in self.inputs],
             "Input",
@@ -342,25 +349,17 @@ class WorkflowDesign(NamedTuple):
             lines.extend(f"    {alias}->>{alias}: {_message(step)}" for step in steps)
             if index + 1 < len(self.components):
                 following = self.components[index + 1]
-                artifact = (
-                    component.document.strip() or component.metric.strip() or "the work"
-                )
-                lines.append(
-                    f"    {alias}->>{aliases[following.name]}: "
-                    f"Hand off {_message(artifact)}"
-                )
+                artifact = component.document.strip() or component.metric.strip() or "the work"
+                lines.append(f"    {alias}->>{aliases[following.name]}: Hand off {_message(artifact)}")
         return lines
 
-    def _outcome_lines(
-        self, aliases: dict[str, str], consumer_aliases: dict[str, str]
-    ) -> list[str]:
+    def _outcome_lines(self, aliases: dict[str, str], consumer_aliases: dict[str, str]) -> list[str]:
         """A return flow, then the outcome sent to each output's consumer."""
         if not self.outputs or not consumer_aliases:
             return []
         lines = [
             "    opt Review or correction needed",
-            f"    {next(iter(consumer_aliases.values()))}-->>"
-            f"{aliases[self.components[-1].name]}: Return corrections",
+            f"    {next(iter(consumer_aliases.values()))}-->>{aliases[self.components[-1].name]}: Return corrections",
             "    end",
         ]
         for output in self.outputs:
@@ -378,10 +377,7 @@ class WorkflowDesign(NamedTuple):
             consumer_alias = consumer_aliases.get(output.consumer)
             if consumer_alias is None:
                 continue
-            lines.append(
-                f"    {aliases[producer.name]}->>{consumer_alias}: "
-                f"Send the final {_message(output.name)}"
-            )
+            lines.append(f"    {aliases[producer.name]}->>{consumer_alias}: Send the final {_message(output.name)}")
         return lines
 
     def render_diagram(self) -> str:
@@ -441,8 +437,7 @@ class WorkflowInterface(LLMValidated):
     components: list[ComponentSpec] = Field(
         ...,
         description=(
-            "The components of the workflow — one artifact kind (noun) each — "
-            "and the steps (verbs) each performs"
+            "The components of the workflow — one artifact kind (noun) each — and the steps (verbs) each performs"
         ),
         min_length=1,
     )
@@ -462,13 +457,11 @@ class WorkflowInterface(LLMValidated):
     @override
     def render(self, context: RenderContext) -> str:
         """Show the components and the flow they make, for one approval."""
-        body = "\n\n".join(
-            render_result(component, context) for component in self.components
-        )
+        body = "\n\n".join(render_result(component, context) for component in self.components)
         flow = WorkflowDesign(None, self.components, [], []).render_diagram().strip()
         return f"{body}\n\nThe flow:\n{flow}"
 
-    @atomic_workflow_step(
+    @workflow_step(
         chat_on_retry=True,
         result_validator=_interface_covers_the_work,
     )
@@ -549,15 +542,13 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
 
     analysis: ProcessDefinition = Field(
         ...,
-        description=(
-            "The process the workflow designs: its steps, the person in charge, "
-            "and everyone involved"
-        ),
+        description=("The process the workflow designs: its steps, the person in charge, and everyone involved"),
     )
 
     diagram: Annotated[
         str,
         Blob(".mmd"),
+        Projection(),
     ] = Field(
         ...,
         description=(
@@ -600,8 +591,9 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         ),
     )
 
+    # The interface judged the component contract. The assembled spec judges
+    # the coverage that needs all the records together.
     _validation_rules: ClassVar[list[str]] = [
-        *WorkflowInterface._validation_rules,
         "Every step in `analysis.steps` is performed by exactly one component "
         "and appears in that component's `steps`; no step is missing, "
         "duplicated, or invented.",
@@ -609,18 +601,15 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         "every component's `required_inputs` is an input of the workflow or "
         "another component's artifact.",
         "Every output in `outputs` is produced by exactly one component, whose "
-        "`document` or `metric` names it; the output's consumer is a "
-        "participant the work reaches.",
-        "There are no gaps: no step, input, output, or participant is left "
-        "without a home, and no component exists without work.",
+        "`document` or `metric` names it.",
+        "There are no gaps: no step, input, or output is left without a home, "
+        "and no component exists without work.",
     ]
 
     @override
     def validate_deterministic_rules(self) -> None:
         """The design must cover the records it was built from."""
-        errors = WorkflowDesign(
-            self.analysis, self.components, self.inputs, self.outputs
-        ).coverage_errors()
+        errors = WorkflowDesign(self.analysis, self.components, self.inputs, self.outputs).coverage_errors()
         if errors:
             raise ValidationError(_coverage_message(errors))
 
@@ -642,9 +631,7 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         return cls(
             name=_workflow_name(outputs, analysis),
             analysis=analysis,
-            diagram=WorkflowDesign(
-                analysis, components, inputs, outputs
-            ).render_diagram(),
+            diagram=WorkflowDesign(analysis, components, inputs, outputs).render_diagram(),
             inputs=list(inputs),
             outputs=list(outputs),
             components=list(components),
@@ -691,9 +678,7 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
             inputs=inputs,
             outputs=outputs,
         )
-        workflow.materialize_blobs(
-            output_dir or Path(tempfile.mkdtemp(prefix="workflow_"))
-        )
+        workflow.materialize_blobs(output_dir or Path(tempfile.mkdtemp(prefix="workflow_")))
 
         for req in workflow.components:
             try:

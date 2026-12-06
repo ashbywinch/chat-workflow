@@ -78,9 +78,7 @@ class TestWorkflowPipelineEval(unittest.TestCase):
             capture_on_failure(session, label="workflow_pipeline"),
         ):
             result = WorkflowSpec.create(
-                process_description=(
-                    "Writing up my sketchy meeting notes into a proper set of minutes with actions"
-                ),
+                process_description=("Writing up my sketchy meeting notes into a proper set of minutes with actions"),
                 session=session,
                 output_dir=Path(tmpdir),
             )

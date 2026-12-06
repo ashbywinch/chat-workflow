@@ -6,12 +6,12 @@ from typing import Annotated, TypeVar
 
 from pydantic import BaseModel
 
-from chat_workflow import atomic_workflow
+from chat_workflow import workflow_step
 
 ModelType = TypeVar("ModelType", bound=BaseModel)
 
 
-@atomic_workflow
+@workflow_step
 def refine(
     initial_object: Annotated[ModelType, "The object to review and potentially modify based on user feedback"],
     focus: Annotated[
@@ -31,6 +31,6 @@ def refine(
     - Preserve the original object contents exactly unless the user asks to change it.
 
     """
-    # The @atomic_workflow decorator replaces this body with the
+    # The @workflow_step decorator replaces this body with the
     # implementation; it is never executed.
-    raise NotImplementedError("refine is implemented by @atomic_workflow")
+    raise NotImplementedError("refine is implemented by @workflow_step")

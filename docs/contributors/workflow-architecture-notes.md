@@ -121,8 +121,8 @@ judgement is model-authored. The rules stay on the model.
   output reaches its consumer, and the split is architecturally sound.
 - **Chat-on during retry is a per-step option, default off.** When on, a
   rejected result has two endings: fix it and resubmit, or return a `continue`
-  with a question to the user. The validator's reasons and a framework
-  retry-policy section are already in the conversation. The session budget
+  with a question to the user. The validator's reasons are in the
+  rejection turn; the schema carries the two responses. The session budget
   bounds the loop; there is no separate retry count.
 - **The composite only orchestrates**: call the design step, assemble the
   record, run the implementation steps. It has no prompt, no confirmation and
@@ -147,9 +147,9 @@ the `Architecture` step and its field, and the workflow `refine` call.
 4. The diagram is a deterministic projection: `WorkflowDesign.render_diagram()`
    renders `.mmd` text from the records. No model writes the diagram, and no
    rule judges its text.
-5. `chat_on_retry` is a step option, default off. A chat-on-retry step gets the
-   framework retry-policy section; a rejection becomes a correction turn with
-   the two endings, bounded by the session budget.
+5. `chat_on_retry` is a step option, default off. A chat-on-retry step's
+   rejection becomes a correction turn carrying the failed rule; the schema
+   carries the two responses, bounded by the session budget.
 6. The workflow `refine` call is gone. The interface step's own confirmation is
    the approval; the composite only assembles and runs the implementation
    steps.

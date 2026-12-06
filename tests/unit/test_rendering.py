@@ -168,9 +168,7 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
         self.assertNotIn("component owns", text)
 
     def test_a_metric_component_shows_only_its_metric(self):
-        component = _component().model_copy(
-            update={"document": "", "metric": "customer churn rate"}
-        )
+        component = _component().model_copy(update={"document": "", "metric": "customer churn rate"})
 
         text = render_result(component, RenderContext())
 
@@ -349,13 +347,7 @@ class TestTheEmptyListDecision(unittest.TestCase):
         self.assertNotIn('"minItems"', schema)
 
     def test_an_annotated_list_requires_one(self):
-        schema = json.dumps(
-            TypeAdapter(
-                AgentResponse[
-                    Annotated[list[self.Item], Field(min_length=1)]
-                ]
-            ).json_schema()
-        )
+        schema = json.dumps(TypeAdapter(AgentResponse[Annotated[list[self.Item], Field(min_length=1)]]).json_schema())
         self.assertIn('"minItems": 1', schema)
 
     def test_a_step_without_the_annotation_still_resolves(self):
@@ -366,6 +358,7 @@ class TestTheEmptyListDecision(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
 
 class TestRulesAreProse(unittest.TestCase):
     def test_a_rule_with_a_type_expression_is_rejected(self):
@@ -383,4 +376,3 @@ class TestRulesAreProse(unittest.TestCase):
         )
 
         self.assertIn("due date", validator.rule)
-

@@ -14,11 +14,11 @@ from pydantic_ai.models.function import FunctionModel
 
 from chat_workflow import (
     AgentAnswer,
-    AtomicWorkflowConfig,
-    AtomicWorkflowFailedError,
     Conversation,
     FinalAnswer,
     TurnResult,
+    WorkflowStepConfig,
+    WorkflowStepFailedError,
 )
 from workflows.evaluation_criteria import Criterion, EvaluationCriteria
 
@@ -94,26 +94,26 @@ def make_valid_criteria() -> EvaluationCriteria:
 def _success(action) -> TurnResult:
     """The success callback: a success turn carries its result, not a message."""
     if action.result is None:
-        raise AtomicWorkflowFailedError("SUCCESS intent returned no result")
+        raise WorkflowStepFailedError("SUCCESS intent returned no result")
     return TurnResult[EvaluationCriteria].success(action.result)
 
 
-def make_atomic_workflow_config(
+def make_workflow_step_config(
     response_model_override: type | None = None,
     max_turns: int | None = 10,
     **overrides: Any,
-) -> AtomicWorkflowConfig:
-    """Create a standard AtomicWorkflowConfig for testing."""
+) -> WorkflowStepConfig:
+    """Create a standard WorkflowStepConfig for testing."""
     kwargs = dict(
         prompt="Test prompt",
         response_model=response_model_override or AgentAnswer[EvaluationCriteria],
         max_turns=max_turns,
         on_continue=lambda action: TurnResult[EvaluationCriteria].continuing(action.message or ""),
         on_success=_success,
-        on_failure=lambda action: AtomicWorkflowFailedError(action.message or "No reason given"),
+        on_failure=lambda action: WorkflowStepFailedError(action.message or "No reason given"),
     )
     kwargs.update(overrides)
-    return AtomicWorkflowConfig(**kwargs)
+    return WorkflowStepConfig(**kwargs)
 
 
 def text_response(payload: Any) -> ModelResponse:

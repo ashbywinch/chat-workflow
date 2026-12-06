@@ -26,8 +26,7 @@ CONFIRM_THE_DRAFT: tuple[str, str] = (
 
 NO_EXECUTOR_MODE: tuple[str, str] = (
     "No executor mode",
-    "The assistant defines what good looks like — it does not generate "
-    "content or execute the work for the user.",
+    "The assistant defines what good looks like — it does not generate content or execute the work for the user.",
 )
 
 GAP_ONE_POSSIBILITY: tuple[str, str] = (

@@ -7,10 +7,10 @@ from typing import Any
 
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart
 
-from .atomic_workflow import AtomicWorkflow
 from .models import Confirmation, TurnResult
 from .session_log import SessionLog
 from .turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
+from .workflow_step import WorkflowStep
 
 
 class UserIO:
@@ -145,18 +145,18 @@ class Session:
         finally:
             self.active = False
 
-    def _run_atomic[TResult](
+    def _run_step[TResult](
         self,
-        workflow: AtomicWorkflow[TResult],
+        workflow: WorkflowStep[TResult],
         *,
         chat: bool = True,
     ) -> TurnResult[TResult]:
-        """Run an atomic workflow to completion.
+        """Run a workflow step to completion.
 
         Sends the first user input, then loops over user prompts until the
         workflow signals completion (success or failure). A chat-off workflow
-        has no user to ask: a ``continue`` is fed back as an in-context
-        correction and retried within the turn budget.
+        has no user to ask: its request shape is success/failure only, so it
+        produces the result from its inputs within the turn budget.
         """
         result: TurnResult[TResult] | None = None
         # A direct Session.run gets the session guard; a wrapped session was
@@ -167,7 +167,7 @@ class Session:
             if not chat:
                 # No user turn to add: the step's docstring is the instruction,
                 # and its output schema has no `continue` to ask with. The
-                # workflow's own turn budget owns the failure correction.
+                # workflow's own turn budget owns the turn limit.
                 result = workflow.process_turn()
             else:
                 first = ""
@@ -180,7 +180,7 @@ class Session:
                     self.display(f"\nAssistant: {result.message or ''}")
                     result = workflow.process_turn(self._io.prompt("\nYou"))
         finally:
-            self.state.record_atomic(workflow, result=result)
+            self.state.record_step(workflow, result=result)
 
         assert result is not None
         # A success carries the result, not a message. A caller that supplies

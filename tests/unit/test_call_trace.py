@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The call trace is the judge's view: input, conversation and output per step.
+"""The call trace is the judge's view: one regular block per origin.
 
-A single session can hold several steps, nested to any depth. The trace must
-show which turns belonged to which call, what went in and out, and which calls
-a composite made, instead of one flat conversation with a structured result at
-the end.
+Every block is ``[origin] label`` followed by its content. Only ``user`` and
+``assistant`` are conversational turns; ``step-input``, ``step-output`` and
+``result`` are typed values. The trace must make that distinction impossible to
+misread, and show which step owns each turn.
 """
 
 import unittest
@@ -44,7 +44,7 @@ def _call(**values) -> StepCall:
 
 
 class TestCallTrace(unittest.TestCase):
-    def test_each_step_is_a_frame_with_its_own_input_conversation_and_output(self):
+    def test_each_block_names_its_origin_and_owning_step(self):
         log = SessionLog()
         log.messages = [
             ModelRequest.user_text_prompt("Team events are chaos"),
@@ -82,25 +82,30 @@ class TestCallTrace(unittest.TestCase):
             title="generate_from_chat",
         )
 
-        self.assertIn("Call trace: generate_from_chat", trace)
+        self.assertIn("[trace] generate_from_chat", trace)
 
-        self.assertIn("→ a_step (chat)", trace)
+        self.assertIn("[step] a_step", trace)
+        self.assertIn("[step-input] a_step", trace)
         self.assertIn('"process_description": ""', trace)
-        self.assertIn("[user]\n    Team events are chaos", trace)
+        self.assertIn("[user] a_step\nTeam events are chaos", trace)
+        self.assertIn("[assistant] a_step\nWhat do you make?", trace)
+        self.assertIn("[step-output] a_step", trace)
         self.assertIn('"notes": "Team events are chaos"', trace)
-        self.assertIn("← a_step", trace)
+        self.assertIn("[end] a_step", trace)
 
-        # The caller's own turns sit between the frames, not inside either.
-        self.assertIn("[caller]\n  [assistant]\n  Here's what I've got so far.", trace)
-        self.assertIn("  [user]\n  Yeah, that's it", trace)
+        # The caller's own turns sit between the steps, not inside either.
+        self.assertIn("[assistant] caller\nHere's what I've got so far.", trace)
+        self.assertIn("[user] caller\nYeah, that's it", trace)
 
-        self.assertIn("→ sign_off (chat-off)", trace)
-        self.assertIn("Conversation:\n    (chat-off; no user turns)", trace)
+        self.assertIn("[step] sign_off (chat-off)", trace)
+        self.assertNotIn("[user] sign_off", trace)
+        self.assertNotIn("[assistant] sign_off", trace)
+        self.assertIn("[step-output] sign_off", trace)
         self.assertIn('"text": "I have what I need."', trace)
 
-        self.assertIn("Result:\n  {\n    \"steps\": [", trace)
+        self.assertIn("[result] generate_from_chat", trace)
 
-    def test_a_composite_is_a_frame_with_its_child_calls_nested_inside(self):
+    def test_a_composite_contains_its_child_blocks(self):
         log = SessionLog()
         log.messages = [
             ModelResponse(parts=[TextPart("Let me gather the component.")]),
@@ -130,28 +135,30 @@ class TestCallTrace(unittest.TestCase):
 
         trace = render_call_trace(_session(log))
 
-        # Both are frames; neither is a header bolted on above the tree.
-        self.assertIn("→ Workflow.create (chat)", trace)
-        self.assertIn("→ Component.create (chat)", trace)
+        self.assertIn("[step] Workflow.create", trace)
+        self.assertIn("[step] Component.create", trace)
         self.assertIn('"process_description": "minutes"', trace)
         self.assertIn('"requirements": "Minutes"', trace)
 
         # The root's own turns are the gaps around its child call.
-        self.assertIn("Let me gather the component.", trace)
-        self.assertIn("Here is the assembled workflow.", trace)
+        self.assertIn("[assistant] Workflow.create\nLet me gather the component.", trace)
+        self.assertIn("[assistant] Workflow.create\nHere is the assembled workflow.", trace)
         # The child's turns are its slice.
-        self.assertIn("The user's answer", trace)
-        self.assertIn("The child's result.", trace)
+        self.assertIn("[user] Component.create\nThe user's answer", trace)
+        self.assertIn("[assistant] Component.create\nThe child's result.", trace)
 
-        # The child frame is indented and nests before the root's output.
-        self.assertIn("  → Component.create (chat)", trace)
+        # The child sits between the root's start and its output.
         self.assertLess(
-            trace.index("→ Workflow.create"),
-            trace.index("  → Component.create"),
+            trace.index("[step] Workflow.create"),
+            trace.index("[step] Component.create"),
         )
         self.assertLess(
-            trace.index("  ← Component.create"),
-            trace.index('"components"'),
+            trace.index("[end] Component.create"),
+            trace.index("[step-output] Workflow.create"),
+        )
+        self.assertLess(
+            trace.index("[step-output] Workflow.create"),
+            trace.index("[end] Workflow.create"),
         )
 
     def test_inherited_history_is_only_the_visible_conversation(self):
@@ -208,7 +215,7 @@ class TestCallTrace(unittest.TestCase):
             )
         )
 
-    def test_a_chat_step_with_no_turns_says_so(self):
+    def test_a_chat_step_with_no_turns_has_no_turn_blocks(self):
         log = SessionLog()
         log.messages = []
         log.calls = [_call(step="empty", inputs={}, start=0, end=0)]
@@ -216,9 +223,10 @@ class TestCallTrace(unittest.TestCase):
 
         trace = render_call_trace(_session(log))
 
-        self.assertIn("→ empty (chat)", trace)
-        self.assertIn("Conversation:\n    (no turns)", trace)
-        self.assertIn("Output:\n    (none)", trace)
+        self.assertIn("[step] empty", trace)
+        self.assertNotIn("[user] empty", trace)
+        self.assertNotIn("[assistant] empty", trace)
+        self.assertIn("[step-output] empty\n(none)", trace)
 
 
 class TestLevelOnlyContext(unittest.TestCase):
@@ -242,6 +250,7 @@ class TestLevelOnlyContext(unittest.TestCase):
         self.assertIn("summary", text)
         self.assertNotIn("child question", text)
         self.assertNotIn("child answer", text)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
