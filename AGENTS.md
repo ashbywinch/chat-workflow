@@ -162,8 +162,8 @@ The same applies to any command producing output: if it's tee'd, read the file. 
 
 ### Debugging Eval Failures
 
-**A failing eval is a defect, not a sample.** Load `skill://eval-triage` and
-read [An eval failure is a defect](docs/testing-standards.md#an-eval-failure-is-a-defect)
+**A failing eval is a defect, not a sample.** Read
+[An eval failure is a defect](docs/testing-standards.md#an-eval-failure-is-a-defect)
 and [When debugging a failing eval](docs/contributors/testing.md#when-debugging-a-failing-eval)
 before editing or re-running. A re-run only confirms a change or tests a named
 nondeterminism hypothesis; **"judge sample" is not a reason to re-run**. Never

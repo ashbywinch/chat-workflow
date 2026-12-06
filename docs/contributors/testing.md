@@ -395,7 +395,15 @@ spends the larger budget the same way.
 
 ### When debugging a failing eval
 
-Follow `skill://eval-triage` before changing anything. This repo's evidence:
+Before changing anything, read the record and name the diagnosis:
+
+1. The failing turn.
+2. The instruction the model followed, and the one it ignored.
+3. The prompt section each came from — the default step prompt text, the
+   finish text, or the step docstring.
+4. The layer: output contract or error, prompt or context, or turn budget.
+
+This repo's evidence:
 
 - `prompts` in the record is the exact system prompt each step sent.
 - `events` hold the model's `[thinking]` and output.
