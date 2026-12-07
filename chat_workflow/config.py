@@ -2,12 +2,13 @@
 
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 from .exceptions import ConfigFileError, ConfigurationError
 from .model_provider import PROVIDERS, ProviderType
-from .question_validator import QuestionCountValidator
+from .question_count import QuestionCount, QuestionCountSettings
 
 
 class Config:
@@ -120,18 +121,20 @@ class Config:
         return self._config_data["llm"].get("api_key_env")
 
     @property
-    def question_validator(self) -> QuestionCountValidator | None:
+    def question_validator(self) -> QuestionCount | None:
         """The fast model that counts asks in a turn, or None when not configured."""
         data = self._config_data.get("question_validator")
         if not data:
             return None
-        return QuestionCountValidator(
+        settings = QuestionCountSettings(
             provider=data.get("provider", "openrouter"),
             model=data["model"],
             api_key_env=data.get("api_key_env"),
             api_base=data.get("api_base"),
-            timeout=data.get("timeout_seconds", 5.0),
         )
+        if data.get("timeout_seconds") is not None:
+            settings = replace(settings, timeout=data["timeout_seconds"])
+        return QuestionCount(settings)
 
     # The environment variable that turns on debug output.
     _DEBUG_ENV = "CHAT_WORKFLOW_DEBUG"

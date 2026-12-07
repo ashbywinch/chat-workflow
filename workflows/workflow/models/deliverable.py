@@ -1,5 +1,4 @@
 # ruff: noqa: E501 — LLM prompt docstrings contain long example dialogue lines
-# lucidlint: ignore-file duplicate-module lucidlint#144: per-file mode pairs a one-class module's class with itself
 from __future__ import annotations
 
 import re
@@ -31,7 +30,10 @@ def _mentions_one_of(value: str, candidates: list[str]) -> bool:
     return False
 
 
-def _consumers_are_participants(result: list[Deliverable], inputs: dict[str, Any]) -> str | None:
+def _consumers_are_participants(
+    result: list[Deliverable],
+    inputs: dict[str, Any],  # lucidlint: ignore record-shape the step's inputs are its parameters
+) -> str | None:
     """The output's consumer is a participant the process already names."""
     analysis = inputs.get("analysis")
     participants = getattr(analysis, "participants", None)

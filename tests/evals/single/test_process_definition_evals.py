@@ -67,7 +67,7 @@ class TestGatherNotesEval(unittest.TestCase):
         )
         result = run_multi_turn_eval(
             model_method=ProcessDefinition.generate_from_chat,
-            method_kwargs=dict(max_turns=24),
+            method_kwargs=dict(max_turns=40),
             user_persona=user_persona,
             judge_rules={
                 **PROCESS_DEFINITION_RULES,

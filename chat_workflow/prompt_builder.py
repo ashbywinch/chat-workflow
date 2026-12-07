@@ -163,19 +163,27 @@ def format_type_reference(hint: Any) -> str:
     origin = typing.get_origin(hint)
     if origin is typing.Union or origin is types.UnionType:
         return " | ".join(format_type_reference(arg) for arg in typing.get_args(hint))
-    if origin is list:
-        args = typing.get_args(hint)
-        return f"list[{format_type_reference(args[0])}]" if args else "list"
+    collection = _collection_reference(origin, hint)
+    return collection if collection is not None else _named_reference(hint)
+
+
+def _collection_reference(origin: Any, hint: Any) -> str | None:
+    """Render a list, dict or tuple hint; None when the origin is not one."""
+    if origin not in (list, dict, tuple):
+        return None
+    args = typing.get_args(hint)
     if origin is dict:
-        args = typing.get_args(hint)
         if len(args) == 2:
             return f"dict[{format_type_reference(args[0])}, {format_type_reference(args[1])}]"
         return "dict"
-    if origin is tuple:
-        args = typing.get_args(hint)
-        return f"tuple[{', '.join(format_type_reference(arg) for arg in args)}]" if args else "tuple"
-    if isinstance(hint, type):
-        return hint.__name__
+    name = origin.__name__
+    if not args:
+        return name
+    return f"{name}[{', '.join(format_type_reference(arg) for arg in args)}]"
+
+
+def _named_reference(hint: Any) -> str:
+    """Render a class or any other named type by its name; fall back to text."""
     if hasattr(hint, "__name__"):
         return hint.__name__
     return str(hint)
@@ -202,6 +210,7 @@ def build_types_section(func: Callable[..., Any]) -> str:
 def _effective_value(
     func: Callable[..., Any],
     name: str,
+    # lucidlint: ignore record-shape the call-time kwargs are arbitrary per workflow function
     runtime_kwargs: dict[str, Any],
 ) -> Any:
     if name in runtime_kwargs:

@@ -7,7 +7,7 @@ from types import SimpleNamespace
 from pydantic_ai import ModelRetry
 
 from chat_workflow.models import AgentAnswer, AgentIntent
-from chat_workflow.question_validator import QuestionCountValidator
+from chat_workflow.question_count import QuestionCount, QuestionCountSettings
 
 
 class _Completions:
@@ -30,15 +30,14 @@ class _Client:
         self.chat = SimpleNamespace(completions=self.completions)
 
 
-def _validator(content: str | Exception) -> QuestionCountValidator:
-    return QuestionCountValidator(
-        provider="openrouter",
-        model="openrouter/google/gemini-3.5-flash-lite",
+def _validator(content: str | Exception) -> QuestionCount:
+    return QuestionCount(
+        QuestionCountSettings(model="openrouter/google/gemini-3.5-flash-lite"),
         client=_Client(content),
     )
 
 
-class TestQuestionCountValidator(unittest.TestCase):
+class TestQuestionCount(unittest.TestCase):
     def test_the_wire_model_id_drops_the_provider_prefix(self):
         self.assertEqual(_validator("1").model, "google/gemini-3.5-flash-lite")
 
@@ -47,9 +46,8 @@ class TestQuestionCountValidator(unittest.TestCase):
 
     def test_empty_text_is_zero_without_a_model_call(self):
         client = _Client("2")
-        validator = QuestionCountValidator(
-            provider="openrouter",
-            model="openrouter/google/gemini-3.5-flash-lite",
+        validator = QuestionCount(
+            QuestionCountSettings(model="openrouter/google/gemini-3.5-flash-lite"),
             client=client,
         )
 
@@ -74,9 +72,8 @@ class TestQuestionCountValidator(unittest.TestCase):
 
     def test_the_validator_sees_the_message_and_the_question(self):
         client = _Client("2")
-        validator = QuestionCountValidator(
-            provider="openrouter",
-            model="openrouter/google/gemini-3.5-flash-lite",
+        validator = QuestionCount(
+            QuestionCountSettings(model="openrouter/google/gemini-3.5-flash-lite"),
             client=client,
         )
         answer = AgentAnswer[int](

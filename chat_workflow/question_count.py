@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import os
 import re
-from typing import Any, cast
+from dataclasses import dataclass
+from typing import Any, ClassVar, cast
 
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
@@ -20,10 +21,48 @@ from pydantic_ai import ModelRetry
 from .model_provider import ProviderCatalog, ProviderType
 from .models import AgentAnswer, AgentIntent
 
-__all__ = ["QUESTION_COUNT_PROMPT", "QuestionCountValidator"]
+__all__ = ["QuestionCount", "QuestionCountSettings"]
 
 
-QUESTION_COUNT_PROMPT = """You count the distinct things a message asks the user
+@dataclass(frozen=True)
+class QuestionCountSettings:
+    """Which model counts the asks, and how to reach it."""
+
+    provider: ProviderType = "openrouter"
+    model: str = "openrouter/google/gemini-3.5-flash-lite"
+    api_key_env: str | None = None
+    api_base: str | None = None
+    # One short completion; five seconds is generous and keeps a classifier
+    # outage from stalling the user's conversation.
+    timeout: float = 5.0
+
+
+def _messages(prompt: str, text: str) -> list[ChatCompletionMessageParam]:
+    """The chat request body: one system turn, one user turn.
+
+    The shape is the OpenAI SDK's typed dict, not a record this module owns.
+    """
+    return cast(
+        list[ChatCompletionMessageParam],
+        [
+            {"role": "system", "content": prompt},  # lucidlint: ignore record-shape the SDK wire dict
+            {"role": "user", "content": text},  # lucidlint: ignore record-shape the SDK wire dict
+        ],
+    )
+
+
+class QuestionCount:
+    """Count the asks in a continue and retry when there is more than one.
+
+    It is an output validator on :class:`AgentAnswer`: only a ``continue`` is
+    checked; a success or failure has no question. The classifier is a separate
+    model call, so it never writes or rewrites the turn.
+
+    A classifier failure fails open. The main model's turn is otherwise valid,
+    and a classifier outage must not end the user's conversation.
+    """
+
+    PROMPT: ClassVar[str] = """You count the distinct things a message asks the user
 to answer, not the number of question sentences.
 
 Rules:
@@ -54,70 +93,39 @@ Examples:
 
 Return only the integer count."""
 
-
-class QuestionCountValidator:
-    """Count the asks in a continue and retry when there is more than one.
-
-    It is an output validator on :class:`AgentAnswer`: only a ``continue`` is
-    checked; a success or failure has no question. The classifier is a separate
-    model call, so it never writes or rewrites the turn.
-
-    A classifier failure fails open. The main model's turn is otherwise valid,
-    and a classifier outage must not end the user's conversation.
-    """
-
-    def __init__(
-        self,
-        *,
-        provider: ProviderType = "openrouter",
-        model: str = "openrouter/google/gemini-3.5-flash-lite",
-        api_key_env: str | None = None,
-        api_base: str | None = None,
-        timeout: float = 5.0,
-        client: Any | None = None,
-    ) -> None:
-        if provider not in ProviderCatalog.KEY_ENV:
-            raise ValueError(f"Unsupported question-validator provider: {provider}")
-        prefix = f"{provider}/"
-        self.model = model[len(prefix) :] if model.startswith(prefix) else model
-        self._base_url = api_base or ProviderCatalog.OPENAI_COMPATIBLE_BASE_URLS.get(provider)
-        self._key_env = api_key_env or ProviderCatalog.KEY_ENV[provider]
+    def __init__(self, settings: QuestionCountSettings, client: Any | None = None) -> None:
+        if settings.provider not in ProviderCatalog.KEY_ENV:
+            raise ValueError(f"Unsupported question-count provider: {settings.provider}")
+        prefix = f"{settings.provider}/"
+        self.model = settings.model[len(prefix) :] if settings.model.startswith(prefix) else settings.model
+        self._base_url = settings.api_base or ProviderCatalog.OPENAI_COMPATIBLE_BASE_URLS.get(settings.provider)
+        self._key_env = settings.api_key_env or ProviderCatalog.KEY_ENV[settings.provider]
         self._api_key = os.getenv(self._key_env)
-        self._timeout = timeout
+        self._timeout = settings.timeout
         # Tests inject a fake client; production builds one per call so it is
         # bound to the loop that actually uses it.
         self._client = client
 
-    async def _complete(self, text: str) -> str | None:
-        if self._client is None and not self._api_key:
-            return None
-        messages = cast(
-            list[ChatCompletionMessageParam],
-            [
-                {"role": "system", "content": QUESTION_COUNT_PROMPT},
-                {"role": "user", "content": text},
-            ],
+    async def _ask(self, client: Any, text: str) -> str:
+        response = await client.chat.completions.create(
+            model=self.model,
+            messages=_messages(self.PROMPT, text),
+            temperature=0.0,
+            max_tokens=8,
         )
-        if self._client is not None:
-            response = await self._client.chat.completions.create(
-                model=self.model,
-                messages=messages,
-                temperature=0.0,
-                max_tokens=8,
-            )
-        else:
-            async with AsyncOpenAI(
-                base_url=self._base_url,
-                api_key=self._api_key,
-                timeout=self._timeout,
-            ) as client:
-                response = await client.chat.completions.create(
-                    model=self.model,
-                    messages=messages,
-                    temperature=0.0,
-                    max_tokens=8,
-                )
         return response.choices[0].message.content or ""
+
+    async def _complete(self, text: str) -> str | None:
+        if self._client is not None:
+            return await self._ask(self._client, text)
+        if not self._api_key:
+            return None
+        async with AsyncOpenAI(
+            base_url=self._base_url,
+            api_key=self._api_key,
+            timeout=self._timeout,
+        ) as client:
+            return await self._ask(client, text)
 
     async def count(self, text: str) -> int | None:
         """The number of asks in *text*, or None when the classifier failed."""

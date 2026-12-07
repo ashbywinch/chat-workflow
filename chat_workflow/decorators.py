@@ -98,6 +98,12 @@ def _file_output_for(
     return FileOutput(artifact_type=artifact_type, path=path)
 
 
+def _append_section(sections: list[str], section: str) -> None:
+    """Add a prompt section when the builder produced one."""
+    if section:
+        sections.append(section)
+
+
 # lucidlint: ignore long-param-list the prompt sections are independent inputs; one call site names each
 def _build_prompt(
     raw_func: Callable[..., Any],
@@ -118,18 +124,9 @@ def _build_prompt(
     touching this composer.
     """
     sections: list[str] = []
-
-    types_section = build_types_section(raw_func)
-    if types_section:
-        sections.append(types_section)
-
-    inputs_section = build_inputs_section(raw_func, kwargs)
-    if inputs_section:
-        sections.append(inputs_section)
-
-    output_section = build_output_section(return_type)
-    if output_section:
-        sections.append(output_section)
+    _append_section(sections, build_types_section(raw_func))
+    _append_section(sections, build_inputs_section(raw_func, kwargs))
+    _append_section(sections, build_output_section(return_type))
 
     docstring = format_docstring(raw_func.__doc__, **kwargs).strip()
     if docstring:

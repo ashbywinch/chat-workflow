@@ -14,8 +14,6 @@ from .component_domain_spec import ComponentDomainSpec
 from .component_interaction_context import ComponentInteractionContext
 from .component_structure import ComponentStructure
 
-# lucidlint: ignore-file class-module ComponentDesignSpec is this module's one model; the name states its role
-
 
 def parameter_name(name: str) -> str:
     """The identifier the generator gives a required input."""

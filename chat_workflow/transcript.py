@@ -396,7 +396,7 @@ def render_call_trace(
     lines: list[str] = []
     if title:
         lines.append(f"[trace] {title}")
-    _append_session_trace(session, lines, root=True)
+    _Trace(session, lines, root=True).append()
     if result is not None:
         lines.append("")
         lines.append(f"[result] {title or 'result'}")
@@ -404,92 +404,74 @@ def render_call_trace(
     return "\n".join(lines)
 
 
-def _append_session_trace(session: Any, lines: list[str], *, root: bool) -> None:
-    if not root:
-        lines.append("")
-        lines.append(f"[session] {session.title or session.id}")
-    messages = session.state.messages
-    calls = session.state.calls
-    cursor = 0
-    for index, call in enumerate(calls):
-        if call.depth != 0:
-            continue
-        if call.start > cursor:
-            _append_caller_blocks(messages[cursor : call.start], lines)
-        _append_call_blocks(index, calls, messages, lines)
-        cursor = call.end
-    if cursor < len(messages):
-        _append_caller_blocks(messages[cursor:], lines)
-    for child in session.children:
-        _append_session_trace(child, lines, root=False)
+class _Trace:
+    """One session's calls and turns, written into a shared list of lines."""
 
+    def __init__(self, session: Any, lines: list[str], *, root: bool) -> None:
+        self._session = session
+        self._lines = lines
+        self._root = root
+        self._messages: Sequence[ModelMessage] = session.state.messages
+        self._calls: Sequence[Any] = session.state.calls
 
-def _append_call_blocks(
-    index: int,
-    calls: Sequence[Any],
-    messages: Sequence[ModelMessage],
-    lines: list[str],
-) -> None:
-    call = calls[index]
-    name = call.step or "step"
-    suffix = "" if call.chat else " (chat-off)"
-    lines.append("")
-    lines.append(f"[step] {name}{suffix}")
-    lines.append(f"[step-input] {name}")
-    lines.extend(_indented_json(call.inputs or {}, ""))
-    if call.chat:
-        _append_turn_blocks(_own_messages(call, calls, messages), name, lines)
-    for child_index in call.children:
-        _append_call_blocks(child_index, calls, messages, lines)
-    lines.append("")
-    lines.append(f"[step-output] {name}")
-    if call.output is None:
-        lines.append("(none)")
-    else:
-        lines.extend(_indented_json(call.output, ""))
-    lines.append(f"[end] {name}")
+    def append(self) -> None:
+        if not self._root:
+            self._lines.append("")
+            self._lines.append(f"[session] {self._session.title or self._session.id}")
+        cursor = 0
+        for index, call in enumerate(self._calls):  # lucidlint: ignore loop-pipeline ordered writes
+            if call.depth != 0:
+                continue
+            if call.start > cursor:
+                self._append_turns(self._messages[cursor : call.start], "caller")
+            self._append_call(index)
+            cursor = call.end
+        if cursor < len(self._messages):
+            self._append_turns(self._messages[cursor:], "caller")
+        for child in self._session.children:  # lucidlint: ignore loop-pipeline renders each child in order
+            _Trace(child, self._lines, root=False).append()
 
+    def _append_call(self, index: int) -> None:
+        call = self._calls[index]
+        name = call.step or "step"
+        suffix = "" if call.chat else " (chat-off)"
+        self._lines.append("")
+        self._lines.append(f"[step] {name}{suffix}")
+        self._lines.append(f"[step-input] {name}")
+        self._lines.extend(_indented_json(call.inputs or {}, ""))
+        if call.chat:
+            self._append_turns(self._own_messages(call), name)
+        for child_index in call.children:
+            self._append_call(child_index)
+        self._lines.append("")
+        self._lines.append(f"[step-output] {name}")
+        if call.output is None:
+            self._lines.append("(none)")
+        else:
+            self._lines.extend(_indented_json(call.output, ""))
+        self._lines.append(f"[end] {name}")
 
-def _own_messages(
-    call: Any,
-    calls: Sequence[Any],
-    messages: Sequence[ModelMessage],
-) -> list[ModelMessage]:
-    """The messages a call owns: its span minus the spans of its direct calls."""
-    owned: list[ModelMessage] = []
-    cursor = call.start
-    for child_index in call.children:
-        child = calls[child_index]
-        if child.start > cursor:
-            owned.extend(messages[cursor : child.start])
-        cursor = max(cursor, child.end)
-    if cursor < call.end:
-        owned.extend(messages[cursor : call.end])
-    return owned
+    def _own_messages(self, call: Any) -> list[ModelMessage]:
+        """The messages a call owns: its span minus the spans of its direct calls."""
+        owned: list[ModelMessage] = []
+        cursor = call.start
+        for child_index in call.children:
+            child = self._calls[child_index]
+            if child.start > cursor:
+                owned.extend(self._messages[cursor : child.start])
+            cursor = max(cursor, child.end)
+        if cursor < call.end:
+            owned.extend(self._messages[cursor : call.end])
+        return owned
 
-
-def _append_turn_blocks(
-    messages: Sequence[ModelMessage],
-    label: str,
-    lines: list[str],
-) -> None:
-    for kind, text in entries(messages, view=TranscriptView.DELIVERED):
-        if kind not in _USER_KINDS:
-            continue
-        if kind == "user" and text.strip() in _INTERNAL_PROMPTS:
-            continue
-        lines.append(f"[{kind}] {label}")
-        lines.extend(text.splitlines())
-
-
-def _append_caller_blocks(messages: Sequence[ModelMessage], lines: list[str]) -> None:
-    for kind, text in entries(messages, view=TranscriptView.DELIVERED):
-        if kind not in _USER_KINDS:
-            continue
-        if kind == "user" and text.strip() in _INTERNAL_PROMPTS:
-            continue
-        lines.append(f"[{kind}] caller")
-        lines.extend(text.splitlines())
+    def _append_turns(self, messages: Sequence[ModelMessage], label: str) -> None:
+        for kind, text in entries(messages, view=TranscriptView.DELIVERED):
+            if kind not in _USER_KINDS:
+                continue
+            if kind == "user" and text.strip() in _INTERNAL_PROMPTS:
+                continue
+            self._lines.append(f"[{kind}] {label}")
+            self._lines.extend(text.splitlines())
 
 
 
