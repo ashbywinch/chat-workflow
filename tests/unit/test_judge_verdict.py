@@ -10,12 +10,7 @@ import unittest
 
 from pydantic import ValidationError
 
-from chat_workflow.mixins import (
-    RuleFailed,
-    RulePassed,
-    RuleVerdicts,
-    _is_actionable_failure,
-)
+from chat_workflow.mixins import RuleFailed, RulePassed, RuleVerdicts
 
 
 class TestTypedVerdict(unittest.TestCase):
@@ -27,7 +22,7 @@ class TestTypedVerdict(unittest.TestCase):
             evidence="name: Invoice",
         )
 
-        self.assertFalse(_is_actionable_failure(verdict))
+        self.assertEqual(RuleVerdicts(verdicts=[verdict]).failures(), [])
 
     def test_a_fail_with_evidence_is_actionable(self):
         verdict = RuleFailed(
@@ -37,7 +32,7 @@ class TestTypedVerdict(unittest.TestCase):
             evidence="name: GenerateInvoice",
         )
 
-        self.assertTrue(_is_actionable_failure(verdict))
+        self.assertEqual(RuleVerdicts(verdicts=[verdict]).failures(), [verdict])
 
     def test_a_fail_without_evidence_is_rejected(self):
         with self.assertRaises(ValidationError):

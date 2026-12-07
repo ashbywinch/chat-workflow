@@ -1,9 +1,4 @@
-"""Mixin classes for chat-workflow models.
-
-Provides :class:`BlobSyncMixin` for materializing annotated fields to disk
-and :class:`LLMValidated` for natural-language validation rules backed by
-LLM calls.
-"""
+"""Validate natural-language rules with an LLM judge."""
 
 from __future__ import annotations
 
@@ -12,140 +7,20 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from typing import Annotated, ClassVar, Literal, NamedTuple, Self, override
+from typing import ClassVar, Self, override
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
+from pydantic import PrivateAttr, model_validator
 
-from .annotations import Blob, Projection, Validation
-from .config import Config
-from .conversation import Conversation
-from .exceptions import ValidationError
-from .rendering import Renderable
+from ..annotations import Projection, Validation
+from ..config import Config
+from ..conversation import Conversation
+from ..exceptions import ValidationError
+from ..rendering import Renderable
+from .fieldrules import FieldRules
+from .ruleverdicts import RuleVerdicts
 
+__all__ = ["LLMValidated"]
 
-def get_blob_fields(model: type[BaseModel]) -> dict[str, str]:
-    """Discover ``{field_name: extension}`` from Blob-annotated fields.
-
-    Iterates :attr:`BaseModel.model_fields`, checks metadata for
-    :class:`Blob` instances, and returns a mapping of field names to
-    their configured file extensions.
-    """
-    result: dict[str, str] = {}
-    for name, field in model.model_fields.items():
-        for meta in field.metadata:
-            if isinstance(meta, Blob):
-                result[name] = meta.extension
-                break
-    return result
-
-
-class BlobSyncMixin(BaseModel):
-    """Mixin that materializes Blob-annotated fields to files on disk.
-
-    Usage::
-
-        class MyModel(BlobSyncMixin):
-            diagram: Annotated[str, Blob(".mmd")] = Field(...)
-
-        model.materialize_blobs(Path("/tmp"))
-        path = model.get_blob_path("diagram")
-    """
-
-    _blob_paths: dict[str, Path] = PrivateAttr(default_factory=dict)
-
-    def materialize_blobs(self, output_dir: Path) -> BlobSyncMixin:
-        """Write all Blob fields to files in *output_dir*.
-
-        Creates *output_dir* if it does not exist.  Writes each
-        Blob-annotated field to ``{output_dir}/{field_name}{extension}``.
-        Stores the resulting paths in ``_blob_paths``.
-
-        Returns *self* for chaining.
-        """
-        output_dir = Path(output_dir)
-        output_dir.mkdir(parents=True, exist_ok=True)
-
-        blob_fields = get_blob_fields(type(self))
-        for field_name, extension in blob_fields.items():
-            value = getattr(self, field_name)
-            path = output_dir / f"{field_name}{extension}"
-            path.write_text(str(value))
-            # Use object.__setattr__ to bypass Pydantic's private attribute
-            # handling; PrivateAttr is already excluded from serialization.
-            self._blob_paths[field_name] = path
-
-        return self
-
-    def get_blob_path(self, field: str) -> Path | None:
-        """Return the path where the blob for *field* was materialized.
-
-        Returns ``None`` if the field has not been materialized or is
-        not a Blob field.
-        """
-        return self._blob_paths.get(field)
-
-
-class RulePassed(BaseModel):
-    """The judge's verdict that the data satisfies one rule."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    rule: str = Field(..., min_length=1, description="The rule text, copied exactly")
-    reasoning: str = Field(
-        ...,
-        min_length=1,
-        description=(
-            "Why the evidence supports the verdict. This is the judge's own argument, kept apart from the quote."
-        ),
-    )
-    verdict: Literal["pass"] = Field(description="The data satisfies the rule")
-    evidence: str = Field(
-        ...,
-        min_length=1,
-        description="The exact quote from the data that shows the rule holds",
-    )
-
-
-class RuleFailed(BaseModel):
-    """The judge's verdict that the data does not satisfy one rule."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    rule: str = Field(..., min_length=1, description="The rule text, copied exactly")
-    reasoning: str = Field(
-        ...,
-        min_length=1,
-        description=(
-            "Why the evidence supports the verdict. This is the judge's own argument, kept apart from the quote."
-        ),
-    )
-    verdict: Literal["fail"] = Field(description="The data does not satisfy the rule")
-    evidence: str = Field(
-        ...,
-        min_length=1,
-        description="The exact quote from the data that shows it violates the rule",
-    )
-
-
-type RuleVerdict = Annotated[RulePassed | RuleFailed, Field(discriminator="verdict")]
-
-
-class RuleVerdicts(BaseModel):
-    """The judge's verdicts, one per rule, in the order the rules were given."""
-
-    verdicts: list[RuleVerdict] = Field(..., description="One verdict per rule, in order")
-
-
-def _is_actionable_failure(verdict: RulePassed | RuleFailed) -> bool:
-    """A failure is a typed verdict; nothing is inferred from its prose."""
-    return isinstance(verdict, RuleFailed)
-
-
-class FieldRules(NamedTuple):
-    """The validation rules declared on one field."""
-
-    field_name: str
-    rules: list[str]
 
 
 class LLMValidated(Renderable):
@@ -300,7 +175,7 @@ class LLMValidated(Renderable):
 
         verdicts = self._judge_rules(self._judge_payload(), rules)
 
-        failures = [verdict for verdict in verdicts.verdicts if _is_actionable_failure(verdict)]
+        failures = verdicts.failures()
         if failures:
             raise ValidationError(
                 "; ".join(f"[{verdict.rule}] {verdict.reasoning} Evidence: {verdict.evidence}" for verdict in failures)
@@ -323,7 +198,7 @@ class LLMValidated(Renderable):
         silently unvalidated — so a test that supplies its own judge overrides
         this method rather than turning validation off.
         """
-        config = Config(Path(__file__).parent.parent / "config.json")
+        config = Config(Path(__file__).parent.parent.parent / "config.json")
 
         prompt = f"Data:\n{data}\n\nRules:\n"
         for i, rule in enumerate(rules, 1):

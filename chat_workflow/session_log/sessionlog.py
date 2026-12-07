@@ -1,12 +1,4 @@
-"""The session's transcript: one message log and the call tree over it.
-
-A session records every step invocation as a call frame, so the log can be
-read as a tree of calls rather than one undifferentiated conversation. An
-atomic call also owns a message slice; a composite's own turns are the gaps
-between the calls it made.
-"""
-
-# lucidlint: ignore-file class-module the call tree, its slices and the log are one record model
+"""SessionLog: accumulates session state across the entire workflow run."""
 
 from __future__ import annotations
 
@@ -17,51 +9,11 @@ from typing import TYPE_CHECKING, Any
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.usage import RunUsage
 
+from .stepcall import StepCall
+from .transcriptsegment import TranscriptSegment
+
 if TYPE_CHECKING:
-    from .workflow_step import WorkflowStep
-
-__all__ = ["SessionLog", "StepCall", "TranscriptSegment"]
-
-
-@dataclass
-class StepCall:
-    """One step invocation in the session's call tree.
-
-    Every step — atomic or composite — is a call: its name, the inputs it was
-    given, the result it returned, and the calls it made. ``depth`` places it
-    in the tree; the depth-0 call is the session's root and owns its result.
-    ``start``/``end`` locate the call in the message list; the messages inside
-    that span which no child owns are the call's own turns.
-    """
-
-    step: str | None = None
-    inputs: dict[str, Any] | None = None
-    output: Any = None
-    chat: bool = True
-    depth: int = 0
-    parent: int | None = None
-    start: int = 0
-    end: int = 0
-    prompt: str | None = None
-    # A file step writes its target before validating it. The path is kept even
-    # when validation fails, so a rejected file is preserved for diagnosis.
-    files: tuple[Path, ...] = ()
-    children: list[int] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
-class TranscriptSegment:
-    """The message slice an atomic step's conversation occupies.
-
-    The call frame (:class:`StepCall`) carries the name, inputs and output;
-    this record only locates the slice and says whether the step had a user.
-    ``call`` is the frame's index in :attr:`SessionLog.calls`.
-    """
-
-    start: int
-    end: int
-    chat: bool = True
-    call: int | None = None
+    from ..workflow_step import WorkflowStep
 
 
 @dataclass

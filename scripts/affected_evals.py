@@ -1,17 +1,7 @@
 #!/usr/bin/env python3
-"""Find eval files affected by source changes, using the code-review-graph DB.
+"""Find the eval files affected by source changes, using the code-review-graph DB."""
 
-Uses transitive dependency tracking via BFS on the graph's IMPORTS_FROM
-edges so that changing a deeply imported module (e.g. ``llm_interaction.py``)
-correctly triggers evals that depend on it through intermediate modules.
-
-Usage:
-    python scripts/affected_evals.py                      # diff against origin/main
-    python scripts/affected_evals.py --git-base HEAD      # no changes -> empty
-    python scripts/affected_evals.py --git-base HEAD~5    # last 5 commits
-    python scripts/affected_evals.py --list               # show full dep map
-    python scripts/affected_evals.py --verbose            # human-readable output
-"""
+from __future__ import annotations
 
 import argparse
 import ast
@@ -22,17 +12,25 @@ import sys
 from collections import deque
 from pathlib import Path
 
-
-class DependencyMap(dict[str, set[str]]):
-    """Eval file relative path -> the source files it transitively imports."""
+type DependencyMap = dict[str, set[str]]
 
 
-class ProjectLayout:
-    """Where the checkout, its graph DB and the eval suite live."""
+class AffectedEvals:
+    """The checkout layout and the eval dependency map built from the graph.
 
-    ROOT = Path(__file__).resolve().parent.parent
-    GRAPH_DB = ROOT / ".code-review-graph" / "graph.db"
-    EVAL_DIR = ROOT / "tests" / "evals"
+    Uses transitive dependency tracking via BFS on the graph's IMPORTS_FROM
+    edges so that changing a deeply imported module (e.g. ``llm_interaction.py``)
+    correctly triggers evals that depend on it through intermediate modules.
+
+    Usage::
+
+        python scripts/affected_evals.py                      # origin/main
+        python scripts/affected_evals.py --git-base HEAD      # no changes
+        python scripts/affected_evals.py --git-base HEAD~5    # last 5 commits
+        python scripts/affected_evals.py --list               # full dep map
+        python scripts/affected_evals.py --verbose            # readable output
+    """
+
     # Files whose changes trigger ALL evals (they're imported by everything).
     UNIVERSAL_DEPS = {
         "tests/evals/helpers.py",
@@ -41,182 +39,187 @@ class ProjectLayout:
         "tests/evals/__init__.py",
     }
 
+    def __init__(self) -> None:
+        self.root: Path = Path(__file__).resolve().parent.parent
+        self.graph_db: Path = self.root / ".code-review-graph" / "graph.db"
+        self.eval_dir: Path = self.root / "tests" / "evals"
+        self.changed: list[str] = []
+        self.dep_map: DependencyMap = {}
 
-def get_changed_files(git_base: str) -> list[str]:
-    """Get list of changed file paths (relative to project root) since *git_base*."""
-    result = subprocess.run(
-        ["git", "diff", "--name-only", git_base],
-        capture_output=True, text=True, cwd=ProjectLayout.ROOT,
-    )
-    if result.returncode != 0:
-        print(f"Error: git diff failed: {result.stderr.strip()}", file=sys.stderr)
-        sys.exit(1)
-    return [f for f in result.stdout.strip().split("\n") if f]
-
-
-def get_all_eval_files() -> list[Path]:
-    """Return all ``test_*.py`` files in the evals directory tree."""
-    return sorted(ProjectLayout.EVAL_DIR.rglob("test_*.py"))
-
-
-def _file_for_qualified(cursor, qualified: str) -> str | None:
-    """Return the file path for a qualified node name, or None."""
-    cursor.execute(
-        "SELECT file_path FROM nodes WHERE qualified_name = ? LIMIT 1",
-        (qualified,),
-    )
-    row = cursor.fetchone()
-    return row[0] if row else None
-
-
-def get_transitive_dep_map() -> DependencyMap:
-    """Build ``{eval_relpath: set(source_relpaths)}`` via BFS on the graph.
-
-    For each eval file, follows ``IMPORTS_FROM`` edges transitively so
-    that a change to ``llm_interaction.py`` triggers evals that import
-    ``workflow_step.py`` (which imports ``llm_interaction.py``).
-    """
-    if not ProjectLayout.GRAPH_DB.exists():
-        return _fallback_ast_deps()
-
-    conn = sqlite3.connect(str(ProjectLayout.GRAPH_DB))
-    cursor = conn.cursor()
-
-    # Find all eval test files known to the graph
-    cursor.execute(
-        "SELECT DISTINCT file_path FROM nodes "
-        "WHERE file_path LIKE '%tests/evals/%test_%' AND kind = 'Test'"
-    )
-    eval_paths = {row[0] for row in cursor.fetchall()}
-
-    dep_map = DependencyMap()
-
-    for eval_path in sorted(eval_paths):
-        rel = os.path.relpath(eval_path, str(ProjectLayout.ROOT))
-
-        # BFS from every node in this eval file
-        cursor.execute(
-            "SELECT qualified_name FROM nodes WHERE file_path = ?",
-            (eval_path,),
+    def changed_files(self, git_base: str) -> list[str]:
+        """Record and return the changed paths since *git_base*."""
+        result = subprocess.run(
+            ["git", "diff", "--name-only", git_base],
+            capture_output=True, text=True, cwd=self.root,
         )
-        queue: deque[str] = deque()
-        for (qn,) in cursor.fetchall():
-            if qn:
-                queue.append(qn)
+        if result.returncode != 0:
+            print(f"Error: git diff failed: {result.stderr.strip()}", file=sys.stderr)
+            sys.exit(1)
+        self.changed = [f for f in result.stdout.strip().split("\n") if f]
+        return self.changed
 
-        visited: set[str] = set()
-        sources: set[str] = set()
+    def all_eval_files(self) -> list[Path]:
+        """Return all ``test_*.py`` files in the evals directory tree."""
+        return sorted(self.eval_dir.rglob("test_*.py"))
 
-        while queue:
-            current = queue.popleft()
-            if current in visited:
-                continue
-            visited.add(current)
+    @staticmethod
+    def _file_for_qualified(cursor: sqlite3.Cursor, qualified: str) -> str | None:
+        """Return the file path for a qualified node name, or None."""
+        cursor.execute(
+            "SELECT file_path FROM nodes WHERE qualified_name = ? LIMIT 1",
+            (qualified,),
+        )
+        row = cursor.fetchone()
+        return row[0] if row else None
 
-            # Follow IMPORTS_FROM edges outward
+    def transitive_dep_map(self) -> DependencyMap:
+        """Build ``{eval_relpath: set(source_relpaths)}`` and keep it on self.
+
+        For each eval file, follows ``IMPORTS_FROM`` edges transitively so
+        that a change to ``llm_interaction.py`` triggers evals that import
+        ``workflow_step.py`` (which imports ``llm_interaction.py``).
+        """
+        self.dep_map = (
+            self._from_graph() if self.graph_db.exists() else self._fallback_ast_deps()
+        )
+        return self.dep_map
+
+    def _from_graph(self) -> DependencyMap:
+        """Walk the graph's IMPORTS_FROM edges from every eval file's nodes."""
+        conn = sqlite3.connect(str(self.graph_db))
+        cursor = conn.cursor()
+
+        # Find all eval test files known to the graph
+        cursor.execute(
+            "SELECT DISTINCT file_path FROM nodes "
+            "WHERE file_path LIKE '%tests/evals/%test_%' AND kind = 'Test'"
+        )
+        eval_paths = {row[0] for row in cursor.fetchall()}
+
+        dep_map: DependencyMap = {}
+
+        for eval_path in sorted(eval_paths):
+            rel = os.path.relpath(eval_path, str(self.root))
+
+            # BFS from every node in this eval file
             cursor.execute(
-                "SELECT DISTINCT e.target_qualified FROM edges e "
-                "WHERE e.source_qualified = ? AND e.kind = 'IMPORTS_FROM'",
-                (current,),
+                "SELECT qualified_name FROM nodes WHERE file_path = ?",
+                (eval_path,),
             )
-            for (target,) in cursor.fetchall():
-                if target not in visited:
-                    queue.append(target)
-                target_file = _file_for_qualified(cursor, target)
-                if target_file:
-                    target_rel = os.path.relpath(target_file, str(ProjectLayout.ROOT))
-                    sources.add(target_rel)
+            queue: deque[str] = deque()
+            for (qn,) in cursor.fetchall():
+                if qn:
+                    queue.append(qn)
 
-        if sources:
-            dep_map[rel] = sources
-
-    conn.close()
-    return dep_map
-
-
-def _fallback_ast_deps() -> DependencyMap:
-    """Fallback: parse import statements from eval files (no graph DB)."""
-    dep_map = DependencyMap()
-    for ef in get_all_eval_files():
-        rel = os.path.relpath(str(ef), str(ProjectLayout.ROOT))
-        try:
-            tree = ast.parse(ef.read_text())
+            visited: set[str] = set()
             sources: set[str] = set()
-            for node in ast.walk(tree):
-                if isinstance(node, ast.Import):
-                    for alias in node.names:
-                        sources.add(alias.name.replace(".", "/"))
-                elif isinstance(node, ast.ImportFrom) and node.module:
-                    sources.add(node.module.replace(".", "/"))
+
+            while queue:
+                current = queue.popleft()
+                if current in visited:
+                    continue
+                visited.add(current)
+
+                # Follow IMPORTS_FROM edges outward
+                cursor.execute(
+                    "SELECT DISTINCT e.target_qualified FROM edges e "
+                    "WHERE e.source_qualified = ? AND e.kind = 'IMPORTS_FROM'",
+                    (current,),
+                )
+                for (target,) in cursor.fetchall():
+                    if target not in visited:
+                        queue.append(target)
+                    target_file = self._file_for_qualified(cursor, target)
+                    if target_file:
+                        target_rel = os.path.relpath(target_file, str(self.root))
+                        sources.add(target_rel)
+
             if sources:
                 dep_map[rel] = sources
-        except SyntaxError as exc:
-            print(f"skipping unparsable {ef}: {exc}", file=sys.stderr)
-            continue
-    return dep_map
 
+        conn.close()
+        return dep_map
 
-def find_affected_evals(
-    changed_files: list[str],
-    dep_map: DependencyMap,
-) -> list[str]:
-    """Return sorted list of eval file paths affected by *changed_files*.
+    def _fallback_ast_deps(self) -> DependencyMap:
+        """Fallback: parse import statements from eval files (no graph DB)."""
+        dep_map: DependencyMap = {}
+        for ef in self.all_eval_files():
+            rel = os.path.relpath(str(ef), str(self.root))
+            try:
+                tree = ast.parse(ef.read_text())
+                sources: set[str] = set()
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        for alias in node.names:
+                            sources.add(alias.name.replace(".", "/"))
+                    elif isinstance(node, ast.ImportFrom) and node.module:
+                        sources.add(node.module.replace(".", "/"))
+                if sources:
+                    dep_map[rel] = sources
+            except SyntaxError as exc:
+                print(f"skipping unparsable {ef}: {exc}", file=sys.stderr)
+                continue
+        return dep_map
 
-    An eval is affected if any of its transitive source dependencies
-    matches a changed file, or if the eval file itself was changed.
-    Universal deps (helpers.py, conftest.py) always trigger all evals.
-    """
-    if not changed_files:
-        return []
+    def find_affected(self) -> list[str]:
+        """Return sorted eval paths affected by the recorded changed files.
 
-    # Collect all eval paths once
-    all_evals = sorted(dep_map.keys())
+        An eval is affected if any of its transitive source dependencies
+        matches a changed file, or if the eval file itself was changed.
+        Universal deps (helpers.py, conftest.py) always trigger all evals.
+        """
+        changed_files = self.changed
+        if not changed_files:
+            return []
 
-    # Check universal deps first
-    for cf in changed_files:
-        if cf in ProjectLayout.UNIVERSAL_DEPS or cf.startswith("tests/evals/"):
-            return all_evals
+        # Collect all eval paths once
+        all_evals = sorted(self.dep_map.keys())
 
-    affected: set[str] = set()
+        # Check universal deps first
+        for cf in changed_files:
+            if cf in self.UNIVERSAL_DEPS or cf.startswith("tests/evals/"):
+                return all_evals
 
-    # If an eval file itself changed, always include it
-    for cf in changed_files:
-        for ev in all_evals:
-            if cf == ev:
-                affected.add(ev)
+        affected: set[str] = set()
 
-    # Check transitive dependency matches
-    for cf in changed_files:
-        for eval_path, sources in dep_map.items():
-            if eval_path in affected:
-                continue  # already included
-            for src in sources:
-                if cf == src or cf.startswith(src.rstrip(".py").rsplit("/", 1)[0] + "/"):
-                    affected.add(eval_path)
-                    break
+        # If an eval file itself changed, always include it
+        for cf in changed_files:
+            for ev in all_evals:
+                if cf == ev:
+                    affected.add(ev)
 
-    return sorted(affected)
+        # Check transitive dependency matches
+        for cf in changed_files:
+            for eval_path, sources in self.dep_map.items():
+                if eval_path in affected:
+                    continue  # already included
+                for src in sources:
+                    if cf == src or cf.startswith(src.rstrip(".py").rsplit("/", 1)[0] + "/"):
+                        affected.add(eval_path)
+                        break
 
+        return sorted(affected)
 
-def show_dependency_map(dep_map: DependencyMap) -> None:
-    """Pretty-print the transitive dependency map."""
-    for eval_path in sorted(dep_map):
-        sources = dep_map[eval_path]
-        print(f"{eval_path}")
-        for src in sorted(sources):
-            print(f"  <- {src}")
+    def show_dependency_map(self) -> None:
+        """Pretty-print the transitive dependency map."""
+        for eval_path in sorted(self.dep_map):
+            sources = self.dep_map[eval_path]
+            print(f"{eval_path}")
+            for src in sorted(sources):
+                print(f"  <- {src}")
+            print()
+
+    @staticmethod
+    def _print_items(label: str, items: list[str]) -> None:
+        """Print a labelled list with its item count, then a blank line."""
+        print(f"{label} ({len(items)}):")
+        for item in items:
+            print(f"  {item}")
         print()
 
 
-def _print_items(label: str, items: list[str]) -> None:
-    """Print a labelled list with its item count, then a blank line."""
-    print(f"{label} ({len(items)}):")
-    for item in items:
-        print(f"  {item}")
-    print()
-
-
 def main():
+    """Find the evals affected by changes since a git ref and print them."""
     parser = argparse.ArgumentParser(
         description="Find eval files affected by source changes (via code-review-graph)"
     )
@@ -228,18 +231,19 @@ def main():
     parser.add_argument("--list", action="store_true", help="Show full dependency map")
     args = parser.parse_args()
 
+    finder = AffectedEvals()
+    finder.transitive_dep_map()
+
     if args.list:
-        dep_map = get_transitive_dep_map()
-        show_dependency_map(dep_map)
+        finder.show_dependency_map()
         return
 
-    changed_files = get_changed_files(args.git_base)
-    dep_map = get_transitive_dep_map()
+    changed_files = finder.changed_files(args.git_base)
 
     if args.verbose:
-        _print_items("Changed files", changed_files)
+        finder._print_items("Changed files", changed_files)
 
-    affected = find_affected_evals(changed_files, dep_map)
+    affected = finder.find_affected()
 
     if not args.verbose:
         if affected:
@@ -247,7 +251,7 @@ def main():
         return
 
     if affected:
-        _print_items("Affected evals", affected)
+        finder._print_items("Affected evals", affected)
     else:
         print("No evals affected by current changes.")
 

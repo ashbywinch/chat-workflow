@@ -20,18 +20,18 @@ Chat Workflow is a Python library that enables LLM workflow authors to generate 
 | `chat_workflow/decorators.py` | `@workflow_step`/`@composite_workflow_step` decorators |
 | `chat_workflow/workflow_step.py` | `WorkflowStep` — drives a single workflow step turn loop |
 | `chat_workflow/session.py` | `Session` — runtime context (IO, state, config) |
-| `chat_workflow/session_log.py` | `SessionLog` — accumulated session state |
+| `chat_workflow/session_log/` | `SessionLog` — accumulated session state, one file per record |
 | `chat_workflow/debug.py` | `StreamingDebug` — real-time LLM tracing |
 | `chat_workflow/conversation.py` | `Conversation.send()` — multi-provider LLM client via PydanticAI |
 | `chat_workflow/config.py` | Singleton `Config()` — reads `config.json` for provider/model/timeout |
 | `chat_workflow/exceptions/` | Custom exception hierarchy, one file per class |
 | `chat_workflow_cli/cli.py` | CLI with automatic workflow discovery |
-| `chat_workflow/session_logging.py` | Session logging to disk |
+| `chat_workflow/session_logging/` | Session logging to disk |
 | `chat_workflow/stepprompt.py` | Prompt formatting: `StepPrompt` with `types_section()`, `inputs_section()`, `output_section()`, `docstring()` |
 | `chat_workflow/signature.py` | Type introspection: `Signature` resolves hints and `Annotated` descriptions |
 | `chat_workflow/__init__.py` | Public API exports |
 | `chat_workflow/annotations/` | One file per annotation class (`Blob`, `Projection`, `Validation`, `UserLabel`, `UserLabels`) |
-| `chat_workflow/mixins.py` | BlobSyncMixin and LLMValidated mixins |
+| `chat_workflow/mixins/` | BlobSyncMixin and LLMValidated mixins, one file per class |
 | `workflows/workflow/component.py` | `Component` — orchestrator with 4-phase `create()` |
 | `workflows/workflow/component_spec.py` | `ComponentSpec` — interface from WorkflowSpec to Component |
 | `workflows/workflow/component_source_code.py` | `ComponentSourceCode` — stateless code executor |

@@ -52,13 +52,13 @@ layering change updates the test in the same commit.
 |---|---|---|
 | `Config` | `chat_workflow/config.py` | Reads `config.json`; resolves provider/model/api key env/api base |
 | `Session` | `chat_workflow/session.py` | One conversation: IO, its own PydanticAI transcript, config, its turn budget, optional parent/children, `active`; `run(step)` runs a step under the budget and active flag; `spawn` creates a clean child that shares the budget |
-| `SessionLog` | `chat_workflow/session_log.py` | The run's record: the message list, the `StepCall` tree (every atomic and composite call with its inputs, output and children), and the message slice each atomic call owns. The depth-0 call's output is `final_result` |
+| `SessionLog` | `chat_workflow/session_log/` | The run's record: the message list, the `StepCall` tree (every atomic and composite call with its inputs, output and children), and the message slice each atomic call owns. The depth-0 call's output is `final_result` |
 | `WorkflowStep` | `chat_workflow/workflow_step.py` | One turn loop over a `Conversation`: intent, the session turn budget, the last-turn shape |
 | `Conversation` | `chat_workflow/conversation.py` | The one model call: transcript, answer tool, transport/unusable/output budgets |
 | `CompositeWorkflowStep` | `chat_workflow/decorators.py` | Calls atomic and composite children with the same `Session` |
 | `AgentResponse` / `AgentIntent` | `chat_workflow/models.py` | A discriminated union: continue, success + value, or failure; the answer is a tool call |
-| `LLMValidated` | `chat_workflow/mixins.py` | Runs `Validation(...)` rules through the model |
-| `BlobSyncMixin` | `chat_workflow/mixins.py` | Materialises annotated fields to files after success |
+| `LLMValidated` | `chat_workflow/mixins/llmvalidated.py` | Runs `Validation(...)` rules through the model |
+| `BlobSyncMixin` | `chat_workflow/mixins/blobsyncmixin.py` | Materialises annotated fields to files after success |
 | `Component` | `workflows/workflow/component.py` | The generated component: a class with a Pydantic model and workflow steps |
 | `ComponentSourceCode` | `workflows/workflow/component_source_code.py` | The generated Python source for a component |
 | `WorkflowSpec` | `workflows/workflow/workflow_spec.py` | The workflow spec: name, analysis, diagram, inputs, outputs, and component specs |
