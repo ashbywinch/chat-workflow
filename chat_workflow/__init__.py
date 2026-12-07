@@ -48,9 +48,6 @@ from .turn_budget import TurnBudget
 from .workflow_step import WorkflowStep
 from .workflow_step_config import WorkflowStepConfig
 
-build_model = ProviderCatalog.build_model
-list_available_providers = ProviderCatalog.list_available
-
 __all__ = [
     "APIKeyError",
     "AgentAnswer",
@@ -94,12 +91,11 @@ __all__ = [
     "TurnResult",
     "UserLabel",
     "Validation",
+    "ProviderCatalog",
     "ValidationError",
     "Yes",
     "workflow_step",
-    "build_model",
     "composite_workflow_step",
     "generate_class",
-    "list_available_providers",
     "verify_code",
 ]
