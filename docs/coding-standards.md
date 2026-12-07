@@ -375,23 +375,27 @@ without a check is a wish:
 
 ## Project conventions
 
-### Prefer flat module structure
+### One class per module
 
-Keep modules flat in the `chat_workflow/` directory rather than nesting
-them in subdirectories. Deep nesting hides information and makes imports
-harder to follow.
+A module holds one concern, and a concern is a named class. A module carries
+one public class and is named after it; a family of classes becomes a package
+with one file per class, re-exported from `__init__.py`:
 
-- `metadata.py` not `utils/introspection.py`
-- `prompt_builder.py` not `prompt/prompt_builder.py`
+- `providercatalog.py` holds `ProviderCatalog`.
+- `exceptions/` holds one file per exception class, re-exported from
+  `exceptions/__init__.py`.
+
+A module of free functions folds them into the class that owns the state they
+read; a command script keeps a thin `main()` beside its class.
 
 ### Single responsibility
 
 Each module has one reason to change:
 
-- `prompt_builder.py` owns prompt formatting (docstring rendering, the
-  Types, Inputs and Output sections)
-- `metadata.py` owns type introspection (type formatting, return-type
-  resolution, parameter inspection)
+- `stepprompt.py` owns prompt formatting (docstring rendering, the Types,
+  Inputs and Output sections)
+- `signature.py` owns type introspection (type formatting, parameter
+  inspection)
 - `workflow_step.py` owns conversation orchestration (turn management,
   LLM calling, intent handling)
 - `conversation.py` owns the LLM provider abstraction
