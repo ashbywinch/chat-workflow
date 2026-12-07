@@ -27,376 +27,30 @@ from __future__ import annotations
 import asyncio
 import json
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 from functools import wraps
-from http import HTTPStatus
-from typing import Any, ClassVar, Generic, TypeVar, cast, override
+from typing import Any, ClassVar, Generic, cast
 
-import pydantic_ai
 from pydantic import ValidationError
-from pydantic_ai import Agent, AgentRunResult, RetryModelRequest, ToolFailed
-from pydantic_ai.capabilities import AbstractCapability
-from pydantic_ai.exceptions import ModelAPIError, ModelHTTPError, UnexpectedModelBehavior
-from pydantic_ai.messages import (
-    ModelMessage,
-    ModelRequest,
-    ModelResponse,
-    SystemPromptPart,
-    TextPart,
-    ToolCallPart,
-    UserPromptPart,
-)
-from pydantic_ai.models import Model, ModelRequestContext
+from pydantic_ai import Agent, AgentRunResult, ToolFailed
+from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior
+from pydantic_ai.messages import ModelMessage, ModelRequest, SystemPromptPart, UserPromptPart
+from pydantic_ai.models import Model
 from pydantic_ai.output import ToolOutput
 from pydantic_ai.settings import ModelSettings
-from pydantic_ai.tools import RunContext
-from pydantic_ai.usage import RunUsage, UsageLimits
-
-from .exceptions import MaxRetriesExceededError
-from .models import AgentAnswer, FinalAnswer, FrameworkMessage, as_final, as_turn
-from .providercatalog import ProviderCatalog, ProviderType
-from .turn_budget import TurnBudget
-
-T = TypeVar("T")
-
-# The gateway answers "I could not get a response from the provider" with an
-# HTTP 400 and its own code (measured: 2005), not a 5xx. The request is sound;
-# the upstream failed, so the call is transport-retried like a 503. A 400 with
-# any other body is the request's fault and is raised unchanged.
-_UPSTREAM_FAILURE_CODES = frozenset({2005})
-
-
-def _is_malformed_response(exc: ModelAPIError) -> bool:
-    """The provider returned a body that is not the JSON it promised.
-
-    A gateway error page or a truncated body arrives as a decode failure after
-    a successful HTTP status, so the SDK's status-based retry does not fire.
-    Resending is safe: the request never reached the model.
-    """
-    return isinstance(exc.__cause__, json.JSONDecodeError) or ("failed to decode response as json" in str(exc).lower())
-
-
-def _is_upstream_failure(exc: ModelHTTPError) -> bool:
-    """Whether a rejected request is really the gateway's upstream failing."""
-    if exc.status_code != HTTPStatus.BAD_REQUEST:
-        return False
-    failure_text = "failed to get response from provider"
-    body = exc.body
-    entries = body if isinstance(body, list) else [body]
-    for entry in entries:
-        if isinstance(entry, dict):
-            if entry.get("code") in _UPSTREAM_FAILURE_CODES:
-                return True
-            if failure_text in str(entry.get("message", "")).lower():
-                return True
-        elif failure_text in str(entry).lower():
-            return True
-    return False
-
-
-# The library starts the runs, so the library owns the output: PydanticAI's
-# first-run banner is for a person wiring an agent by hand, not for a workflow
-# CLI or a server's logs. (The documented switch, set once before any run;
-# `setattr` because the flag reads as a module constant to a checker.)
-def _disable_banner() -> None:
-    enabled = False
-    setattr(pydantic_ai, "BANNER_ENABLED", enabled)  # noqa: B010 — a module constant to the checker
-
-
-_disable_banner()
-
-
-@dataclass(frozen=True)
-class Resend:
-    """A response that was replaced because it carried nothing usable.
-
-    Not a turn and not a correction: it never reaches the transcript or the
-    model. It is kept so a diagnosis can tell "the model said nothing twice"
-    from "the model answered once, badly".
-    """
-
-    cause: str
-    finish_reason: str | None
-
-
-@dataclass(frozen=True)
-class ModelTurn(Generic[T]):
-    """One exchange with the model, validated to *T*.
-
-    ``messages`` are the messages this run produced (the prompt, the model's
-    responses, every tool call and return, every retry prompt). The
-    conversation appends them to its history; a caller that stores a transcript
-    stores these, not a rendering of them.
-    """
-
-    output: T
-    messages: list[ModelMessage]
-    usage: RunUsage
-    resends: tuple[Resend, ...] = ()
-
-
-class _SessionBudget(AbstractCapability[Any]):
-    """Charge one session turn for every model request.
-
-    The session budget is the only limit: a tool round or an output retry is a
-    request like any other, so a model that never concludes ends when the
-    session's turns are spent.
-    """
-
-    def __init__(self, budget: TurnBudget) -> None:
-        self._budget: TurnBudget = budget
-
-    @override
-    async def before_model_request(
-        self,
-        ctx: RunContext[Any],
-        request_context: ModelRequestContext,
-    ) -> ModelRequestContext:
-        self._budget.take()
-        return request_context
-
-
-class _ResendUnusable(AbstractCapability[Any]):
-    """Replace a response that has no usable content, invisibly.
-
-    A provider occasionally answers with thinking only, or stops at the token
-    limit before emitting anything. There is nothing to correct and no content
-    to keep, so the same request is attempted again: ``RetryModelRequest``
-    stays on the same step, adds nothing to the history, and the model never
-    learns that an earlier attempt happened.
-
-    One resend is allowed per request step (the attempt number starts at 1), so
-    a long tool-using turn gets the same protection on every step rather than
-    spending the budget on the first.
-    """
-
-    def __init__(self, max_resends: int) -> None:
-        self._max_resends: int = max_resends
-        self.resends: list[Resend] = []
-
-    @override
-    async def after_model_request(
-        self,
-        ctx: RunContext[Any],
-        *,
-        request_context: ModelRequestContext,
-        response: ModelResponse,
-    ) -> ModelResponse:
-        if self._max_resends <= 0 or request_context.attempt > self._max_resends:
-            return response
-        if _has_usable_content(response):
-            return response
-        self.resends.append(Resend(cause=_unusable_cause(response), finish_reason=response.finish_reason))
-        raise RetryModelRequest()
-
-
-def _has_usable_content(response: ModelResponse) -> bool:
-    """True when the response carries text or a tool call that was not cut off.
-
-    A thinking-only response is not an answer, and a blank text part carries
-    nothing a validator could accept. A response stopped at the token limit is
-    not an answer either, even when text precedes the cut: the structured
-    output is incomplete, so there is nothing to correct — only a fresh sample
-    to take. Anything else the model wrote — even a wrong answer — is usable:
-    that is the output retry's job, not this one's.
-    """
-    if response.finish_reason == "length":
-        return False
-    calls = [part for part in response.parts if isinstance(part, ToolCallPart)]
-    if calls:
-        # A call whose arguments are not JSON is an encoding failure, not an
-        # answer: measured as `{"response":Got it — a…}` from an endpoint
-        # that treats the tool schema as a hint. Correcting it is not the
-        # model's job; the same request is sampled again.
-        return all(_arguments_are_object(part) for part in calls)
-    text = "".join(part.content for part in response.parts if isinstance(part, TextPart))
-    # A stall emits the opening token and then whitespace to the token limit
-    # (measured on the gateway: `{"response":` followed by 5,392 lines of
-    # newlines). It is no answer, however long the response is.
-    negligible = 0.05
-    visible = len(text.strip())
-    return visible > 0 and visible >= len(text) * negligible
-
-
-def _arguments_are_object(part: ToolCallPart) -> bool:
-    """Whether a tool call's arguments are an object, not raw model prose.
-
-    A tool's arguments are always an object, so anything else — a list, a
-    number, unparseable text — is not a call the schema could have produced.
-    """
-    args = part.args
-    if isinstance(args, dict):
-        return True
-    if not isinstance(args, str):
-        return True
-    try:
-        return isinstance(json.loads(args), dict)
-    except ValueError:
-        return False
-
-
-def _unusable_cause(response: ModelResponse) -> str:
-    if response.finish_reason == "length":
-        return "token limit reached before the answer finished"
-    if any(isinstance(part, ToolCallPart) and not _arguments_are_object(part) for part in response.parts):
-        return "tool arguments were not JSON"
-    text = "".join(part.content for part in response.parts if isinstance(part, TextPart))
-    negligible = 0.05
-    if text and len(text.strip()) < len(text) * negligible:
-        return "whitespace instead of an answer"
-    if any(isinstance(part, TextPart) for part in response.parts):
-        return "blank response"
-    return "thinking only, no output"
-
-
-def _failed_as_result(tool: Callable[..., Any]) -> Callable[..., Any]:
-    """A tool that raises returns a failure the model can read.
-
-    The model adapts in the same run; a raised exception would end the turn
-    and tell it nothing. A tool that fails is a result, not a retry — the
-    retry budget is for a call the model got wrong.
-    """
-
-    @wraps(tool)
-    def wrapper(*args: Any, **kwargs: Any) -> Any:
-        # Evidence for the blind catch: the contract of a step's tool is "return
-        # an answer or fail"; PydanticAI turns ToolFailed into a result the model
-        # reads, while any other exception ends the turn with nothing to read.
-        # A caller's tool may raise anything (an SDK error, a KeyError from its
-        # own data), so no narrower set can be named.
-        try:
-            return tool(*args, **kwargs)
-        except ToolFailed:
-            # a tool that raised ToolFailed itself already says what failed
-            raise
-        # lucidlint: ignore broad-except a step's tool may raise anything; the model reads it as a failure result
-        except Exception as exc:  # noqa: BLE001 — any failure is the tool's answer
-            raise ToolFailed(f"{type(exc).__name__}: {exc}") from exc
-
-    return wrapper
-
-
-class _ProviderLog:
-    """Which upstream endpoint answered, recorded for the failure message.
-
-    The gateway names its own upstream in ``cf-aig-provider`` — on the house
-    route that is always ``openrouter``, which says nothing about who actually
-    answered. OpenRouter puts the serving endpoint in the response body's
-    ``provider``, and its generation id in ``id`` (the id also answers at
-    ``/api/v1/generation``). The endpoints behind one model differ: some enforce
-    the request's tool schema, some treat it as a hint, so the log records both.
-    Attaching is best-effort: a model without an httpx client records nothing.
-    """
-
-    def __init__(self) -> None:
-        self.provider: str | None = None
-        self.model: str | None = None
-        self.generation: str | None = None
-
-    @classmethod
-    def attach(cls, model: Model) -> _ProviderLog:
-        log = cls()
-
-        async def record(response: Any) -> None:
-            log.provider = response.headers.get("cf-aig-provider")
-            log.model = response.headers.get("cf-aig-model")
-            try:
-                # The body is buffered (requests are not streamed), so reading
-                # it here does not consume what the transport reads next.
-                await response.aread()
-                body = response.json()
-            # lucidlint: ignore broad-except a provider log must never break the call
-            except Exception:  # noqa: BLE001 — a log must never break a call
-                return
-            if isinstance(body, dict):
-                log.provider = body.get("provider") or log.provider
-                log.model = body.get("model") or log.model
-                log.generation = body.get("id") or log.generation
-
-        client = getattr(model, "client", None)
-        http = getattr(client, "_client", None)
-        hooks = getattr(http, "event_hooks", None)
-        if isinstance(hooks, dict) and isinstance(hooks.get("response"), list):
-            hooks["response"].append(record)
-        return log
-
-    def suffix(self) -> str:
-        """`` (served by X, model Y)``, or nothing when nothing was recorded."""
-        if not self.provider and not self.model:
-            return ""
-        parts = [part for part in (self.provider, self.model) if part]
-        return f" (served by {', '.join(parts)})"
-
-
-def _rejection(exc: BaseException) -> str:
-    """The rejection that consumed the last retry, not only the retry count.
-
-    ``UnexpectedModelBehavior`` is raised ``from`` the validation error that
-    spent the final retry, so its cause names the fields or rules the answer
-    broke. The rejected value is kept whole: Pydantic's ``str`` truncates it,
-    which hides the exact text the model has to correct.
-    """
-    cause = exc.__cause__
-    if isinstance(cause, ValidationError):
-        details: list[str] = []
-        for error in cause.errors(include_url=False, include_context=False):
-            location = ".".join(str(part) for part in error["loc"])
-            details.append(f"{location}: {error['msg']}")
-            if "input" in error:
-                rejected = error["input"]
-                text = rejected if isinstance(rejected, str) else json.dumps(rejected, indent=2, default=str)
-                details.append(f"Rejected value:\n{text}")
-        if details:
-            return "\n\n".join(details)
-    text = str(cause).strip() if cause is not None else ""
-    return text or str(exc)
-
-
-class Transcript:
-    """The one transcript a conversation reads from or writes to.
-
-    A workflow step writes to the session's transcript and reads a visible
-    projection of it; a standalone conversation owns its list. There is no
-    second transcript.
-    """
-
-    def __init__(
-        self,
-        context: Sequence[ModelMessage],
-        *,
-        transcript: list[ModelMessage] | None = None,
-        start: int = 0,
-    ) -> None:
-        self._context: list = list(context)
-        self._target: list[ModelMessage] | None = transcript
-        self._start: int = start
-        self._own: list = list(context)
-
-    @property
-    def messages(self) -> list[ModelMessage]:
-        """The request history: the visible context plus this step's turns."""
-        if self._target is None:
-            return self._own
-        return [*self._context, *self._target[self._start :]]
-
-    @messages.setter
-    def messages(self, value: Sequence[ModelMessage]) -> None:
-        if self._target is not None:
-            raise AttributeError("A step's messages are the session transcript; it has no separate list to replace.")
-        self._own: list = list(value)
-
-    @property
-    def target(self) -> list[ModelMessage]:
-        """The transcript this conversation appends to."""
-        return self._target if self._target is not None else self._own
-
-    @property
-    def start(self) -> int:
-        """Where this step began in the transcript."""
-        return self._start if self._target is not None else 0
-
-    def append(self, messages: Sequence[ModelMessage]) -> None:
-        self.target.extend(messages)
+from pydantic_ai.usage import UsageLimits
+
+from ..exceptions import MaxRetriesExceededError
+from ..models import AgentAnswer, FinalAnswer, FrameworkMessage, as_final, as_turn
+from ..providercatalog import ProviderCatalog, ProviderType
+from ..turn_budget import TurnBudget
+from .modelturn import ModelTurn, T
+from .providerlog import ProviderLog
+from .resend import Resend
+from .resendunusable import ResendUnusable
+from .sessionbudget import SessionBudget
+from .transcript import Transcript
+
+__all__ = ["Conversation"]
 
 
 class Conversation(Generic[T]):
@@ -474,9 +128,9 @@ class Conversation(Generic[T]):
         self._temperature: float | None = temperature
         self._extra_headers: dict[str, str] | None = dict(extra_headers) if extra_headers else None
         self._final_output_type: Any = final_output_type
-        self._tools: tuple = tuple(_failed_as_result(tool) for tool in tools)
+        self._tools: tuple = tuple(self._failed_as_result(tool) for tool in tools)
         self._deps: Any = deps
-        self._provider_log: _ProviderLog = _ProviderLog()
+        self._provider_log: ProviderLog = ProviderLog()
         # The messages of a run that failed; send() records them, so the log
         # keeps the model's reasoning and tool traffic when a run gives up.
         self._failed_messages: list[ModelMessage] = []
@@ -540,7 +194,7 @@ class Conversation(Generic[T]):
             )
             prompt = None if has_user_turn else self.OPENING_PROMPT
 
-        resender = _ResendUnusable(self._unusable_resends)
+        resender = ResendUnusable(self._unusable_resends)
         if self._model is None:
             self._model = ProviderCatalog.build_model(
                 provider=self._provider,
@@ -548,7 +202,7 @@ class Conversation(Generic[T]):
                 api_base=self._api_base,
                 api_key_env=self._api_key_env,
             )
-        self._provider_log = _ProviderLog.attach(self._model)
+        self._provider_log = ProviderLog.attach(self._model)
         one_turn = final_turn or chat_off
         output_type = (self._final_output_type or self._output_type) if one_turn else self._output_type
         # A workflow step's answer is a tool call; a plain-text model call (an
@@ -576,7 +230,7 @@ class Conversation(Generic[T]):
             ),
             # lucidlint: ignore record-shape this is PydanticAI's retry-budget mapping, a library wire shape
             retries={"output": self._output_retries, "tools": self._output_retries},
-            capabilities=([resender, _SessionBudget(self._budget)] if self._budget is not None else [resender]),
+            capabilities=([resender, SessionBudget(self._budget)] if self._budget is not None else [resender]),
         )
         if self._question_validator is not None:
             agent.output_validator(self._question_validator.validate)
@@ -588,9 +242,8 @@ class Conversation(Generic[T]):
             self._record_failed_run()
             raise MaxRetriesExceededError(
                 self._output_retries,
-                reason=f"{_rejection(exc)}{self._provider_log.suffix()}",
+                reason=f"{self._rejection(exc)}{self._provider_log.suffix()}",
             ) from exc
-        # lucidlint: ignore broad-except any failure after the run keeps its messages in the record
         except Exception:
             self._record_failed_run()
             raise
@@ -633,10 +286,7 @@ class Conversation(Generic[T]):
             try:
                 return asyncio.run(self._run_turn(agent, prompt, final_turn=final_turn))
             except ModelAPIError as exc:
-                retryable = (
-                    _is_upstream_failure(exc) if isinstance(exc, ModelHTTPError) else _is_malformed_response(exc)
-                )
-                if not retryable or attempt + 1 >= attempts:
+                if not Resend.is_transport_failure(exc) or attempt + 1 >= attempts:
                     raise
         raise AssertionError("unreachable: the last attempt raises")
 
@@ -683,7 +333,6 @@ class Conversation(Generic[T]):
                 try:
                     async for _ in run:
                         pass
-                # lucidlint: ignore broad-except a failed run keeps its messages whatever the cause
                 except BaseException:
                     self._failed_messages = run.new_messages()
                     raise
@@ -717,3 +366,53 @@ class Conversation(Generic[T]):
         if self._extra_headers:
             settings["extra_headers"] = self._extra_headers
         return cast(ModelSettings, settings)
+
+    @staticmethod
+    def _failed_as_result(tool: Callable[..., Any]) -> Callable[..., Any]:
+        """A tool that raises returns a failure the model can read.
+
+        The model adapts in the same run; a raised exception would end the turn
+        and tell it nothing. A tool that fails is a result, not a retry — the
+        retry budget is for a call the model got wrong.
+        """
+
+        @wraps(tool)
+        def wrapper(*args: Any, **kwargs: Any) -> Any:
+            # Evidence for the blind catch: the contract of a step's tool is "return
+            # an answer or fail"; PydanticAI turns ToolFailed into a result the model
+            # reads, while any other exception ends the turn with nothing to read.
+            # A caller's tool may raise anything (an SDK error, a KeyError from its
+            # own data), so no narrower set can be named.
+            try:
+                return tool(*args, **kwargs)
+            except ToolFailed:
+                # a tool that raised ToolFailed itself already says what failed
+                raise
+            except Exception as exc:  # noqa: BLE001 — any failure is the tool's answer
+                raise ToolFailed(f"{type(exc).__name__}: {exc}") from exc
+
+        return wrapper
+
+    @staticmethod
+    def _rejection(exc: BaseException) -> str:
+        """The rejection that consumed the last retry, not only the retry count.
+
+        ``UnexpectedModelBehavior`` is raised ``from`` the validation error that
+        spent the final retry, so its cause names the fields or rules the answer
+        broke. The rejected value is kept whole: Pydantic's ``str`` truncates it,
+        which hides the exact text the model has to correct.
+        """
+        cause = exc.__cause__
+        if isinstance(cause, ValidationError):
+            details: list[str] = []
+            for error in cause.errors(include_url=False, include_context=False):
+                location = ".".join(str(part) for part in error["loc"])
+                details.append(f"{location}: {error['msg']}")
+                if "input" in error:
+                    rejected = error["input"]
+                    text = rejected if isinstance(rejected, str) else json.dumps(rejected, indent=2, default=str)
+                    details.append(f"Rejected value:\n{text}")
+            if details:
+                return "\n\n".join(details)
+        text = str(cause).strip() if cause is not None else ""
+        return text or str(exc)

@@ -4,7 +4,7 @@
 
 The chat-workflow library does not use templates or AST-based code generation for new components. Instead, the LLM designs the component and emits raw Python code. The component's own deterministic validator formats the code with `ruff format` and holds it to `ruff check`; a violation is raised, and the model sees the exact rule and line through the output-retry loop. There is no silent AST repair and no auto-fix. The result is clean, lint-free Python written to disk.
 
-The `chat_workflow/code_generator.py` module provides helpers for this process:
+The `chat_workflow/code_generator/` module provides helpers for this process:
 
 - `verify_code(code)` -- format, then hold standalone generated code to `ruff check`
 - `generate_code()` -- optional pass-through with libcst normalization
@@ -79,7 +79,7 @@ This approach is for generating new workflow component classes at runtime. It is
 
 ## Code Verification with verify_code()
 
-`verify_code()` is a standalone formatter/checker for callers outside the component pipeline. It lives in `chat_workflow/code_generator.py`. The component pipeline itself uses the same format-then-check contract inside `ComponentSourceCode`'s deterministic validator, so a violation reaches the model through the output retry.
+`verify_code()` is a standalone formatter/checker for callers outside the component pipeline. It lives in `chat_workflow/code_generator/`. The component pipeline itself uses the same format-then-check contract inside `ComponentSourceCode`'s deterministic validator, so a violation reaches the model through the output retry.
 
 ### How It Works
 
@@ -233,7 +233,7 @@ from workflows.workflow.flows import create_workflow
 
 ## Code Generation Helpers
 
-The `chat_workflow/code_generator.py` module provides several helpers for the generation pipeline. These are convenience functions used by the `Component.create()` flow and are available for any code generation task.
+The `chat_workflow/code_generator/` module provides several helpers for the generation pipeline. These are convenience functions used by the `Component.create()` flow and are available for any code generation task.
 
 ### generate_code()
 
@@ -380,13 +380,13 @@ output_path.write_text(cleaned_code)
 
 | Function | File | Purpose |
 |----------|------|---------|
-| `verify_code(code, max_attempts)` | `chat_workflow/code_generator.py` | Main pipeline: ruff format + lint, auto-fix, raise on failure |
-| `generate_code(source=...)` | `chat_workflow/code_generator.py` | Pass-through with libcst normalization |
-| `generate_code(class_name=..., fields=...)` | `chat_workflow/code_generator.py` | Generate bare model class from field tuples |
-| `generate_field(name, type_, description)` | `chat_workflow/code_generator.py` | Generate Pydantic field definition string |
-| `generate_workflow_method(class_name)` | `chat_workflow/code_generator.py` | Generate `@workflow_step` / `@classmethod` boilerplate |
-| `generate_model_validator(rule, field_name)` | `chat_workflow/code_generator.py` | Generate `@model_validator` with truthiness check |
-| `import_module(path)` | `chat_workflow/code_generator.py` | Dynamic module import |
-| `reload_module(path)` | `chat_workflow/code_generator.py` | Reload already-imported module |
+| `verify_code(code, max_attempts)` | `chat_workflow/code_generator/` | Main pipeline: ruff format + lint, auto-fix, raise on failure |
+| `generate_code(source=...)` | `chat_workflow/code_generator/` | Pass-through with libcst normalization |
+| `generate_code(class_name=..., fields=...)` | `chat_workflow/code_generator/` | Generate bare model class from field tuples |
+| `generate_field(name, type_, description)` | `chat_workflow/code_generator/` | Generate Pydantic field definition string |
+| `generate_workflow_method(class_name)` | `chat_workflow/code_generator/` | Generate `@workflow_step` / `@classmethod` boilerplate |
+| `generate_model_validator(rule, field_name)` | `chat_workflow/code_generator/` | Generate `@model_validator` with truthiness check |
+| `import_module(path)` | `chat_workflow/code_generator/` | Dynamic module import |
+| `reload_module(path)` | `chat_workflow/code_generator/` | Reload already-imported module |
 
 For the design decisions behind LLM-generated code, see the [Workflow Author Guide](workflow-author-guide.md).
