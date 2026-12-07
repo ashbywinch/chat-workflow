@@ -21,23 +21,19 @@ class LintScope:
     SOURCE_DIRS = ("chat_workflow", "workflows", "tests", "scripts", "chat_workflow_cli")
     SKIP_PARTS = {"__pycache__", ".venv", ".sisyphus", "test-results", ".pytest_cache"}
 
+    def files(self) -> list[Path]:
+        """Every Python file in the source dirs, minus the skipped parts."""
+        return [
+            path
+            for directory in self.SOURCE_DIRS
+            for path in sorted((self.ROOT / directory).rglob("*.py"))
+            if self.SKIP_PARTS.isdisjoint(path.parts)
+        ]
 
-def source_files() -> list[Path]:
-    """Every Python file in the source dirs, minus the skipped parts."""
-    return [
-        path
-        for directory in LintScope.SOURCE_DIRS
-        for path in sorted((LintScope.ROOT / directory).rglob("*.py"))
-        if LintScope.SKIP_PARTS.isdisjoint(path.parts)
-    ]
-
-
-def main() -> int:
-    findings: list[tuple[str, str, int, str, str]] = []
-    for path in source_files():
+    def _report_for(self, path: Path) -> dict | None:  # lucidlint: ignore record-shape the scanner JSON is its contract
         result = subprocess.run(
-            [LintScope.BINARY, "--file", str(path.relative_to(LintScope.ROOT)), "--json"],
-            cwd=LintScope.ROOT,
+            [self.BINARY, "--file", str(path.relative_to(self.ROOT)), "--json"],
+            cwd=self.ROOT,
             capture_output=True,
             text=True,
         )
@@ -45,31 +41,43 @@ def main() -> int:
         # file has actions; the report itself starts at the first brace.
         start = result.stdout.find("{")
         try:
-            report = json.loads(result.stdout[start:]) if start >= 0 else {}
+            return json.loads(result.stdout[start:]) if start >= 0 else {}
         except json.JSONDecodeError:
             print(f"{path}: lucidlint did not return JSON", file=sys.stderr)
             print(result.stdout[:500], file=sys.stderr)
             print(result.stderr[:500], file=sys.stderr)
-            return 2
-        findings.extend(
-            (
-                finding.get("severity", "?"),
-                finding.get("kind", "?"),
-                finding.get("line", 0),
-                str(path.relative_to(LintScope.ROOT)),
-                finding.get("message", ""),
+            return None
+
+    def run(self) -> int:
+        findings: list[tuple[str, str, int, str, str]] = []
+        for path in self.files():
+            report = self._report_for(path)
+            if report is None:
+                return 2
+            findings.extend(
+                (
+                    finding.get("severity", "?"),
+                    finding.get("kind", "?"),
+                    finding.get("line", 0),
+                    str(path.relative_to(self.ROOT)),
+                    finding.get("message", ""),
+                )
+                for finding in report.get("actions", report.get("findings", []))
             )
-            for finding in report.get("actions", report.get("findings", []))
-        )
 
-    if not findings:
-        print("lucidlint: clean")
-        return 0
+        if not findings:
+            print("lucidlint: clean")
+            return 0
 
-    print(f"lucidlint: {len(findings)} finding(s)")
-    for severity, kind, line, path, message in findings:
-        print(f"  {severity:4} {kind:14} {path}:{line}  {message}")
-    return 1
+        print(f"lucidlint: {len(findings)} finding(s)")
+        for severity, kind, line, path, message in findings:
+            print(f"  {severity:4} {kind:14} {path}:{line}  {message}")
+        return 1
+
+
+def main() -> int:
+    """Run the gate and return its exit code."""
+    return LintScope().run()
 
 
 if __name__ == "__main__":
