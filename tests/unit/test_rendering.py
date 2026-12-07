@@ -138,7 +138,7 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
         text = render_result(_deliverable(), RenderContext())
 
         self.assertIn("what you call it: Meeting Minutes", text)
-        self.assertIn("what it is: The written record", text)
+        self.assertIn("contents overview: The written record", text)
         self.assertIn("who it is for: Meeting attendees", text)
         self.assertIn("what it looks like: A shared document", text)
         self.assertIn("how you know it is good: Every decision has an owner.", text)

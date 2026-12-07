@@ -7,6 +7,7 @@ from typing import Any
 
 from .exceptions import ConfigFileError, ConfigurationError
 from .model_provider import PROVIDERS, ProviderType
+from .question_validator import QuestionCountValidator
 
 
 class Config:
@@ -117,6 +118,20 @@ class Config:
     def api_key_env(self) -> str | None:
         """Environment variable holding the API key. None = provider default (e.g. OPENAI_API_KEY)."""
         return self._config_data["llm"].get("api_key_env")
+
+    @property
+    def question_validator(self) -> QuestionCountValidator | None:
+        """The fast model that counts asks in a turn, or None when not configured."""
+        data = self._config_data.get("question_validator")
+        if not data:
+            return None
+        return QuestionCountValidator(
+            provider=data.get("provider", "openrouter"),
+            model=data["model"],
+            api_key_env=data.get("api_key_env"),
+            api_base=data.get("api_base"),
+            timeout=data.get("timeout_seconds", 5.0),
+        )
 
     # The environment variable that turns on debug output.
     _DEBUG_ENV = "CHAT_WORKFLOW_DEBUG"

@@ -22,7 +22,7 @@ from chat_workflow import (
 )
 from chat_workflow.exceptions import TurnLimitExceededError, WorkflowStepFailedError
 from chat_workflow.session import UserIO
-from chat_workflow.transcript import render
+from chat_workflow.transcript import TranscriptView, render
 from chat_workflow.turn_budget import TurnBudget
 from tests.conftest import FakeConfig, ScriptedModel
 
@@ -209,7 +209,7 @@ class TestFileStep(unittest.TestCase):
             result = write_topic_report(topic="the weather", session=session, output_path=path)
 
             self.assertEqual(result.text, "# A report about the weather.\n")
-            record = render(session.state.messages, audience="all")
+            record = render(session.state.messages, view=TranscriptView.AUDIT)
             self.assertIn("The report must mention 'the weather'", record)
 
     def test_a_file_step_failure_is_final(self):
@@ -220,7 +220,7 @@ class TestFileStep(unittest.TestCase):
             with self.assertRaises(WorkflowStepFailedError):
                 write_structured_report(topic="the weather", session=session, output_path=path)
 
-            record = render(session.state.messages, audience="all")
+            record = render(session.state.messages, view=TranscriptView.AUDIT)
             self.assertIn("I cannot write it.", record)
 
     def test_a_tool_file_is_the_file_on_disk_not_the_final_message(self):
@@ -266,7 +266,7 @@ class TestFileStep(unittest.TestCase):
             result = write_tool_report(topic="the weather", session=session, output_path=path)
 
             self.assertEqual(result.text, "# A tool report.\n")
-            record = render(session.state.messages, audience="all")
+            record = render(session.state.messages, view=TranscriptView.AUDIT)
             self.assertIn("The file was not created", record)
 
     def test_an_empty_answer_does_not_truncate_the_file(self):
@@ -307,7 +307,7 @@ class TestFileStep(unittest.TestCase):
             with self.assertRaises(TurnLimitExceededError):
                 write_structured_report(topic="the weather", session=session, output_path=path)
 
-            record = render(session.state.messages, audience="all")
+            record = render(session.state.messages, view=TranscriptView.AUDIT)
             self.assertIn("The report must start with a heading", record)
             # The rejected file is preserved for diagnosis, not discarded with
             # the failed artifact.
@@ -324,8 +324,8 @@ class TestFileStep(unittest.TestCase):
             # The model needs the file location; it must not be a parameter it
             # is asked to fill.
             self.assertIn(str(path), prompt)
-            parameters = prompt.split("## Parameters", 1)[1]
-            self.assertNotIn(str(path), parameters)
+            inputs = prompt.split("## Inputs", 1)[1].split("## Output", 1)[0]
+            self.assertNotIn(str(path), inputs)
 
 
 if __name__ == "__main__":

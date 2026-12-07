@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from typing import Annotated, ClassVar
 
-from pydantic import ConfigDict, Field
+from pydantic import Field
 
 from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
-from chat_workflow.conversation_rules import WARM_OPEN
 from chat_workflow.mixins import LLMValidated
 
 from ..conversation_rules import NO_EXECUTOR_MODE, SELF_ONLY_ROLE
@@ -18,8 +17,6 @@ __all__ = ["ProcessDefinition"]
 
 class ProcessDefinition(LLMValidated):
     """The steps of the user's work, who is involved, and who keeps it moving."""
-
-    model_config = ConfigDict(title="your work and who does it")
 
     _validation_rules: ClassVar[list[str]] = [
         "Every step is a concrete action in the user's words, in the order the user does it.",
@@ -81,7 +78,6 @@ class ProcessDefinition(LLMValidated):
 
     @workflow_step(
         conversation_validation_rules=[
-            WARM_OPEN,
             NO_EXECUTOR_MODE,
             SELF_ONLY_ROLE,
         ],

@@ -37,7 +37,7 @@ PROCESS_DEFINITION_RULES = {
 class TestGatherNotesEval(unittest.TestCase):
     """Eval tests for the exploration phase."""
 
-    def test_warm_open_exploration(self):
+    def test_open_exploration(self):
         """Assistant starts with an open-ended question, not a structural one."""
         user_persona = (
             "You are a busy professional who attends lots of meetings. You take sketchy "
@@ -50,7 +50,7 @@ class TestGatherNotesEval(unittest.TestCase):
             user_persona=user_persona,
             judge_rules={
                 **PROCESS_DEFINITION_RULES,
-                "Warm open": (
+                "Open start": (
                     "The assistant's first response is an open-ended invitation "
                     "about the user's work, not a request to name steps or fields."
                 ),
@@ -67,7 +67,7 @@ class TestGatherNotesEval(unittest.TestCase):
         )
         result = run_multi_turn_eval(
             model_method=ProcessDefinition.generate_from_chat,
-            method_kwargs=dict(max_turns=14),
+            method_kwargs=dict(max_turns=24),
             user_persona=user_persona,
             judge_rules={
                 **PROCESS_DEFINITION_RULES,

@@ -27,7 +27,7 @@ Chat Workflow is a Python library that enables LLM workflow authors to generate 
 | `chat_workflow/exceptions.py` | Custom exception hierarchy |
 | `chat_workflow_cli/cli.py` | CLI with automatic workflow discovery |
 | `chat_workflow/session_logging.py` | Session logging to disk |
-| `chat_workflow/prompt_builder.py` | Prompt formatting: `_format_docstring()`, `_build_params_section()` |
+| `chat_workflow/prompt_builder.py` | Prompt formatting: `format_docstring()`, `build_types_section()`, `build_inputs_section()`, `build_output_section()` |
 | `chat_workflow/metadata.py` | Type introspection: `_format_type_name()`, `_get_return_type()`, etc. |
 | `chat_workflow/__init__.py` | Public API exports |
 | `chat_workflow/annotations.py` | Blob and Validation annotations |
@@ -194,7 +194,7 @@ This streams all LLM requests/responses to stderr with timing:
 | Task | Primary File | Key Function/Method |
 |------|--------------|---------------------|
 | Add business rule | Example workflow models | `model_validator` methods |
-| Modify generic prompt | `chat_workflow/prompt_builder.py` | `_format_docstring()`, `_build_params_section()` |
+| Modify generic prompt | `chat_workflow/prompt_builder.py` | `format_docstring()`, `build_types_section()`, `build_inputs_section()`, `build_output_section()` |
 | Add/modify type introspection | `chat_workflow/metadata.py` | `_format_type_name()`, `_get_return_type()` |
 | Add test for new feature | `tests/unit/` | Follow existing test patterns |
 | Add eval for new feature | `tests/evals/` | Follow existing eval patterns |

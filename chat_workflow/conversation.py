@@ -453,6 +453,7 @@ class Conversation(Generic[T]):
         model_client: Model | None = None,
         file_mode: bool = False,
         output_validator: Callable[..., Any] | None = None,
+        question_validator: Any = None,
         budget: TurnBudget | None = None,
     ) -> None:
         self.model = model
@@ -482,6 +483,7 @@ class Conversation(Generic[T]):
         self._thinking = thinking
         self._file_mode = file_mode
         self._output_validator = output_validator
+        self._question_validator = question_validator
         self._budget = budget
         # The injection seam for tests: a FunctionModel scripts a whole turn
         # without a network or a provider SDK. Production builds the real one
@@ -576,6 +578,8 @@ class Conversation(Generic[T]):
             retries={"output": self._output_retries, "tools": self._output_retries},
             capabilities=([resender, _SessionBudget(self._budget)] if self._budget is not None else [resender]),
         )
+        if self._question_validator is not None:
+            agent.output_validator(self._question_validator.validate)
         if self._output_validator is not None:
             agent.output_validator(self._output_validator)
         try:

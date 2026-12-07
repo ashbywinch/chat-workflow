@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Annotated, ClassVar
 
-from pydantic import ConfigDict, Field
+from pydantic import Field
 
 from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
@@ -15,12 +15,10 @@ from .process_definition import ProcessDefinition
 
 
 class Resource(LLMValidated):
-    """A document or piece of information the person already has that might be useful.
-
-    User facing label: "documents or information you already have that might be useful".
+    """A document or piece of information the person already has that the work
+    consumes or transforms — the material they hand you, not a person, a
+    meeting, a format, or the thing they make.
     """
-
-    model_config = ConfigDict(title="documents or information you already have that might be useful")
 
     _validation_rules: ClassVar[list[str]] = [
         "Where it comes from names a person or group of people, a system, a "
@@ -69,7 +67,7 @@ class Resource(LLMValidated):
     @classmethod
     def generate_from_chat(
         cls,
-        deliverables: Annotated[list[Deliverable], "What the person makes"],
+        deliverables: list[Deliverable],
         analysis: Annotated[
             ProcessDefinition | None,
             "What the person has already told you about how their work happens",
@@ -79,15 +77,12 @@ class Resource(LLMValidated):
 
         The conversation has already opened; do not greet again. Say in one
         sentence what you are doing: finding the material they already have for
-        the thing they make. Suggest one material at a time — something a
-        person could hand you — and let them confirm or correct it before you
-        suggest the next. A person, a meeting, a format, or the thing they make
-        is not the material itself; the material is what they hand you. If they
-        ask what you are doing or push back on a word, answer in one plain
-        sentence and return to the material. If there is no process
-        description, suggest the usual material anyway; never fail for that.
-        Use the schema's fields to shape each suggestion; do not read the field
-        names back. When the list is complete, return it; the framework shows
-        it.
+        the thing they make. Suggest one material at a time and let them confirm
+        or correct it before you suggest the next. If they ask what you are
+        doing or push back on a word, answer in one plain sentence and return to
+        the material. If there is no process description, suggest the usual
+        material anyway; never fail for that. Use the schema's fields to shape
+        each suggestion; do not read the field names back. When the list is
+        complete, return it; the framework shows it.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

@@ -98,19 +98,15 @@ class UserLabel:
         self.guard = guard
 
     def __get_pydantic_json_schema__(self, schema, handler):
-        """Give the field the user's label as its schema title and description.
+        """Give the field the user's label as its schema ``userLabel``.
 
-        The model reads the tool schema, so the title is where a field's name
-        would otherwise become the model's word for it. The description says
-        that the title is a user facing label, so the model does not have to
-        infer it from a separate prompt section.
+        The model reads the tool schema, so ``userLabel`` is where the phrase
+        lives; the field's property name stays the actual field name, and the
+        description stays the field's meaning.
         """
         json_schema = handler(schema)
         resolved = handler.resolve_ref_schema(json_schema)
-        resolved["title"] = self.phrase
-        label = f'User facing label: "{self.phrase}".'
-        description = resolved.get("description")
-        resolved["description"] = f"{label} {description}" if description else label
+        resolved["userLabel"] = self.phrase
         return json_schema
 
 

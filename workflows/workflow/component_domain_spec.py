@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Annotated, ClassVar
 
-from pydantic import ConfigDict, Field, field_validator
+from pydantic import Field, field_validator
 
 from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
@@ -46,8 +46,6 @@ class ComponentDomainSpec(LLMValidated):
     fields it contains, holistic quality criteria, and who owns it.
     The name must match the corresponding ComponentSpec.name.
     """
-
-    model_config = ConfigDict(title="the artifact")
 
     _validation_rules: ClassVar[list[str]] = [
         "The spec describes one artifact kind — the component this conversation "
@@ -155,7 +153,7 @@ class ComponentDomainSpec(LLMValidated):
         default=None,
         description=(
             'Optional conversation pattern: "exploration-then-structure" for an '
-            "entry-point workflow (warm open, explore, then propose structure) or "
+            "entry-point workflow (explore, then propose structure) or "
             '"efficient-fill" for a sub-conversation (no greeting; propose and '
             "confirm efficiently). None means the default pattern."
         ),

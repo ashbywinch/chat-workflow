@@ -8,7 +8,7 @@ from functools import wraps
 from pathlib import Path
 from typing import Annotated, Any, NamedTuple, get_args, get_origin
 
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel
 
 from .confirmation import ConfirmationContext
 from .conversation import Conversation
@@ -16,7 +16,12 @@ from .conversation_rules import DEFAULT_RULES as _DEFAULT_CONVERSATION_RULES
 from .exceptions import WorkflowStepFailedError
 from .file_artifact import FileArtifact, FileOutput, FileResult
 from .models import AgentAnswer, FinalAnswer, Success, TurnResult
-from .prompt_builder import build_params_section, format_docstring
+from .prompt_builder import (
+    build_inputs_section,
+    build_output_section,
+    build_types_section,
+    format_docstring,
+)
 from .streamingdebug import StreamingDebug
 from .turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
 from .types_meta import resolve_return_type
@@ -72,22 +77,6 @@ def _build_validation_rules_section(return_type: Any) -> str:
     return "\n".join(lines)
 
 
-def _output_defs(return_type: Any) -> frozenset[str]:
-    """Model names already defined in the output schema, so input Shapes can be skipped."""
-    if return_type is None:
-        return frozenset()
-    try:
-        schema = TypeAdapter(AgentAnswer[return_type]).json_schema()
-    # lucidlint: ignore broad-except a return type that cannot build a schema has no output defs
-    except Exception:
-        try:
-            schema = TypeAdapter(FinalAnswer[return_type]).json_schema()
-        # lucidlint: ignore broad-except a return type that cannot build a schema has no output defs
-        except Exception:
-            return frozenset()
-    return frozenset(schema.get("$defs", {}))
-
-
 # lucidlint: ignore long-param-list,record-shape the file step setup is one helper; its inputs are per-step
 def _file_output_for(
     function_name: str,
@@ -130,6 +119,18 @@ def _build_prompt(
     """
     sections: list[str] = []
 
+    types_section = build_types_section(raw_func)
+    if types_section:
+        sections.append(types_section)
+
+    inputs_section = build_inputs_section(raw_func, kwargs)
+    if inputs_section:
+        sections.append(inputs_section)
+
+    output_section = build_output_section(return_type)
+    if output_section:
+        sections.append(output_section)
+
     docstring = format_docstring(raw_func.__doc__, **kwargs).strip()
     if docstring:
         sections.append(docstring)
@@ -142,14 +143,6 @@ def _build_prompt(
             + f" The file is {file_output.artifact_type.media_type}."
             + (f"\n{instructions}" if instructions else "")
         )
-
-    params_section = build_params_section(
-        raw_func,
-        kwargs,
-        skip_shapes=(frozenset() if file_output is not None else _output_defs(return_type)),
-    )
-    if params_section:
-        sections.append(params_section.strip())
 
     if chat:
         sections.append(step_config.PROPOSE_FROM_INPUTS_OR_ASK_AND_LISTEN)
@@ -258,6 +251,7 @@ def _setup_workflow_step(
         tools=step_tools,
         deps=deps,
         output_validator=file_step.validator if file_step else None,
+        question_validator=getattr(session.config, "question_validator", None),
         budget=budget,
         file_mode=(file_output is not None and file_output.transport != "structured"),
     )
@@ -275,7 +269,7 @@ def _setup_workflow_step(
             step_name=step_name,
             step_inputs=step_inputs,
             initial_messages=None,
-            on_continue=lambda response: TurnResult[actual_return_type].continuing(response.message),
+            on_continue=lambda response: TurnResult[actual_return_type].continuing(response.text),
             on_success=_on_success,
             on_failure=lambda response: WorkflowStepFailedError(response.message),
             debug=debug,

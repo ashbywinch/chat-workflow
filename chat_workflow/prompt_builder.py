@@ -18,23 +18,20 @@ from typing import Any
 
 from pydantic import BaseModel
 
-from .metadata import (
-    format_param_value,
-    format_type_name,
-    get_param_description,
-    get_typed_hint,
-    unwrap_annotated,
-)
+from .metadata import get_param_description, get_typed_hint, unwrap_annotated
 
 __all__ = [
-    "build_params_section",
+    "build_inputs_section",
+    "build_output_section",
+    "build_types_section",
     "format_docstring",
+    "format_type_reference",
     "input_models",
     "user_parameter_labels",
 ]
 
 # Internal params that the @workflow_step decorator consumes and should NOT
-# appear in the auto-generated parameters section of the system prompt.
+# appear in the auto-generated Inputs section of the system prompt.
 # ``max_turns`` is an orchestration knob, not content; the model cannot use it.
 _INTERNAL_PARAMS: frozenset[str] = frozenset(
     {"session", "debug", "self", "cls", "max_turns", "tools", "deps", "output_path"}
@@ -122,7 +119,7 @@ def input_models(func: Callable[..., Any]) -> tuple[type[BaseModel], ...]:
     """The Pydantic models behind the user-visible parameters, in order.
 
     Input objects are part of the prompt's vocabulary: their field names and
-    descriptions reach the model through the parameter shapes, so the model
+    descriptions reach the model through the Types section, so the model
     needs the user-facing phrase for each of them for the same reason it needs
     one for the result.
     """
@@ -153,66 +150,121 @@ def user_parameter_labels(func: Callable[..., Any]) -> dict[str, str]:
     return labels
 
 
-def build_params_section(
+def format_type_reference(hint: Any) -> str:
+    """Render a type hint as a plain reference, e.g. ``list[Deliverable]``.
+
+    ``Annotated`` wrappers are removed; a union renders each member; ``None``
+    becomes ``null``; a model renders by class name. The reference names the
+    type; it does not repeat the type's schema.
+    """
+    hint = unwrap_annotated(hint)
+    if hint is None or hint is type(None):
+        return "null"
+    origin = typing.get_origin(hint)
+    if origin is typing.Union or origin is types.UnionType:
+        return " | ".join(format_type_reference(arg) for arg in typing.get_args(hint))
+    if origin is list:
+        args = typing.get_args(hint)
+        return f"list[{format_type_reference(args[0])}]" if args else "list"
+    if origin is dict:
+        args = typing.get_args(hint)
+        if len(args) == 2:
+            return f"dict[{format_type_reference(args[0])}, {format_type_reference(args[1])}]"
+        return "dict"
+    if origin is tuple:
+        args = typing.get_args(hint)
+        return f"tuple[{', '.join(format_type_reference(arg) for arg in args)}]" if args else "tuple"
+    if isinstance(hint, type):
+        return hint.__name__
+    if hasattr(hint, "__name__"):
+        return hint.__name__
+    return str(hint)
+
+
+def build_types_section(func: Callable[..., Any]) -> str:
+    """Build the ``## Types`` section: one schema per input type.
+
+    The types are the Pydantic models behind the user-visible parameters.
+    Each schema is ``model_json_schema()`` as emitted; nested models stay in
+    its ``$defs``. The output type is not repeated here; the answer schema
+    carries it.
+    """
+    models = input_models(func)
+    if not models:
+        return ""
+    blocks = ["## Types"]
+    for model in models:
+        schema = json.dumps(model.model_json_schema(), indent=2)
+        blocks.append(f"### {model.__name__}\n```json\n{schema}\n```")
+    return "\n\n".join(blocks)
+
+
+def _effective_value(
+    func: Callable[..., Any],
+    name: str,
+    runtime_kwargs: dict[str, Any],
+) -> Any:
+    if name in runtime_kwargs:
+        return runtime_kwargs[name]
+    param = inspect.signature(func).parameters[name]
+    if param.default is not inspect.Parameter.empty:
+        return param.default
+    return None
+
+
+def _is_provided(value: Any) -> bool:
+    if value is None:
+        return False
+    if isinstance(value, str):
+        return bool(value.strip())
+    if isinstance(value, (list, tuple, set, dict)):
+        return bool(value)
+    return True
+
+
+def _jsonable(value: Any) -> Any:
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json")
+    if isinstance(value, (list, tuple, set)):
+        return [_jsonable(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _jsonable(item) for key, item in value.items()}
+    return value
+
+
+def build_inputs_section(
     func: Callable[..., Any],
     # lucidlint: ignore record-shape the call-time kwargs are arbitrary per workflow function
     runtime_kwargs: dict[str, Any],
-    *,
-    skip_shapes: frozenset[str] = frozenset(),
 ) -> str:
-    """Build a ``## Parameters`` section from the function signature.
-
-    For every user-defined parameter (excluding internal plumbing like
-    *tools*, *io*, *state*, *debug*) this emits:
-
-    - Parameter name and resolved type
-    - An optional description extracted from ``Annotated[T, "desc"]``
-    - The runtime value when the function was called, or the default
-
-    The section is appended to the system prompt so that workflow
-    authors no longer need to manually write ``{param}`` placeholders
-    in docstrings.
-
-    Args:
-        func: The decorated workflow function to introspect.
-        runtime_kwargs: The keyword arguments passed to the function
-            at call time.
-
-    Returns:
-        A formatted ``## Parameters`` section string, or an empty
-        string if there are no user-visible parameters.
-    """
+    """Build the ``## Inputs`` section: each input's type, presence and value."""
     sig = inspect.signature(func)
-    lines: list[str] = []
-
-    for param_name, param in sig.parameters.items():
-        if param_name in _INTERNAL_PARAMS:
+    lines = ["## Inputs"]
+    for name in sig.parameters:
+        if name in _INTERNAL_PARAMS:
             continue
-
-        type_name = format_type_name(get_typed_hint(func, param_name))
-        description = get_param_description(func, param_name)
-
-        # Build one parameter entry
-        parts = [f"- `{param_name}` ({type_name})"]
+        type_ref = format_type_reference(get_typed_hint(func, name))
+        value = _effective_value(func, name, runtime_kwargs)
+        provided = _is_provided(value)
+        lines.append(f"- {name}: {type_ref} — {'provided' if provided else 'not provided'}")
+        description = get_param_description(func, name)
         if description:
-            parts.append(f": {description}")
-
-        # Show the effective value
-        if param_name in runtime_kwargs:
-            parts.append(f"\n  Value: {format_param_value(runtime_kwargs[param_name])}")
-        elif param.default is not inspect.Parameter.empty:
-            parts.append(f"\n  Default: {format_param_value(param.default)}")
-
-        # Include the annotated shape of Pydantic model parameters. The value
-        # above shows data; the schema shows the field descriptions and
-        # constraints the model needs.
-        model = _model_for_hint(get_typed_hint(func, param_name))
-        if model is not None and model.__name__ not in skip_shapes:
-            schema = json.dumps(model.model_json_schema(), indent=2)
-            parts.append(f"\n  Shape:\n```json\n{schema}\n```")
-
-        lines.append("".join(parts))
-
-    if not lines:
+            lines.append(f"  {description}")
+        if provided:
+            rendered = json.dumps(_jsonable(value), indent=2)
+            lines.append(f"\n```json\n{rendered}\n```\n")
+        else:
+            lines.append(
+                "  No value was supplied for this run; the step runs without it. "
+                "Do not ask the user for it."
+            )
+    if len(lines) == 1:
         return ""
-    return "\n\n## Parameters\n" + "\n".join(lines)
+    return "\n".join(lines)
+
+
+def build_output_section(return_type: Any) -> str:
+    """Build the ``## Output`` section: the return type and the answer line."""
+    if return_type is None:
+        return ""
+    return f"## Output\n\n{format_type_reference(return_type)}\n\nReturn the Output as the answer."

@@ -388,8 +388,8 @@ harder to follow.
 
 Each module has one reason to change:
 
-- `prompt_builder.py` owns prompt formatting (docstring rendering,
-  parameter section building)
+- `prompt_builder.py` owns prompt formatting (docstring rendering, the
+  Types, Inputs and Output sections)
 - `metadata.py` owns type introspection (type formatting, return-type
   resolution, parameter inspection)
 - `workflow_step.py` owns conversation orchestration (turn management,

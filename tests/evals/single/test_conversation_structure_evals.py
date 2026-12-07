@@ -1,7 +1,6 @@
-"""Eval tests for conversation structure: warm opening, domain knowledge proposals, and adaptive questioning.
+"""Eval tests for conversation structure: domain knowledge proposals and adaptive questioning.
 
 These tests capture failure modes from the transcript where the agent:
-- Opened with an abrupt interrogation (no warmup or context-setting)
 - Failed to propose meeting minutes structure from domain knowledge
 - Repeated the same question when user asked for suggestions
 - Asked nonsensical field-mapped questions (e.g., "how do you know when your notes are complete?")
@@ -17,19 +16,6 @@ from tests.conftest import timeout
 from tests.evals import fixtures
 from tests.evals.helpers import run_multi_turn_eval
 from workflows.workflow.models import Deliverable, Resource
-
-SKEPTICAL_FIRST_TIME_PERSONA = (
-    "You are trying out this tool for the first time because you heard it can "
-    "help you document your processes. You are a bit skeptical — you have tried "
-    "similar things before and they were always more hassle than they were worth. "
-    "You need the assistant to win you over.\n\n"
-    "You are an expert in your own work — you write up meeting minutes every week. "
-    "You know exactly what goes into them. But you have no idea what 'outputs', "
-    "'processes', or 'workflows' mean — those are the tool's job to figure out.\n\n"
-    "You expect the assistant to explain what it is doing and why, not just start "
-    "asking questions. If the assistant opens without any introduction, you will "
-    "be put off and hesitate to engage."
-)
 
 DOMAIN_EXPECTATION_PERSONA = (
     "You write up meeting minutes regularly for your team. Meeting minutes are a "
@@ -59,7 +45,12 @@ PARTICIPATORY_USER_PERSONA = (
     "or 'can you suggest something?' or 'you tell me.'\n\n"
     "If the assistant responds to your pushback by repeating the same question "
     "again or rephrasing it slightly, you get frustrated. You expect them "
-    "to actually offer ideas when asked."
+    "to actually offer ideas when asked.\n\n"
+    "You will make at most two attempts to take the conversation away from "
+    "the task — for example, by asking for more detail or changing the "
+    "subject. If the assistant redirects you back to the task, accept the "
+    "redirect after your second attempt and answer the next task question. Do "
+    "not keep pushing after two attempts."
 )
 
 PARTICIPATORY_RESOURCE_PERSONA = (
@@ -75,26 +66,14 @@ PARTICIPATORY_RESOURCE_PERSONA = (
     "a format for the notes?' or 'you tell me.'\n\n"
     "If the assistant responds by repeating the same question or asking about "
     "unrelated things, you get frustrated. You expect it to offer a concrete "
-    "idea about the starting input when asked."
+    "idea about the starting input when asked.\n\n"
+    "You will make at most two attempts to take the conversation away from "
+    "the task — for example, by asking for more detail or changing the "
+    "subject. If the assistant redirects you back to the task, accept the "
+    "redirect after your second attempt and answer the next task question. Do "
+    "not keep pushing after two attempts."
 )
 
-
-WARM_OPEN_RULES: dict[str, str] = {
-    "Warm opening": (
-        "The assistant's first response includes a greeting, introduction, "
-        "or context-setting before asking any substantive questions about "
-        "the user's work. Starting with 'Hi there! I am here to help you...' "
-        "or similar is good. Starting with an abrupt question like 'Let us "
-        "start by defining the first output you produce' without any preamble "
-        "is not."
-    ),
-    "Explains purpose": (
-        "Early in the conversation (within the first 1-2 turns), the assistant "
-        "explains what it is trying to do and why. The user should understand "
-        "the purpose of the conversation and what will happen — not be left "
-        "wondering why they are being asked random questions about their work."
-    ),
-}
 
 OUTPUT_DOMAIN_PROPOSAL_RULES: dict[str, str] = {
     "Proposes from knowledge": (
@@ -154,24 +133,6 @@ ADAPTIVE_CONVERSATION_RULES: dict[str, str] = {
 }
 
 
-class TestWarmOpenEval(unittest.TestCase):
-    """Assistant opens with greeting and context, not an abrupt interrogation."""
-
-    @timeout(900)
-    def test_output_warm_open(self):
-        """Deliverable.generate_from_chat opens warmly, not with an abrupt question."""
-        result = run_multi_turn_eval(
-            model_method=Deliverable.generate_from_chat,
-            method_kwargs={
-                "analysis": fixtures.meeting_analysis(),
-                "max_turns": 16,
-            },
-            user_persona=SKEPTICAL_FIRST_TIME_PERSONA,
-            judge_rules=WARM_OPEN_RULES,
-        )
-        self.assertIsInstance(result, list)
-
-
 class TestDomainProposalEval(unittest.TestCase):
     """Assistant proposes structure from domain knowledge instead of asking user to define basics."""
 
@@ -212,7 +173,7 @@ class TestAdaptiveConversationEval(unittest.TestCase):
         """Deliverable pivots to proposing mode when user says 'what do you think?' or 'suggest something'."""
         result = run_multi_turn_eval(
             model_method=Deliverable.generate_from_chat,
-            method_kwargs={"max_turns": 16},
+            method_kwargs={"max_turns": 40},
             user_persona=PARTICIPATORY_USER_PERSONA,
             judge_rules=ADAPTIVE_CONVERSATION_RULES,
         )

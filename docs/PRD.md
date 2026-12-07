@@ -222,10 +222,10 @@ things a step author writes: the brief and the rules.
 A step has a **brief**: the step's docstring, which explains how the
 conversation should proceed. The **rules** describe the result: what a good
 object contains (the object invariants), or what a good conversation looks
-like (the conversation checklist). The rendered prompt contains the brief, the
-rules, the schema and the parameters. The judge checks the conversation against
-the conversation rules; the object is checked by its validators and judged
-rules.
+like (the conversation checklist). The rendered prompt contains the input
+types and values, the output type, the brief and the rules. The judge checks
+the conversation against the conversation rules; the object is checked by its
+validators and judged rules.
 
 The brief and the rules are different jobs, like the training material for a
 new cleaner and the supervisor's checklist. The training material explains the

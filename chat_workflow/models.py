@@ -50,19 +50,32 @@ class _CarriesResult:
 
 
 def _message_belongs_to_the_turn(self):
+    question = getattr(self, "question", None)
     if self.intent is AgentIntent.SUCCESS:
-        if self.message is not None:
+        if self.message is not None or question is not None:
             raise ValueError(self._SUCCESS_HAS_NO_MESSAGE)
-    elif not self.message:
-        raise ValueError(self._TURN_NEEDS_A_MESSAGE)
+    elif self.intent is AgentIntent.CONTINUE:
+        if not self.message and not question:
+            raise ValueError(self._CONTINUE_NEEDS_WORDS)
+    else:
+        if not self.message:
+            raise ValueError(self._TURN_NEEDS_A_MESSAGE)
+        if question is not None:
+            raise ValueError(self._FAILURE_HAS_NO_QUESTION)
     return self
 
 
 class _MessageBelongs:
-    """A success carries its result; a continue or failure carries words."""
+    """A success carries its result; a continue carries its one question."""
 
-    _SUCCESS_HAS_NO_MESSAGE: ClassVar[str] = "A success carries its result and no message."
-    _TURN_NEEDS_A_MESSAGE: ClassVar[str] = "A continue or failure must say what it is."
+    _SUCCESS_HAS_NO_MESSAGE: ClassVar[str] = (
+        "A success carries its result and no message or question. If you need to "
+        "answer the user's last question, return a continue with the answer in "
+        "`message`; `question` is optional. Finish on a later turn."
+    )
+    _CONTINUE_NEEDS_WORDS: ClassVar[str] = "A continue must carry `message`, `question`, or both."
+    _TURN_NEEDS_A_MESSAGE: ClassVar[str] = "A failure must say why the result cannot be produced."
+    _FAILURE_HAS_NO_QUESTION: ClassVar[str] = "A failure carries no question."
     _a_message_belongs_to_the_turn = model_validator(mode="after")(_message_belongs_to_the_turn)
 
 
@@ -154,19 +167,35 @@ class FrameworkMessage(BaseModel):
 
 
 class Continue(BaseModel):
-    """Ask the user another question; the answer is not ready this turn."""
+    """Continue the conversation; the answer is not ready this turn."""
 
     model_config = ConfigDict(extra="forbid")
 
     intent: Literal[AgentIntent.CONTINUE]
     message: str = Field(
-        min_length=1,
+        default="",
+        description="The statement for the user. Do not ask a question here.",
+    )
+    question: str | None = Field(
+        default=None,
         description=(
-            "The question for the user, or a complete statement. Give any "
-            "content you promise in this message; do not end on a lead-in to "
-            "content that is not here."
+            "Exactly one question for the user, if you ask one. Leave it empty "
+            "when this turn only answers."
         ),
     )
+
+    @model_validator(mode="after")
+    def _carries_words(self):
+        if not self.message and not self.question:
+            raise ValueError("A continue must carry a message or a question.")
+        return self
+
+    @property
+    def text(self) -> str:
+        """The user-facing text: the statement, then the one question."""
+        if self.message and self.question:
+            return f"{self.message}\n\n{self.question}"
+        return self.message or self.question or ""
 
 
 class Success(BaseModel, Generic[TResult]):
@@ -227,8 +256,18 @@ class AgentAnswer(_CarriesResult, _MessageBelongs, _OnlySuccessCarriesResult, Ba
     )
     message: str | None = Field(
         default=None,
-        description="The question on a continue, or the reason on a failure. "
-        "A success carries its result and no message.",
+        description="The statement on a continue, or the reason on a failure. "
+        "A statement only: do not ask a question here; put the question in "
+        "`question`. A success carries its result and no message.",
+    )
+    question: str | None = Field(
+        default=None,
+        description="Exactly one question for the user, if you ask one: one "
+        "thing you want to know. Do not ask a confirmation and another "
+        "question, two things joined by 'and', or a list of questions; wait "
+        "for the reply before asking the next question. Leave it empty when "
+        "this turn only answers. Put statements in `message`. A success or "
+        "failure carries no question.",
     )
     result: TResult | None = Field(
         default=None,
@@ -273,9 +312,13 @@ def _failure_from_message(message: str | None) -> Failure:
 def as_turn(answer: AgentAnswer[TResult]) -> Continue | Success[TResult] | Failure:
     """Turn the flat wire answer into the three-shape turn the loop uses."""
     if answer.intent is AgentIntent.CONTINUE:
-        if answer.message is None:
-            raise ValueError("A continue must carry its message.")
-        return Continue(intent=AgentIntent.CONTINUE, message=answer.message)
+        if not answer.message and not answer.question:
+            raise ValueError("A continue must carry `message`, `question`, or both.")
+        return Continue(
+            intent=AgentIntent.CONTINUE,
+            message=answer.message or "",
+            question=answer.question,
+        )
     if answer.intent is AgentIntent.SUCCESS:
         return _success_from_result(answer.result)
     return _failure_from_message(answer.message)

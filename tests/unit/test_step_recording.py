@@ -24,7 +24,7 @@ from chat_workflow import (
     workflow_step,
 )
 from chat_workflow.session import UserIO
-from chat_workflow.transcript import render_call_trace, render_session_tree
+from chat_workflow.transcript import TranscriptView, render_call_trace, render_session_tree
 from tests.conftest import FakeConfig, ScriptedModel
 
 
@@ -151,7 +151,7 @@ class TestDirectComposite(unittest.TestCase):
         session = Session(io=_IO(), state=SessionLog())
         _opening_composite(process_description="notes", session=session)
 
-        text = render_session_tree(session, audience="user")
+        text = render_session_tree(session, view=TranscriptView.DELIVERED)
 
         self.assertIn("[assistant]\nI will turn your notes into minutes.", text)
         self.assertIn("[structured-result]", text)
@@ -177,7 +177,7 @@ class TestDirectAtomic(unittest.TestCase):
         session = _scripted_session()
         _opening_atomic(context="notes", session=session)
 
-        text = render_session_tree(session, audience="user")
+        text = render_session_tree(session, view=TranscriptView.DELIVERED)
 
         self.assertIn("[structured-result]", text)
         self.assertNotIn("[given]", text)

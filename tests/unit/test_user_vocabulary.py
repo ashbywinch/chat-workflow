@@ -34,23 +34,24 @@ class TestUserLabelExtraction(unittest.TestCase):
 
 
 class TestVocabularyPrompt(unittest.TestCase):
-    def test_the_phrase_is_the_schema_title_of_the_result_field(self):
+    def test_the_phrase_is_the_schema_user_label_of_the_result_field(self):
         """The label lives on the class and is rendered where the model writes."""
-        title = LabelledResult.model_json_schema()["properties"]["success_criteria"]["title"]
+        label = LabelledResult.model_json_schema()["properties"]["success_criteria"]["userLabel"]
 
-        self.assertEqual(title, "how you know it is good")
+        self.assertEqual(label, "how you know it is good")
 
-    def test_the_phrase_is_the_schema_title_of_an_input_field(self):
-        titles = LabelledInput.model_json_schema()["properties"]
+    def test_the_phrase_is_the_schema_user_label_of_an_input_field(self):
+        labels = LabelledInput.model_json_schema()["properties"]
 
-        self.assertEqual(titles["orchestrating_component"]["title"], "who keeps things moving")
-        self.assertEqual(titles["steps"]["title"], "the steps")
+        self.assertEqual(labels["orchestrating_component"]["userLabel"], "who keeps things moving")
+        self.assertEqual(labels["steps"]["userLabel"], "the steps")
 
-    def test_the_description_calls_the_title_a_user_facing_label(self):
-        """A model reading the schema sees that the title is for the user."""
-        description = LabelledResult.model_json_schema()["properties"]["success_criteria"]["description"]
+    def test_the_description_is_the_field_meaning_not_a_second_label(self):
+        """A model reading the schema sees one label, not the phrase twice."""
+        field = LabelledResult.model_json_schema()["properties"]["success_criteria"]
 
-        self.assertIn('User facing label: "how you know it is good".', description)
+        self.assertEqual(field["userLabel"], "how you know it is good")
+        self.assertNotIn("User facing label", field.get("description", ""))
 
     def test_input_models_are_read_from_the_signature(self):
         from chat_workflow.prompt_builder import input_models, user_parameter_labels

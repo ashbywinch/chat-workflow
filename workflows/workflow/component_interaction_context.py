@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import ConfigDict, Field
+from pydantic import Field
 
 from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
@@ -21,8 +21,6 @@ class ComponentInteractionContext(Renderable):
 
     It frames the conversations the component will have.
     """
-
-    model_config = ConfigDict(title="the user's context")
 
     must_prioritize: Annotated[
         list[str],

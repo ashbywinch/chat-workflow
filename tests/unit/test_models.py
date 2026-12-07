@@ -169,10 +169,10 @@ class TestAgentResponseShapes(unittest.TestCase):
     """The three shapes are the schema: each carries exactly its own fields."""
 
     def test_conversation_action_continue(self):
-        action = Continue(intent=AgentIntent.CONTINUE, message="What's your budget?")
+        action = Continue(intent=AgentIntent.CONTINUE, question="What's your budget?")
 
         self.assertEqual(action.intent, AgentIntent.CONTINUE)
-        self.assertEqual(action.message, "What's your budget?")
+        self.assertEqual(action.question, "What's your budget?")
 
     def test_conversation_action_success(self):
         criteria = EvaluationCriteria(
@@ -220,12 +220,12 @@ class TestAgentResponseShapes(unittest.TestCase):
         """The wire answer is one object; a continue has no result to validate."""
         answer = AgentAnswer[EvaluationCriteria](
             intent=AgentIntent.CONTINUE,
-            message="Which?",
+            question="Which?",
             result={"context": "x", "criteria": []},
         )
 
         self.assertIsNone(answer.result)
-        self.assertEqual(answer.message, "Which?")
+        self.assertEqual(answer.question, "Which?")
 
     def test_a_failure_ignores_a_result_the_model_sends(self):
         answer = FinalAnswer[EvaluationCriteria](
@@ -243,7 +243,7 @@ class TestAgentResponseShapes(unittest.TestCase):
         and `extra="forbid"` rejects it if sent.
         """
         branches = {
-            "continue": (Continue, ("message",)),
+            "continue": (Continue, ("message", "question")),
             "success": (Success[EvaluationCriteria], ("result",)),
             "failure": (Failure, ("message",)),
         }
@@ -254,7 +254,7 @@ class TestAgentResponseShapes(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             TypeAdapter(AgentResponse[EvaluationCriteria]).validate_python(
-                {"intent": "continue", "message": "Which?", "result": {"context": "x", "criteria": []}}
+                {"intent": "continue", "question": "Which?", "result": {"context": "x", "criteria": []}}
             )
 
         # A success is the object: it has no prose to ask with.
@@ -275,7 +275,7 @@ class TestAgentResponseShapes(unittest.TestCase):
 
     def test_each_shape_requires_its_own_fields(self):
         with self.assertRaises(ValueError):
-            Continue(intent=AgentIntent.CONTINUE, message="")
+            Continue(intent=AgentIntent.CONTINUE, question="")
         with self.assertRaises(ValueError):
             Success[EvaluationCriteria](
                 intent=AgentIntent.SUCCESS,

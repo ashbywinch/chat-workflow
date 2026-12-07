@@ -139,7 +139,7 @@ class TestWorkflowStep(unittest.TestCase):
         self.assertEqual(orchestrator.turn_count, 1)
 
     def test_process_turn_continue(self):
-        action = Continue(intent=AgentIntent.CONTINUE, message="What's your budget range?")
+        action = Continue(intent=AgentIntent.CONTINUE, question="What's your budget range?")
         orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
         result = orchestrator.process_turn("Hello")
@@ -180,7 +180,7 @@ class TestWorkflowStep(unittest.TestCase):
         )
 
     def test_process_turn_empty_input(self):
-        action = Continue(intent=AgentIntent.CONTINUE, message="First question")
+        action = Continue(intent=AgentIntent.CONTINUE, question="First question")
         orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
         result = orchestrator.process_turn("")
@@ -190,8 +190,8 @@ class TestWorkflowStep(unittest.TestCase):
 
     def test_multi_turn_conversation_sequence(self):
         responses = [
-            Continue(intent=AgentIntent.CONTINUE, message="Question 1"),
-            Continue(intent=AgentIntent.CONTINUE, message="Question 2"),
+            Continue(intent=AgentIntent.CONTINUE, question="Question 1"),
+            Continue(intent=AgentIntent.CONTINUE, question="Question 2"),
             Success[EvaluationCriteria](
                 intent=AgentIntent.SUCCESS,
                 result=make_valid_criteria(),
@@ -221,9 +221,9 @@ class TestWorkflowStep(unittest.TestCase):
 
     def test_no_max_turns_never_forces_a_final_turn(self):
         responses = [
-            Continue(intent=AgentIntent.CONTINUE, message="Question 1"),
-            Continue(intent=AgentIntent.CONTINUE, message="Question 2"),
-            Continue(intent=AgentIntent.CONTINUE, message="Question 3"),
+            Continue(intent=AgentIntent.CONTINUE, question="Question 1"),
+            Continue(intent=AgentIntent.CONTINUE, question="Question 2"),
+            Continue(intent=AgentIntent.CONTINUE, question="Question 3"),
             Success[EvaluationCriteria](
                 intent=AgentIntent.SUCCESS,
                 result=make_valid_criteria(),
@@ -251,7 +251,7 @@ class TestWorkflowStep(unittest.TestCase):
         )
 
     def test_orchestrator_raises_on_max_turns(self):
-        action = Continue(intent=AgentIntent.CONTINUE, message="Another question")
+        action = Continue(intent=AgentIntent.CONTINUE, question="Another question")
         orchestrator = WorkflowStep(
             config=make_workflow_step_config(
                 max_turns=2,
@@ -418,40 +418,40 @@ class TestChatDecoratorTypeVarResolution(unittest.TestCase):
 
 
 class TestAutoParamInjection(unittest.TestCase):
-    """Tests for automatic parameter injection via build_params_section."""
+    """Tests for automatic parameter injection via the Inputs section."""
 
-    def testbuild_params_section_basic_params(self):
+    def test_inputs_section_basic_params(self):
         """Params without Annotated metadata show type, name, and value."""
-        from chat_workflow.prompt_builder import build_params_section
+        from chat_workflow.prompt_builder import build_inputs_section
 
         def sample(context: str = "", audience: str = "family"):
             pass
 
-        section = build_params_section(sample, {"context": "party"})
+        section = build_inputs_section(sample, {"context": "party"})
 
-        self.assertIn("## Parameters", section)
-        self.assertIn("`context` (str)", section)
+        self.assertIn("## Inputs", section)
+        self.assertIn("- context: str — provided", section)
         self.assertIn('"party"', section)
 
-    def testbuild_params_section_with_annotated(self):
+    def test_inputs_section_with_annotated(self):
         """Annotated[T, 'desc'] descriptions appear in the output."""
         from typing import Annotated
 
-        from chat_workflow.prompt_builder import build_params_section
+        from chat_workflow.prompt_builder import build_inputs_section
 
         def sample(
             context: Annotated[str, "The party theme"] = "",
         ):
             pass
 
-        section = build_params_section(sample, {"context": "birthday"})
+        section = build_inputs_section(sample, {"context": "birthday"})
 
         self.assertIn("The party theme", section)
-        self.assertIn("`context` (str)", section)
+        self.assertIn("- context: str — provided", section)
 
-    def testbuild_params_section_excludes_internal(self):
+    def test_inputs_section_excludes_internal(self):
         """tools, io, state, debug are excluded from the section."""
-        from chat_workflow.prompt_builder import build_params_section
+        from chat_workflow.prompt_builder import build_inputs_section
 
         def sample(
             context: str = "",
@@ -461,25 +461,26 @@ class TestAutoParamInjection(unittest.TestCase):
         ):
             pass
 
-        section = build_params_section(sample, {"context": "test"})
+        section = build_inputs_section(sample, {"context": "test"})
 
         self.assertIn("context", section)
         self.assertNotIn("session", section)
         self.assertNotIn("debug", section)
 
-    def testbuild_params_section_shows_default_when_no_runtime_value(self):
-        """When a param is not in kwargs, its default is shown instead."""
-        from chat_workflow.prompt_builder import build_params_section
+    def test_inputs_section_shows_a_default_value(self):
+        """When a param is not in kwargs, its effective default is shown."""
+        from chat_workflow.prompt_builder import build_inputs_section
 
         def sample(context: str = "default"):
             pass
 
-        section = build_params_section(sample, {})
+        section = build_inputs_section(sample, {})
 
-        self.assertIn("Default: ", section)
+        self.assertIn("- context: str — provided", section)
+        self.assertIn('"default"', section)
 
-    def test_chat_decorator_includes_params_section_in_the_prompt(self):
-        """The @chat decorator appends the params section to the system prompt."""
+    def test_chat_decorator_includes_inputs_section_in_the_prompt(self):
+        """The @chat decorator appends the Inputs section to the system prompt."""
         from workflows.evaluation_criteria import Criterion, EvaluationCriteria
 
         valid_criteria = EvaluationCriteria(
@@ -496,8 +497,8 @@ class TestAutoParamInjection(unittest.TestCase):
         self.assertIsInstance(result, EvaluationCriteria)
         self.assertEqual(len(session.workflows), 1)
         prompt = session.workflows[0]._conversation._prompt
-        self.assertIn("## Parameters", prompt)
-        self.assertIn("`context` (str)", prompt)
+        self.assertIn("## Inputs", prompt)
+        self.assertIn("context: str", prompt)
         self.assertNotIn("session", prompt)
 
     def test_the_opening_leaves_the_first_move_to_the_step(self):
@@ -506,7 +507,10 @@ class TestAutoParamInjection(unittest.TestCase):
         EvaluationCriteria.generate_from_chat(context="birthday ideas", session=session)
 
         prompt = session.workflows[0]._conversation._prompt
-        self.assertIn("Say in one sentence what this step is doing and why", prompt)
+        self.assertIn(
+            "On your first turn, say in one sentence what this step is doing and why",
+            prompt,
+        )
         self.assertIn("broadly suggest the output", prompt)
         self.assertIn("active listening", prompt)
         self.assertIn("single question per turn", prompt)
@@ -532,8 +536,8 @@ class TestAutoParamInjection(unittest.TestCase):
         prompt = session.workflows[0]._conversation._prompt
         self.assertIn("budget", prompt)
         self.assertIn("quality", prompt)
-        self.assertIn("## Parameters", prompt)
-        self.assertIn("`initial_object` (~ModelType)", prompt)
+        self.assertIn("## Inputs", prompt)
+        self.assertIn("initial_object: ModelType", prompt)
 
 
 class TestTheStepOnTheTranscript(unittest.TestCase):

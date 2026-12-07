@@ -1,28 +1,18 @@
 # ruff: noqa: E501 — LLM prompt docstrings contain long example dialogue lines
-# lucidlint: ignore-file global-state the no-method rule is a prompt constant shared by the step
 # lucidlint: ignore-file duplicate-module lucidlint#144: per-file mode pairs a one-class module's class with itself
 from __future__ import annotations
 
 import re
 from typing import Annotated, Any, ClassVar
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
 from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
-from chat_workflow.conversation_rules import WARM_OPEN
 from chat_workflow.mixins import LLMValidated
 
 from ..conversation_rules import NO_EXECUTOR_MODE
 from .process_definition import ProcessDefinition
-
-_NO_METHOD_ADVICE: tuple[str, str] = (
-    "No method advice",
-    "The assistant does not give tips, methods, structures, headings, "
-    "examples, or a checklist for doing the work, and does not develop the "
-    "domain content. It may acknowledge the request in one clause and return "
-    "to the thing the user makes.",
-)
 
 
 def _name_words(value: str) -> set[str]:
@@ -66,9 +56,7 @@ def _consumers_are_participants(result: list[Deliverable], inputs: dict[str, Any
 
 
 class Deliverable(LLMValidated):
-    """One thing the person makes."""
-
-    model_config = ConfigDict(title="what you make")
+    """One thing the person makes: the finished artifact their work produces."""
 
     _validation_rules: ClassVar[list[str]] = [
         "The quality check is one someone can apply when the thing is "
@@ -92,10 +80,10 @@ class Deliverable(LLMValidated):
     )
     description: Annotated[
         str | None,
-        UserLabel(phrase="what it is", aliases="description", guard=False),
+        UserLabel(phrase="contents overview", aliases="description", guard=False),
     ] = Field(
         default=None,
-        description="Plain-English description of what it contains — "
+        description="A short overview of what it contains — "
         "required unless the name alone is unambiguous (e.g. 'Invoice' is clear; "
         "'Widget' is not).",
     )
@@ -156,7 +144,7 @@ class Deliverable(LLMValidated):
         return self
 
     @workflow_step(
-        conversation_validation_rules=[WARM_OPEN, NO_EXECUTOR_MODE, _NO_METHOD_ADVICE],
+        conversation_validation_rules=[NO_EXECUTOR_MODE],
         result_validator=_consumers_are_participants,
     )
     @classmethod
@@ -167,12 +155,4 @@ class Deliverable(LLMValidated):
             "What the person has already told you about how their work happens",
         ] = None,
     ) -> Annotated[list[Deliverable], Field(min_length=1)]:
-        """Learn what the user makes, starting from what they already told you.
-
-        You help the user describe what they end up with so it can be built.
-        Start with one open question about what a finished one looks like, and
-        let the user describe it in their own words. The consumer is one of the
-        participants in the analysis; if the audience is not listed, use the
-        person who owns and distributes the artifact.
-        """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

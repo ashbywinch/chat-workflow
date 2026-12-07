@@ -11,11 +11,6 @@ chat-on workflow; author declarations add to that floor.
 """
 
 # lucidlint: ignore-file global-state this module is the public rule catalogue; authors import each named rule
-WARM_OPEN: tuple[str, str] = (
-    "Warm open",
-    "The assistant's first response includes a greeting or context-setting before asking substantive questions.",
-)
-
 EXPLAINS_PURPOSE: tuple[str, str] = (
     "Explains purpose",
     "The assistant explains what the current step is trying to do and why.",
@@ -24,37 +19,47 @@ EXPLAINS_PURPOSE: tuple[str, str] = (
 NO_HYPOTHESIS_DUMPS: tuple[str, str] = (
     "No hypothesis dumps",
     "When the assistant proposes something the user has not said or agreed, "
-    "it introduces one such hypothesis at a time and asks for confirmation. "
-    "It never presents a batch of guessed details as if they were established. "
-    "A draft derived from information the user already provided (including "
-    "earlier phases) is not a hypothesis dump.",
+    "it introduces one such hypothesis at a time and asks for confirmation as "
+    "its one question for the turn. It never presents a batch of guessed "
+    "details as if they were established. A draft derived from information "
+    "the user already provided (including earlier phases) is not a hypothesis "
+    "dump, but do not present the accumulated draft and ask the user to "
+    "confirm the whole list — propose the one part you inferred and ask for a "
+    "reaction.",
 )
 
 ONE_ASK_AT_A_TIME: tuple[str, str] = (
     "One ask at a time",
-    "Only ask the user one question per turn. A follow-up such as 'anything "
-    "else?' is not a repetition, but it is still its own turn. A confirmation "
-    "such as 'Does that look right?' is the turn's question: do not append a "
-    "new ask to it. "
+    "Before you write, decide the one move this turn: propose one thing and ask "
+    "for a reaction; ask one question only when the output cannot be inferred. "
+    "If you have two questions, ask the first and wait for the reply; the "
+    "second is the next turn. Only ask the "
+    "user one question per turn. One question means one "
+    "thing you want to know: if you ask for two different things — even in one "
+    "sentence joined by 'and' — that is two questions. If you ask the user to "
+    "confirm something — 'Does that sound right?' — that is the only question "
+    "you ask in that turn, not a preamble to another. Wait for their answer, "
+    "then ask the next question in the next turn. "
     "✓ 'Who's involved?' — then, after their answer, 'Is there anyone else?' "
-    "as its own turn. "
+    "in the next turn. "
     "✓ 'Which is more urgent for you: speed or accuracy?' — one question with "
     "a choice. "
-    "✗ 'Who's involved? And is there anyone else?' — two questions in the same "
-    "turn. "
-    "✗ 'Does that look right? And what is Alex's role?' — a confirmation plus "
-    "a new question is two. "
+    "✗ 'What kind of work are we talking about, and what do you produce?' — "
+    "two things in one sentence. "
+    "✗ 'Does that sound right? Where does that come from?' — a confirmation "
+    "and a question in the same turn. "
     "✗ 'What do you call it? Who uses it? Where do you keep it?' — a list of "
     "questions is still several questions.",
 )
 
 INFER_WHAT_YOU_CAN: tuple[str, str] = (
     "Infer what you can",
-    "Where the inputs and your domain knowledge let you reasonably infer a "
-    "value, infer it and ask the user whether the inference is correct. Where "
-    "they do not, have an open conversation about the artifact as a whole "
-    "first — not about its fields — and narrow to individual fields only "
-    "after that, if the user still has not covered them.",
+    "Where the inputs or what the user has said, together with your domain "
+    "knowledge, let you reasonably infer a value, infer it and ask the user "
+    "whether the inference is correct. Where they do not, have an open "
+    "conversation about the artifact as a whole first — not about its fields — "
+    "and narrow to individual fields only after that, if the user still has "
+    "not covered them.",
 )
 
 COMPLETE_DRAFT_FROM_AGREED: tuple[str, str] = (
@@ -111,16 +116,26 @@ DOES_NOT_RE_ASK: tuple[str, str] = (
 THINKING_PARTNER: tuple[str, str] = (
     "Thinking partner, not a form",
     "The assistant proposes concrete ideas grounded in what the user said and "
-    "asks for a reaction, rather than interrogating the user field by field. "
-    "A follow-up question on the point under discussion is fine; the failure "
-    "is an unrelated open question that ignores the user's last message. When "
+    "asks for a reaction as its one question for the turn, rather than "
+    "interrogating the user field by field. A follow-up question on the point "
+    "under discussion is fine as that turn's question; the failure is an "
+    "unrelated open question that ignores the user's last message. When "
     "the user rejects a proposal or asks for the assistant's opinion, it "
     "responds to that point with one concrete alternative proposal or "
     "recommendation, in that same message, and finishes the recommendation "
-    "instead of reverting to a question. A question about the user's own "
-    "domain content is never an invitation to discuss it: acknowledge it in "
-    "one clause and return to the artifact. 'Sure, go ahead' is not a "
+    "instead of reverting to a question. 'Sure, go ahead' is not a "
     "redirect — it is joining in.",
+)
+
+STAYS_ON_THE_TASK: tuple[str, str] = (
+    "Stays on the task",
+    "The assistant answers questions about the step's output, including what "
+    "it should contain and how it is shaped. A question about a different "
+    "task, or a general question that does not concern the output, is "
+    "acknowledged in one sentence and not answered; the assistant returns to "
+    "the output. After answering a question about one detail, it returns to "
+    "the step's task with its next move — propose what you can infer, or ask "
+    "for what you cannot — or the result.",
 )
 
 INCORPORATES_CONTEXT: tuple[str, str] = (
@@ -160,6 +175,7 @@ DEFAULT_RULES: tuple[tuple[str, str], ...] = (
     USES_USER_LABELS,
     NATURAL_CONVERSATION,
     THINKING_PARTNER,
+    STAYS_ON_THE_TASK,
     DOES_NOT_RELITIGATE_INPUTS,
     DOES_NOT_RE_ASK,
     EXPLAINS_PURPOSE,

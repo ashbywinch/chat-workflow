@@ -24,6 +24,7 @@ from chat_workflow.confirmation import ConfirmationContext
 from chat_workflow.conversation_rules import NO_REPETITION
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import (
+    TranscriptView,
     entries,
     render_call_trace,
     render_session_tree,
@@ -376,17 +377,15 @@ def _jsonable(value: Any) -> Any:
 def format_transcript(
     session: Session,
     *,
-    audience: str | None = None,
+    view: TranscriptView = TranscriptView.AUDIT,
 ) -> str:
-    """Render the session tree's transcript, or the subset a person saw.
+    """Render the session tree in the delivered or audit view.
 
-    ``audience="user"`` keeps only the turns a person saw. ``None`` keeps the
-    full audit view, including thinking, tool traffic and retry prompts.
+    ``TranscriptView.DELIVERED`` keeps only the turns a person saw.
+    ``TranscriptView.AUDIT`` keeps every attempt, including thinking, tool
+    traffic and retry prompts.
     """
-    return render_session_tree(
-        session,
-        audience="user" if audience == "user" else "all",
-    )
+    return render_session_tree(session, view=view)
 
 
 def _has_conversation(session: Session) -> bool:

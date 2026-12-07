@@ -23,7 +23,7 @@ from pydantic_ai.messages import (
 from chat_workflow.models import Confirmation, Yes
 from chat_workflow.session import Session, UserIO
 from chat_workflow.session_log import SessionLog
-from chat_workflow.transcript import dump, entries, load, render, render_session_tree
+from chat_workflow.transcript import TranscriptView, dump, entries, load, render, render_session_tree
 from tests.conftest import make_valid_criteria
 
 
@@ -45,6 +45,34 @@ def _messages() -> list:
         ModelResponse(parts=[TextPart("Rejected answer")]),
         ModelResponse(parts=[TextPart('{"intent": "success", "result": {"ok": true}}')]),
     ]
+
+
+class TestDeliveredView(unittest.TestCase):
+    def test_a_retried_answer_is_not_delivered(self):
+        rejected = ToolCallPart(
+            "answer",
+            {"intent": "continue", "message": "What kind of work? What do you make?"},
+        )
+        accepted = ToolCallPart("answer", {"intent": "continue", "message": "What kind of work?"})
+        messages = [
+            ModelRequest(parts=[UserPromptPart("Start the conversation.")]),
+            ModelResponse(parts=[rejected]),
+            ModelRequest(
+                parts=[
+                    ToolReturnPart(
+                        tool_name="answer",
+                        content="Ask one question.",
+                        tool_call_id="a1",
+                        outcome="retried",
+                    )
+                ]
+            ),
+            ModelResponse(parts=[accepted]),
+        ]
+
+        delivered = [text for kind, text in entries(messages, view=TranscriptView.DELIVERED)]
+
+        self.assertEqual(delivered, ["What kind of work?"])
 
 
 class TestEntries(unittest.TestCase):
@@ -80,7 +108,7 @@ class TestRender(unittest.TestCase):
         self.assertIn("missing 'result'", text)
 
     def test_the_user_view_is_only_what_a_person_saw(self):
-        text = render(_messages(), audience="user")
+        text = render(_messages(), view=TranscriptView.DELIVERED)
 
         self.assertIn("[user]\nGrandma said so", text)
         self.assertIn("[assistant]\nRejected answer", text)
@@ -93,7 +121,7 @@ class TestRender(unittest.TestCase):
         result = make_valid_criteria()
 
         audit = render(_messages(), result=result)
-        audience = render(_messages(), audience="user", result=result)
+        audience = render(_messages(), view=TranscriptView.DELIVERED, result=result)
 
         self.assertIn("[structured-result]", audit)
         self.assertIn("budget", audit)
@@ -117,7 +145,7 @@ class TestRender(unittest.TestCase):
             ModelResponse(parts=[TextPart("What do you make?")]),
         ]
 
-        text = render(messages, audience="user")
+        text = render(messages, view=TranscriptView.DELIVERED)
 
         self.assertNotIn("rejected", text)
         self.assertNotIn("double", text)
@@ -142,7 +170,7 @@ class TestRender(unittest.TestCase):
         ]
 
         audit = render(messages)
-        user = render(messages, audience="user")
+        user = render(messages, view=TranscriptView.DELIVERED)
 
         self.assertIn("I cannot.", audit)
         self.assertNotIn("I cannot.", user)
@@ -175,7 +203,7 @@ class TestRender(unittest.TestCase):
             TranscriptSegment(5, 6, chat=True),
         ]
 
-        text = render(messages, audience="user", segments=segments)
+        text = render(messages, view=TranscriptView.DELIVERED, segments=segments)
 
         self.assertIn("What do you make?", text)
         self.assertIn("Here's what I've got so far.", text)
@@ -195,7 +223,7 @@ class TestRender(unittest.TestCase):
         ]
         segments = [TranscriptSegment(1, 3, chat=True)]
 
-        text = render(messages, audience="user", segments=segments)
+        text = render(messages, view=TranscriptView.DELIVERED, segments=segments)
 
         self.assertIn("Let me understand how it fits.", text)
         self.assertIn("Tell me more.", text)

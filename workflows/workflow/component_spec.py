@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from typing import Annotated, ClassVar
 
-from pydantic import ConfigDict, Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
@@ -137,8 +137,6 @@ def concrete_artifact_name_error(value: str) -> str | None:
 
 class ComponentSpec(LLMValidated):
     """A component: one artifact kind, its scope, its owner, and its steps."""
-
-    model_config = ConfigDict(title="a component")
 
     _validation_rules: ClassVar[list[str]] = [
         # The name is enforced by the `_name_is_a_concrete_artifact` field

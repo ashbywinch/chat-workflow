@@ -108,7 +108,7 @@ def make_workflow_step_config(
         prompt="Test prompt",
         response_model=response_model_override or AgentAnswer[EvaluationCriteria],
         max_turns=max_turns,
-        on_continue=lambda action: TurnResult[EvaluationCriteria].continuing(action.message or ""),
+        on_continue=lambda action: TurnResult[EvaluationCriteria].continuing(action.text),
         on_success=_success,
         on_failure=lambda action: WorkflowStepFailedError(action.message or "No reason given"),
     )
@@ -128,6 +128,11 @@ def text_response(payload: Any) -> ModelResponse:
         # A success carries its result and no message. Scripted tests focus on
         # the result, so the helper drops any prose a test wrote by habit.
         response.pop("message", None)
+    if isinstance(response, dict) and response.get("intent") == "continue" and "question" not in response:
+        # Older scripted payloads put the question in `message`; the wire
+        # shape now carries it in `question`.
+        response["question"] = response.get("message", "")
+        response["message"] = ""
     return ModelResponse(parts=[ToolCallPart("answer", payload)])
 
 

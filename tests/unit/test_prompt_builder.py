@@ -8,7 +8,11 @@ from pydantic import BaseModel, Field
 from chat_workflow.annotations import Validation
 from chat_workflow.decorators import _build_prompt, workflow_step
 from chat_workflow.mixins import LLMValidated
-from chat_workflow.prompt_builder import build_params_section
+from chat_workflow.prompt_builder import (
+    build_inputs_section,
+    build_output_section,
+    build_types_section,
+)
 
 
 class InnerShape(BaseModel):
@@ -17,32 +21,61 @@ class InnerShape(BaseModel):
     name: str = Field(..., description="The name of the thing", min_length=1)
 
 
+class OtherShape(BaseModel):
+    """An output-only shape."""
+
+    value: str = Field(..., description="The value")
+
+
 def example_workflow(
     inner: Annotated[InnerShape, "The inner shape"],
 ):
     """Do the example task."""
 
 
-class TestBuildParamsSection(unittest.TestCase):
-    def test_includes_pydantic_model_shape(self):
-        section = build_params_section(
-            example_workflow,
-            {"inner": InnerShape(name="x")},
-        )
+class TestBuildTypesSection(unittest.TestCase):
+    def test_includes_the_input_model_schema(self):
+        section = build_types_section(example_workflow)
 
+        self.assertIn("## Types", section)
+        self.assertIn("### InnerShape", section)
         self.assertIn("The name of the thing", section)
         self.assertIn("minLength", section)
-        self.assertIn("Shape", section)
 
-    def test_skips_shape_already_in_output_schema(self):
-        section = build_params_section(
-            example_workflow,
-            {"inner": InnerShape(name="x")},
-            skip_shapes=frozenset({"InnerShape"}),
-        )
+    def test_a_type_that_is_only_the_output_is_not_listed(self):
+        def step(inner: InnerShape) -> OtherShape: ...
 
-        self.assertNotIn("  Shape:", section)
+        section = build_types_section(step)
+
+        self.assertIn("### InnerShape", section)
+        self.assertNotIn("### OtherShape", section)
+
+
+class TestBuildInputsSection(unittest.TestCase):
+    def test_shows_type_presence_and_value(self):
+        section = build_inputs_section(example_workflow, {"inner": InnerShape(name="x")})
+
+        self.assertIn("## Inputs", section)
+        self.assertIn("- inner: InnerShape — provided", section)
+        self.assertIn('"name": "x"', section)
         self.assertIn("The inner shape", section)
+
+    def test_an_absent_optional_input_says_not_provided(self):
+        def step(inner: InnerShape | None = None): ...
+
+        section = build_inputs_section(step, {})
+
+        self.assertIn("- inner: InnerShape | null — not provided", section)
+        self.assertIn("Do not ask the user for it", section)
+
+
+class TestBuildOutputSection(unittest.TestCase):
+    def test_names_the_type_and_defers_to_the_answer(self):
+        section = build_output_section(list[InnerShape])
+
+        self.assertIn("## Output", section)
+        self.assertIn("list[InnerShape]", section)
+        self.assertIn("Return the Output as the answer.", section)
 
 
 class TestBuildPrompt(unittest.TestCase):

@@ -428,7 +428,7 @@ class TestTheLastTurn(unittest.TestCase):
 
 class TestTheUserView(unittest.TestCase):
     def test_it_shows_the_question_not_the_answer_envelope(self):
-        from chat_workflow.transcript import render
+        from chat_workflow.transcript import TranscriptView, render
 
         conversation = make_conversation(
             [
@@ -439,7 +439,7 @@ class TestTheUserView(unittest.TestCase):
         conversation.send("I need criteria")
         conversation.send("About fifty pounds")
 
-        text = render(conversation.messages, audience="user")
+        text = render(conversation.messages, view=TranscriptView.DELIVERED)
 
         self.assertIn("What is the budget?", text)
         self.assertNotIn('"intent"', text)

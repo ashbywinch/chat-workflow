@@ -16,7 +16,7 @@ from typing import Annotated, ClassVar, Literal, NamedTuple, Self, override
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
 
-from .annotations import Blob, Projection, Validation, user_labels
+from .annotations import Blob, Projection, Validation
 from .config import Config
 from .conversation import Conversation
 from .exceptions import ValidationError
@@ -199,16 +199,13 @@ class LLMValidated(Renderable):
     def __pydantic_init_subclass__(cls, **kwargs):
         """Put the user-facing phrase next to the field in the JSON schema.
 
-        ``UserLabel`` is the one place a field's phrase is declared. The
-        schema is where the model sees the field while it writes the result,
-        so the phrase becomes the schema title; a key and its phrase then sit
-        together at the point of generation instead of in a separate list the
-        model can drift away from. ``Validation`` rules are appended to the
-        description for the same reason.
+        ``UserLabel`` is the one place a field's phrase is declared. It is
+        written as ``userLabel`` by the annotation's schema hook; the field's
+        ``title`` stays the Pydantic field name. ``Validation`` rules are
+        appended to the description for the same reason: everything the model
+        needs about the field sits at the point of generation.
         """
         super().__pydantic_init_subclass__(**kwargs)
-        for name, label in user_labels(cls).items():
-            cls.model_fields[name].title = label.phrase
         for entry in cls.collect_per_field_rules():
             field = cls.model_fields[entry.field_name]
             existing = field.description or ""

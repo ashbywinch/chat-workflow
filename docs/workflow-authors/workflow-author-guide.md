@@ -321,7 +321,7 @@ class AgentResponse(BaseModel, Generic[TResult]):
 
 ## Parameter Descriptions via `Annotated`
 
-Use `typing.Annotated[T, "description"]` to add descriptions that appear in the auto-generated `## Parameters` section of your prompt:
+Use `typing.Annotated[T, "description"]` to add descriptions that appear in the auto-generated `## Inputs` section of your prompt:
 
 ```python
 from typing import Annotated

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import Field, model_validator
 
 from chat_workflow import workflow_step
 from chat_workflow.annotations import UserLabel
@@ -29,8 +29,6 @@ class ComponentStructure(Renderable):
     the artifact description, base class, fields, validators, nested records,
     and extra imports. This is a pure data model — no LLM functionality.
     """
-
-    model_config = ConfigDict(title="the shape")
 
     name: str = Field(
         "",

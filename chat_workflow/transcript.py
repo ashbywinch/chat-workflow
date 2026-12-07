@@ -7,10 +7,11 @@ one projection of that list into text — for the debug stream, for a failure
 message, and for a judge — plus the serialisation used by anything that stores
 a run.
 
-Two views, one source. The audit view (``audience="all"``) includes the
-model's thinking, its tool traffic and the rejected outputs a retry prompt
-answered. The user view keeps only what a person saw: their own turns and the
-assistant's replies, with a marker where the validated result was produced.
+Two views, one source. ``TranscriptView.DELIVERED`` is the conversation a
+person saw and a judge grades: the user's turns and the assistant's delivered
+replies, with no rejected attempts, retry prompts, thinking or tool traffic.
+``TranscriptView.AUDIT`` is the whole record for debugging: every attempt,
+including the rejected outputs and the retry prompt that answered them.
 Nothing is inferred from message text, and no second history exists.
 """
 
@@ -18,7 +19,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Sequence
-from typing import Any, Literal, NamedTuple
+from enum import StrEnum
+from typing import Any, NamedTuple
 
 from pydantic_ai.messages import (
     ModelMessage,
@@ -40,6 +42,7 @@ from .session_log import TranscriptSegment
 __all__ = [
     "AnswerEnvelope",
     "TranscriptEntry",
+    "TranscriptView",
     "conversation_messages",
     "dump",
     "entries",
@@ -50,7 +53,17 @@ __all__ = [
 ]
 
 
-Audience = Literal["all", "user"]
+class TranscriptView(StrEnum):
+    """Which record a reader gets.
+
+    ``DELIVERED`` is the conversation a person saw and a judge grades: the
+    user's turns and the assistant's delivered replies. ``AUDIT`` is the whole
+    record for debugging: every attempt, the rejection that answered it, the
+    framework prompts, thinking and tool traffic.
+    """
+
+    DELIVERED = "delivered"
+    AUDIT = "audit"
 
 
 class TranscriptEntry(NamedTuple):
@@ -65,6 +78,7 @@ class AnswerEnvelope(NamedTuple):
 
     intent: str | None = None
     message: str | None = None
+    question: str | None = None
 
 
 # Entry kinds. ``output`` is the final structured response (the request's
@@ -98,8 +112,20 @@ _INTERNAL_PROMPTS = _FRAMEWORK_PROMPTS | _CORRECTION_PROMPTS
 
 
 def _has_correction_prompt(message: ModelRequest) -> bool:
+    """True when this request rejects the response before it.
+
+    Three kinds of rejection exist: the framework's correction prompt, an
+    output validator's retry feedback, and a retried ``answer`` tool return.
+    All three mean the previous response was never delivered.
+    """
     return any(
-        isinstance(part, UserPromptPart) and _text(part.content).strip() in _CORRECTION_PROMPTS
+        isinstance(part, RetryFeedbackPart)
+        or (
+            isinstance(part, ToolReturnPart)
+            and part.tool_name == AgentAnswer.TOOL_NAME
+            and getattr(part, "outcome", "success") == "retried"
+        )
+        or (isinstance(part, UserPromptPart) and _text(part.content).strip() in _CORRECTION_PROMPTS)
         for part in message.parts
     )
 
@@ -107,17 +133,16 @@ def _has_correction_prompt(message: ModelRequest) -> bool:
 def entries(
     messages: Sequence[ModelMessage],
     *,
-    suppress_corrected: bool = False,
+    view: TranscriptView = TranscriptView.AUDIT,
 ) -> list[TranscriptEntry]:
     """The transcript as ``(kind, text)``, in the order the model saw it.
 
-    The last response's text is ``output``: it is the structured answer, not a
-    conversational turn, and a caller decides how to show it. With
-    ``suppress_corrected``, a response the framework refused (it was followed
-    by a correction prompt) is dropped: the user never saw that turn.
+    ``DELIVERED`` drops a response the framework or a validator refused, and
+    keeps only the turns a person saw. ``AUDIT`` keeps every attempt and every
+    framework turn, for debugging.
     """
     suppressed: set[int] = set()
-    if suppress_corrected:
+    if view is TranscriptView.DELIVERED:
         last_response: int | None = None
         for index, message in enumerate(messages):
             if isinstance(message, ModelResponse):
@@ -133,12 +158,24 @@ def entries(
             result.extend(_request_entries(message))
         elif isinstance(message, ModelResponse):
             result.extend(_response_entries(message, is_answer=index == last_answer))
+    if view is TranscriptView.DELIVERED:
+        result = _delivered_entries(result)
     # An output retry can leave the same assistant text twice in a row: the
     # rejected attempt and the accepted one. A person saw it once, so the
     # transcript shows it once.
     deduped: list[TranscriptEntry] = []
     _dedupe_assistant_repeats(deduped, result)
     return deduped
+
+
+def _delivered_entries(result: Sequence[TranscriptEntry]) -> list[TranscriptEntry]:
+    """Only the user and assistant turns a person saw."""
+    return [
+        entry
+        for entry in result
+        if entry.kind in _USER_KINDS
+        and not (entry.kind == "user" and entry.text.strip() in _INTERNAL_PROMPTS)
+    ]
 
 
 def _dedupe_assistant_repeats(deduped, result):
@@ -151,35 +188,35 @@ def _dedupe_assistant_repeats(deduped, result):
 def render(
     messages: Sequence[ModelMessage],
     *,
-    audience: Audience = "all",
+    view: TranscriptView = TranscriptView.AUDIT,
     result: Any = None,
     segments: Sequence[TranscriptSegment] | None = None,
 ) -> str:
-    """The transcript as text, or the subset a person saw.
+    """The transcript as text, in the delivered or audit view.
 
     ``result`` is the validated value the workflow produced. With it, the raw
     structured answer is not repeated as a turn; the result takes its place.
-    Without it (a failed run), the raw answer stays — it is the evidence of
-    what went wrong.
+    Without it (a failed run), the audit view keeps the raw answer as evidence
+    of what went wrong.
 
     ``segments`` marks each step's slice of the concatenated transcript. The
-    user view needs it: a session log holds several steps, each with its own
-    final answer, and only the step's own answer may be dropped as internal.
-    A chat-off step's turns are dropped entirely — no user saw them.
+    delivered view needs it: a session log holds several steps, each with its
+    own final answer, and only the step's own answer may be dropped as
+    internal. A chat-off step's turns are dropped entirely — no user saw them.
     """
-    if audience == "user" and segments:
+    if view is TranscriptView.DELIVERED and segments:
         parts = _user_segment_entries(messages, segments)
     else:
-        parts = _conversation_entries(messages, audience, result)
+        parts = _conversation_entries(messages, view, result)
     if result is not None:
-        parts.append(_structured_result_entry(result, audience))
+        parts.append(_structured_result_entry(result, view))
     return "\n---\n".join(f"[{kind}]\n{text}" for kind, text in parts)
 
 
 def render_session_tree(
     session: Any,
     *,
-    audience: Audience = "all",
+    view: TranscriptView = TranscriptView.AUDIT,
 ) -> str:
     """Render a session and its children, each with its own final result.
 
@@ -192,7 +229,7 @@ def render_session_tree(
     for item in session.walk():
         text = render(
             item.state.messages,
-            audience=audience,
+            view=view,
             result=item.state.final_result,
             segments=item.state.segments,
         )
@@ -221,7 +258,7 @@ def _user_segment_entries(
     for start, end, chat in ranges:
         if not chat:
             continue
-        for kind, text in entries(messages[start:end], suppress_corrected=True):
+        for kind, text in entries(messages[start:end], view=TranscriptView.DELIVERED):
             if kind in {"output", "framework"}:
                 continue
             if kind == "user" and text.strip() in _INTERNAL_PROMPTS:
@@ -232,27 +269,27 @@ def _user_segment_entries(
 
 def _conversation_entries(
     messages: Sequence[ModelMessage],
-    audience: Audience,
+    view: TranscriptView,
     result: Any,
 ) -> list[TranscriptEntry]:
     parts: list[TranscriptEntry] = []
-    for kind, text in entries(messages, suppress_corrected=audience == "user"):
+    for kind, text in entries(messages, view=view):
         if kind == "output":
             # In the audit view a failed run keeps its last answer as
             # evidence. A judge never sees it: the raw envelope is internal.
-            if audience == "all" and result is None:
+            if view is TranscriptView.AUDIT and result is None:
                 parts.append(TranscriptEntry(kind=kind, text=text))
             continue
-        if audience == "user" and kind not in _USER_KINDS:
+        if view is TranscriptView.DELIVERED and kind not in _USER_KINDS:
             continue
-        if audience == "user" and kind == "user" and text.strip() in _INTERNAL_PROMPTS:
+        if view is TranscriptView.DELIVERED and kind == "user" and text.strip() in _INTERNAL_PROMPTS:
             continue
         parts.append(TranscriptEntry(kind=kind, text=text))
     return parts
 
 
-def _structured_result_entry(result: Any, audience: Audience) -> TranscriptEntry:
-    if audience == "user":
+def _structured_result_entry(result: Any, view: TranscriptView) -> TranscriptEntry:
+    if view is TranscriptView.DELIVERED:
         return TranscriptEntry(
             kind="structured-result",
             text="(the workflow produced its validated result)",
@@ -335,8 +372,9 @@ def _visible_response_parts(message: ModelResponse) -> list[Any]:
                 parts.append(part)
         elif isinstance(part, ToolCallPart) and part.tool_name == AgentAnswer.TOOL_NAME:
             envelope = _answer_envelope(part)
-            if envelope is not None and envelope.intent == AgentIntent.CONTINUE.value and envelope.message:
-                parts.append(TextPart(envelope.message))
+            text = _envelope_text(envelope)
+            if text and envelope is not None and envelope.intent == AgentIntent.CONTINUE.value:
+                parts.append(TextPart(text))
     return parts
 
 
@@ -435,7 +473,7 @@ def _append_turn_blocks(
     label: str,
     lines: list[str],
 ) -> None:
-    for kind, text in entries(messages, suppress_corrected=True):
+    for kind, text in entries(messages, view=TranscriptView.DELIVERED):
         if kind not in _USER_KINDS:
             continue
         if kind == "user" and text.strip() in _INTERNAL_PROMPTS:
@@ -445,7 +483,7 @@ def _append_turn_blocks(
 
 
 def _append_caller_blocks(messages: Sequence[ModelMessage], lines: list[str]) -> None:
-    for kind, text in entries(messages, suppress_corrected=True):
+    for kind, text in entries(messages, view=TranscriptView.DELIVERED):
         if kind not in _USER_KINDS:
             continue
         if kind == "user" and text.strip() in _INTERNAL_PROMPTS:
@@ -494,7 +532,22 @@ def _answer_envelope(part: ToolCallPart) -> AnswerEnvelope | None:
     body = args.get("response", args)
     if not isinstance(body, dict):
         return None
-    return AnswerEnvelope(intent=body.get("intent"), message=body.get("message"))
+    return AnswerEnvelope(
+        intent=body.get("intent"),
+        message=body.get("message"),
+        question=body.get("question"),
+    )
+
+
+def _envelope_text(envelope: AnswerEnvelope | None) -> str | None:
+    """The user-facing text of an answer: a continue's statement and question."""
+    if envelope is None:
+        return None
+    if envelope.intent == AgentIntent.CONTINUE.value:
+        if envelope.message and envelope.question:
+            return f"{envelope.message}\n\n{envelope.question}"
+        return envelope.question or envelope.message
+    return envelope.message
 
 
 def _is_final_answer(envelope: AnswerEnvelope | None) -> bool:
@@ -581,7 +634,7 @@ def _response_entries(message: ModelResponse, *, is_answer: bool) -> Iterable[Tr
         elif isinstance(part, ToolCallPart):
             if part.tool_name == AgentAnswer.TOOL_NAME:
                 envelope = _answer_envelope(part)
-                spoken = envelope.message if envelope else None
+                spoken = _envelope_text(envelope)
                 # A continue answer is the assistant's question and is shown;
                 # a success/failure answer is the structured result and is not.
                 kind = "output" if _is_final_answer(envelope) else "assistant"
