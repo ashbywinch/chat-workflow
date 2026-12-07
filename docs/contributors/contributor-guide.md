@@ -24,13 +24,13 @@ Chat Workflow is a Python library that enables LLM workflow authors to generate 
 | `chat_workflow/debug.py` | `StreamingDebug` — real-time LLM tracing |
 | `chat_workflow/conversation.py` | `Conversation.send()` — multi-provider LLM client via PydanticAI |
 | `chat_workflow/config.py` | Singleton `Config()` — reads `config.json` for provider/model/timeout |
-| `chat_workflow/exceptions.py` | Custom exception hierarchy |
+| `chat_workflow/exceptions/` | Custom exception hierarchy, one file per class |
 | `chat_workflow_cli/cli.py` | CLI with automatic workflow discovery |
 | `chat_workflow/session_logging.py` | Session logging to disk |
-| `chat_workflow/prompt_builder.py` | Prompt formatting: `format_docstring()`, `build_types_section()`, `build_inputs_section()`, `build_output_section()` |
-| `chat_workflow/metadata.py` | Type introspection: `_format_type_name()`, `_get_return_type()`, etc. |
+| `chat_workflow/stepprompt.py` | Prompt formatting: `StepPrompt` with `types_section()`, `inputs_section()`, `output_section()`, `docstring()` |
+| `chat_workflow/signature.py` | Type introspection: `Signature` resolves hints and `Annotated` descriptions |
 | `chat_workflow/__init__.py` | Public API exports |
-| `chat_workflow/annotations.py` | Blob and Validation annotations |
+| `chat_workflow/annotations/` | One file per annotation class (`Blob`, `Projection`, `Validation`, `UserLabel`, `UserLabels`) |
 | `chat_workflow/mixins.py` | BlobSyncMixin and LLMValidated mixins |
 | `workflows/workflow/component.py` | `Component` — orchestrator with 4-phase `create()` |
 | `workflows/workflow/component_spec.py` | `ComponentSpec` — interface from WorkflowSpec to Component |
@@ -194,8 +194,8 @@ This streams all LLM requests/responses to stderr with timing:
 | Task | Primary File | Key Function/Method |
 |------|--------------|---------------------|
 | Add business rule | Example workflow models | `model_validator` methods |
-| Modify generic prompt | `chat_workflow/prompt_builder.py` | `format_docstring()`, `build_types_section()`, `build_inputs_section()`, `build_output_section()` |
-| Add/modify type introspection | `chat_workflow/metadata.py` | `_format_type_name()`, `_get_return_type()` |
+| Modify generic prompt | `chat_workflow/stepprompt.py` | `StepPrompt.docstring()`, `.types_section()`, `.inputs_section()`, `.output_section()` |
+| Add/modify type introspection | `chat_workflow/signature.py` | `Signature.hint()`, `.description()`, `.unwrap()` |
 | Add test for new feature | `tests/unit/` | Follow existing test patterns |
 | Add eval for new feature | `tests/evals/` | Follow existing eval patterns |
 | Modify conversation flow | `chat_workflow/workflow_step.py` | `WorkflowStep.process_turn()` |

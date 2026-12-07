@@ -54,15 +54,15 @@ class TestVocabularyPrompt(unittest.TestCase):
         self.assertNotIn("User facing label", field.get("description", ""))
 
     def test_input_models_are_read_from_the_signature(self):
-        from chat_workflow.prompt_builder import input_models, user_parameter_labels
+        from chat_workflow.stepprompt import StepPrompt
 
         def step(
             analysis: Annotated[LabelledInput, "What the person told you"],
         ) -> LabelledResult: ...
 
-        self.assertEqual(input_models(step), (LabelledInput,))
+        self.assertEqual(StepPrompt(step).input_models(), (LabelledInput,))
         self.assertEqual(
-            user_parameter_labels(step),
+            StepPrompt(step).user_parameter_labels(),
             {"analysis": "What the person told you"},
         )
 

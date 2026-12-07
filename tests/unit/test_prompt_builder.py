@@ -8,11 +8,7 @@ from pydantic import BaseModel, Field
 from chat_workflow.annotations import Validation
 from chat_workflow.decorators import _build_prompt, workflow_step
 from chat_workflow.mixins import LLMValidated
-from chat_workflow.prompt_builder import (
-    build_inputs_section,
-    build_output_section,
-    build_types_section,
-)
+from chat_workflow.stepprompt import StepPrompt
 
 
 class InnerShape(BaseModel):
@@ -35,7 +31,7 @@ def example_workflow(
 
 class TestBuildTypesSection(unittest.TestCase):
     def test_includes_the_input_model_schema(self):
-        section = build_types_section(example_workflow)
+        section = StepPrompt(example_workflow).types_section()
 
         self.assertIn("## Types", section)
         self.assertIn("### InnerShape", section)
@@ -45,7 +41,7 @@ class TestBuildTypesSection(unittest.TestCase):
     def test_a_type_that_is_only_the_output_is_not_listed(self):
         def step(inner: InnerShape) -> OtherShape: ...
 
-        section = build_types_section(step)
+        section = StepPrompt(step).types_section()
 
         self.assertIn("### InnerShape", section)
         self.assertNotIn("### OtherShape", section)
@@ -53,7 +49,7 @@ class TestBuildTypesSection(unittest.TestCase):
 
 class TestBuildInputsSection(unittest.TestCase):
     def test_shows_type_presence_and_value(self):
-        section = build_inputs_section(example_workflow, {"inner": InnerShape(name="x")})
+        section = StepPrompt(example_workflow, runtime_kwargs={"inner": InnerShape(name="x")}).inputs_section()
 
         self.assertIn("## Inputs", section)
         self.assertIn("- inner: InnerShape — provided", section)
@@ -63,7 +59,7 @@ class TestBuildInputsSection(unittest.TestCase):
     def test_an_absent_optional_input_says_not_provided(self):
         def step(inner: InnerShape | None = None): ...
 
-        section = build_inputs_section(step, {})
+        section = StepPrompt(step).inputs_section()
 
         self.assertIn("- inner: InnerShape | null — not provided", section)
         self.assertIn("Do not ask the user for it", section)
@@ -71,7 +67,7 @@ class TestBuildInputsSection(unittest.TestCase):
 
 class TestBuildOutputSection(unittest.TestCase):
     def test_names_the_type_and_defers_to_the_answer(self):
-        section = build_output_section(list[InnerShape])
+        section = StepPrompt(example_workflow, return_type=list[InnerShape]).output_section()
 
         self.assertIn("## Output", section)
         self.assertIn("list[InnerShape]", section)

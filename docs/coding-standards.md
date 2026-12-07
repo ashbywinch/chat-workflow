@@ -406,7 +406,7 @@ module.
 ### DRY: extract shared logic
 
 When the same pattern appears in multiple places, extract it into a
-dedicated module. `prompt_builder.py` and `metadata.py` were extracted from
+dedicated module. `stepprompt.py` and `signature.py` are separate from
 `workflow_step.py` because prompt formatting and type introspection are
 used by `decorators.py` and are conceptually separate concerns.
 

@@ -18,12 +18,8 @@ from .conversation_rules import DEFAULT_RULES as _DEFAULT_CONVERSATION_RULES
 from .exceptions import WorkflowStepFailedError
 from .file_artifact import FileArtifact, FileOutput, FileResult
 from .models import AgentAnswer, FinalAnswer, Success, TurnResult
-from .prompt_builder import (
-    build_inputs_section,
-    build_output_section,
-    build_types_section,
-    format_docstring,
-)
+from .stepdocstring import StepDocstring
+from .stepprompt import StepPrompt
 from .streamingdebug import StreamingDebug
 from .turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
 from .types_meta import resolve_return_type
@@ -125,12 +121,13 @@ def _build_prompt(
     ``step_config`` so a derived config can replace any of them without
     touching this composer.
     """
+    prompt = StepPrompt(raw_func, runtime_kwargs=kwargs, return_type=return_type)
     sections: list[str] = []
-    _append_section(sections, build_types_section(raw_func))
-    _append_section(sections, build_inputs_section(raw_func, kwargs))
-    _append_section(sections, build_output_section(return_type))
+    _append_section(sections, prompt.types_section())
+    _append_section(sections, prompt.inputs_section())
+    _append_section(sections, prompt.output_section())
 
-    docstring = format_docstring(raw_func.__doc__, **kwargs).strip()
+    docstring = StepDocstring(raw_func, kwargs).render().strip()
     if docstring:
         sections.append(docstring)
 

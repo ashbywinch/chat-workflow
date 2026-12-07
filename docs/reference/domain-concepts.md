@@ -231,7 +231,7 @@ inputs known.
 
 **Broadly known as:** *File attachment* or *sidecar file* in other frameworks. Similar to how Gale-Shapley `Blob`s work in semantic-kernel or how an MCP server returns `BlobResource` contents. The core idea is an in-memory value that maps to a real file.
 
-**In the code:** `Blob` (annotation, in `chat_workflow/annotations.py`), `BlobSyncMixin` (mixin, in `chat_workflow/mixins.py`).
+**In the code:** `Blob` (annotation, in `chat_workflow/annotations/blob.py`), `BlobSyncMixin` (mixin, in `chat_workflow/mixins.py`).
 
 ## Projection
 
@@ -248,7 +248,7 @@ omits projected fields. `WorkflowSpec.diagram` is a projection.
 
 **Broadly known as:** *Semantic validation* or *LLM-as-judge*. Unlike traditional schema validation (regex, min/max, type checks), a validation rule captures subjective or qualitative constraints that are better evaluated through language understanding than arithmetic.
 
-**In the code:** `Validation` (annotation, in `chat_workflow/annotations.py`), `LLMValidated` (mixin, in `chat_workflow/mixins.py`).
+**In the code:** `Validation` (annotation, in `chat_workflow/annotations/validation.py`), `LLMValidated` (mixin, in `chat_workflow/mixins.py`).
 
 ## Gap Resolution Loop
 

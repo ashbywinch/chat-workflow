@@ -422,12 +422,12 @@ class TestAutoParamInjection(unittest.TestCase):
 
     def test_inputs_section_basic_params(self):
         """Params without Annotated metadata show type, name, and value."""
-        from chat_workflow.prompt_builder import build_inputs_section
+        from chat_workflow.stepprompt import StepPrompt
 
         def sample(context: str = "", audience: str = "family"):
             pass
 
-        section = build_inputs_section(sample, {"context": "party"})
+        section = StepPrompt(sample, runtime_kwargs={"context": "party"}).inputs_section()
 
         self.assertIn("## Inputs", section)
         self.assertIn("- context: str — provided", section)
@@ -437,21 +437,21 @@ class TestAutoParamInjection(unittest.TestCase):
         """Annotated[T, 'desc'] descriptions appear in the output."""
         from typing import Annotated
 
-        from chat_workflow.prompt_builder import build_inputs_section
+        from chat_workflow.stepprompt import StepPrompt
 
         def sample(
             context: Annotated[str, "The party theme"] = "",
         ):
             pass
 
-        section = build_inputs_section(sample, {"context": "birthday"})
+        section = StepPrompt(sample, runtime_kwargs={"context": "birthday"}).inputs_section()
 
         self.assertIn("The party theme", section)
         self.assertIn("- context: str — provided", section)
 
     def test_inputs_section_excludes_internal(self):
         """tools, io, state, debug are excluded from the section."""
-        from chat_workflow.prompt_builder import build_inputs_section
+        from chat_workflow.stepprompt import StepPrompt
 
         def sample(
             context: str = "",
@@ -461,7 +461,7 @@ class TestAutoParamInjection(unittest.TestCase):
         ):
             pass
 
-        section = build_inputs_section(sample, {"context": "test"})
+        section = StepPrompt(sample, runtime_kwargs={"context": "test"}).inputs_section()
 
         self.assertIn("context", section)
         self.assertNotIn("session", section)
@@ -469,12 +469,12 @@ class TestAutoParamInjection(unittest.TestCase):
 
     def test_inputs_section_shows_a_default_value(self):
         """When a param is not in kwargs, its effective default is shown."""
-        from chat_workflow.prompt_builder import build_inputs_section
+        from chat_workflow.stepprompt import StepPrompt
 
         def sample(context: str = "default"):
             pass
 
-        section = build_inputs_section(sample, {})
+        section = StepPrompt(sample).inputs_section()
 
         self.assertIn("- context: str — provided", section)
         self.assertIn('"default"', section)
