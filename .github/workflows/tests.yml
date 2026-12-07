@@ -91,6 +91,7 @@ jobs:
         env:
           OPENAI_API_KEY: ${{ secrets.CHAT_WORKFLOW_API_KEY }}
           OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           CHAT_WORKFLOW_TRANSCRIPT_DIR: test-results/transcripts
           CHAT_WORKFLOW_EVAL_REPORT: 1
           EVAL_TIMEOUT: 14400
