@@ -216,6 +216,15 @@ class TestAgentResponseShapes(unittest.TestCase):
                 result=criteria,
             )
 
+        blank = AgentAnswer[EvaluationCriteria](
+            intent=AgentIntent.SUCCESS,
+            message=" ",
+            question=" ",
+            result=criteria,
+        )
+        self.assertIsNone(blank.message)
+        self.assertIsNone(blank.question)
+
     def test_a_continue_ignores_a_result_the_model_sends(self):
         """The wire answer is one object; a continue has no result to validate."""
         answer = AgentAnswer[EvaluationCriteria](

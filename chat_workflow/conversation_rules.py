@@ -30,26 +30,11 @@ NO_HYPOTHESIS_DUMPS: tuple[str, str] = (
 
 ONE_ASK_AT_A_TIME: tuple[str, str] = (
     "One ask at a time",
-    "Before you write, decide the one move this turn: propose one thing and ask "
-    "for a reaction; ask one question only when the output cannot be inferred. "
-    "If you have two questions, ask the first and wait for the reply; the "
-    "second is the next turn. Only ask the "
-    "user one question per turn. One question means one "
-    "thing you want to know: if you ask for two different things — even in one "
-    "sentence joined by 'and' — that is two questions. If you ask the user to "
-    "confirm something — 'Does that sound right?' — that is the only question "
-    "you ask in that turn, not a preamble to another. Wait for their answer, "
-    "then ask the next question in the next turn. "
-    "✓ 'Who's involved?' — then, after their answer, 'Is there anyone else?' "
-    "in the next turn. "
-    "✓ 'Which is more urgent for you: speed or accuracy?' — one question with "
-    "a choice. "
-    "✗ 'What kind of work are we talking about, and what do you produce?' — "
-    "two things in one sentence. "
-    "✗ 'Does that sound right? Where does that come from?' — a confirmation "
-    "and a question in the same turn. "
-    "✗ 'What do you call it? Who uses it? Where do you keep it?' — a list of "
-    "questions is still several questions.",
+    "The assistant asks the user at most one thing per turn. A turn may ask "
+    "nothing; a statement is a valid turn. Two or more asks is a failure: two "
+    "different things in one sentence joined by 'and', a confirmation followed "
+    "by another question, or a list of questions. A single question offering a "
+    "choice is one ask.",
 )
 
 INFER_WHAT_YOU_CAN: tuple[str, str] = (

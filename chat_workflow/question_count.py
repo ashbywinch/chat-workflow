@@ -86,6 +86,7 @@ Examples:
 - "Does that sound right? Where does that come from?" -> 2
 - "Does that make sense? What do you call it?" -> 2
 - "Who gets it next, and what do they do with it?" -> 2
+- "What was the reasoning behind those two decisions -- why launch on 1 August, and why the $50,000 budget?" -> 2
 - "Which is more urgent: speed or accuracy?" -> 1
 - "Can you suggest a format for the notes, or a way to know when they are complete?" -> 1
 - "What do you call it? Who uses it? Where do you keep it?" -> 3

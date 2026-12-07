@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .agentintent import AgentIntent
 from .carriesresult import CarriesResult
@@ -56,6 +56,14 @@ class AgentAnswer[TResult](CarriesResult, MessageBelongs, OnlySuccessCarriesResu
         default=None,
         description="The complete object, on a success; absent otherwise.",
     )
+
+    @field_validator("message", "question", mode="before")
+    @classmethod
+    def _blank_is_absent(cls, value: object) -> object:
+        """Trim a string field; a whitespace-only placeholder is absent, not a value."""
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
     def to_turn(self) -> Continue | Success[TResult] | Failure:
         """Turn the flat wire answer into the three-shape turn the loop uses."""

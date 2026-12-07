@@ -301,9 +301,9 @@
    "severity": "error"
   },
   {
-   "line": 289,
+   "line": 298,
    "column": 9,
-   "stop_line": 289,
+   "stop_line": 298,
    "stop_column": 14,
    "path": "tests/unit/test_models.py",
    "code": -2,
@@ -512,8 +512,8 @@
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
    "name": "missing-argument",
-   "description": "Missing argument `path` in function `workflows.workflow.component_source_code.ComponentSourceCode.__init__`",
-   "concise_description": "Missing argument `path` in function `workflows.workflow.component_source_code.ComponentSourceCode.__init__`",
+   "description": "Missing argument `path` in function `workflows.workflow.component_source_code.componentsourcecode.ComponentSourceCode.__init__`",
+   "concise_description": "Missing argument `path` in function `workflows.workflow.component_source_code.componentsourcecode.ComponentSourceCode.__init__`",
    "severity": "error"
   },
   {
@@ -524,8 +524,8 @@
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
    "name": "missing-argument",
-   "description": "Missing argument `name` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
-   "concise_description": "Missing argument `name` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
+   "description": "Missing argument `name` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
+   "concise_description": "Missing argument `name` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
    "severity": "error"
   },
   {
@@ -536,8 +536,8 @@
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
    "name": "missing-argument",
-   "description": "Missing argument `analysis` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
-   "concise_description": "Missing argument `analysis` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
+   "description": "Missing argument `analysis` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
+   "concise_description": "Missing argument `analysis` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
    "severity": "error"
   },
   {
@@ -548,8 +548,8 @@
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
    "name": "missing-argument",
-   "description": "Missing argument `diagram` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
-   "concise_description": "Missing argument `diagram` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
+   "description": "Missing argument `diagram` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
+   "concise_description": "Missing argument `diagram` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
    "severity": "error"
   },
   {
@@ -560,8 +560,8 @@
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
    "name": "missing-argument",
-   "description": "Missing argument `inputs` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
-   "concise_description": "Missing argument `inputs` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
+   "description": "Missing argument `inputs` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
+   "concise_description": "Missing argument `inputs` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
    "severity": "error"
   },
   {
@@ -572,8 +572,8 @@
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
    "name": "missing-argument",
-   "description": "Missing argument `outputs` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
-   "concise_description": "Missing argument `outputs` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
+   "description": "Missing argument `outputs` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
+   "concise_description": "Missing argument `outputs` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
    "severity": "error"
   },
   {
@@ -584,8 +584,8 @@
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
    "name": "missing-argument",
-   "description": "Missing argument `components` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
-   "concise_description": "Missing argument `components` in function `workflows.workflow.workflow_spec.WorkflowSpec.__init__`",
+   "description": "Missing argument `components` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
+   "concise_description": "Missing argument `components` in function `workflows.workflow.workflow_spec.workflowspec.WorkflowSpec.__init__`",
    "severity": "error"
   },
   {
