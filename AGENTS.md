@@ -122,12 +122,12 @@ suite before pushing.
 |------|------|
 | `workflows/evaluation_criteria/models.py` | Data models & business rules (`EvaluationCriteria`, `Criterion`) |
 | `chat_workflow/workflow_step.py` | `@workflow_step`/`@composite_workflow_step` decorators, `WorkflowStep`, `StreamingDebug` |
-| `chat_workflow/conversation.py` | `Conversation` — the one model call, transcript and retry budgets |
+| `chat_workflow/conversation/` | `Conversation` — the one model call, transcript and retry budgets |
 | `chat_workflow/session.py` | Recursive `Session`: parent/children, `run`, `spawn` |
-| `chat_workflow/decorators.py` | Prompt assembly, the framework aliases, chat/one-turn options |
+| `chat_workflow/decorators/` | Prompt assembly, the framework aliases, chat/one-turn options |
 | `chat_workflow/config.py` | Singleton `Config()` — reads `config.json` for provider/model/timeout |
 | `chat_workflow/exceptions/` | Custom exception hierarchy, one file per class |
-| `chat_workflow_cli/cli.py` | Typer CLI entrypoint with automatic workflow discovery |
+| `chat_workflow_cli/cli/` | Typer CLI entrypoint with automatic workflow discovery |
 | `workflows/workflow/workflow_spec.py` | `WorkflowSpec` — the meta-workflow: analysis, `WorkflowInterface`, deterministic diagram, components |
 | `workflows/evaluation_criteria/generate_reviewed_criteria.py` | The example workflow functions |
 

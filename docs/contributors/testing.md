@@ -315,7 +315,7 @@ by their file location, making it easy to spot the most expensive evals.
 ### Provider selection and the model path
 
 There is one model path: `Conversation.send()` in
-`chat_workflow/conversation.py` calls PydanticAI, which calls an
+`chat_workflow/conversation/` calls PydanticAI, which calls an
 OpenAI-compatible endpoint. The repo's `config.json` names the model and the
 key environment variable; `OPENAI_BASE_URL` points at the Cloudflare AI
 Gateway compat endpoint. The eval helper fails loudly when the base URL is

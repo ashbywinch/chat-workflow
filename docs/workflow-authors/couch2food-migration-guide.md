@@ -96,7 +96,7 @@ Each playbook assigns a single expert role responsible for execution. Examples i
 
 | Prototype Concept | chat-workflow Equivalent |
 |---|---|
-| AGENT.md (bootloader) | AGENTS.md + workflow discovery in `chat_workflow_cli/cli.py` |
+| AGENT.md (bootloader) | AGENTS.md + workflow discovery in `chat_workflow_cli/cli/` |
 | DQS Document (quality standard) | Pydantic `BaseModel` -- defines structure, types, validation |
 | Playbook (executable process) | Python function with `@workflow_step` or `@composite_workflow_step` decorator |
 | Business Component (folder with DQS + Playbooks) | Python package under `workflows/` with models + workflow steps |
@@ -166,7 +166,7 @@ The Engagement Playbook DQS includes a section on "Compilable Format Requirement
 | Validation | AI agent interprets DQS checklist | Python enforces types + Pydantic validates |
 | Conversation flow | AI agent reads playbook steps, executes them | `@workflow_step` decorator manages LLM conversation |
 | Composability | Playbooks call other playbooks via markdown references | Composite workflow steps call workflow steps via function calls |
-| CLI discovery | None (agent reads AGENT.md) | Automatic via `chat_workflow_cli/cli.py` scanning `workflows/` packages |
+| CLI discovery | None (agent reads AGENT.md) | Automatic via `chat_workflow_cli/cli/` scanning `workflows/` packages |
 | Type safety | Document-level (DQS conformance) | Field-level (Python types, Pydantic validators) |
 
 **Same purpose**: Structured artifact generation through AI-facilitated conversation.

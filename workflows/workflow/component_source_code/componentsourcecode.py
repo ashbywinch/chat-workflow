@@ -37,7 +37,6 @@ from .sourcerules import SourceRules
 # lucidlint: ignore-file large-function the deterministic validator is the ordered repair chain; splitting scatters it
 # lucidlint: ignore-file duplicate-block the repair branches repeat apply-reparse-keep, which is the loop
 # lucidlint: ignore-file swallow exec of generated code can fail arbitrarily; the AST fallback is the surface
-# lucidlint: ignore-file code-in-literal the snippet is the subprocess command line, not a module this file lints
 
 _BASE_MODEL_SOURCES = frozenset(
     {
@@ -571,16 +570,6 @@ def _import_failure(code: str, cache: dict[str, str | None]) -> str | None:
         return cache[digest]
     if any(isinstance(node, ast.ImportFrom) and node.level for node in ast.walk(ast.parse(code))):
         return None
-    script = """
-import importlib.util
-import sys
-
-path = sys.argv[1]
-spec = importlib.util.spec_from_file_location("_generated_component", path)
-module = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = module
-spec.loader.exec_module(module)
-"""
     # A traceback's final lines carry the exception chain; earlier frames are noise.
     traceback_lines = 20
     with tempfile.TemporaryDirectory() as tmp:
@@ -593,7 +582,7 @@ spec.loader.exec_module(module)
         env["PYTHONPATH"] = os.pathsep.join([root, env["PYTHONPATH"]] if env.get("PYTHONPATH") else [root])
         try:
             completed = subprocess.run(
-                [sys.executable, "-c", script, str(path)],
+                [sys.executable, str(Path(__file__).with_name("importprobe.py")), str(path)],
                 capture_output=True,
                 text=True,
                 timeout=30,

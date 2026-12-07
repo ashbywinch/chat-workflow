@@ -17,15 +17,15 @@ Chat Workflow is a Python library that enables LLM workflow authors to generate 
 
 | File | What |
 |------|------|
-| `chat_workflow/decorators.py` | `@workflow_step`/`@composite_workflow_step` decorators |
+| `chat_workflow/decorators/` | `@workflow_step`/`@composite_workflow_step` decorators |
 | `chat_workflow/workflow_step.py` | `WorkflowStep` — drives a single workflow step turn loop |
 | `chat_workflow/session.py` | `Session` — runtime context (IO, state, config) |
 | `chat_workflow/session_log/` | `SessionLog` — accumulated session state, one file per record |
 | `chat_workflow/debug.py` | `StreamingDebug` — real-time LLM tracing |
-| `chat_workflow/conversation.py` | `Conversation.send()` — multi-provider LLM client via PydanticAI |
+| `chat_workflow/conversation/` | `Conversation.send()` — multi-provider LLM client via PydanticAI |
 | `chat_workflow/config.py` | Singleton `Config()` — reads `config.json` for provider/model/timeout |
 | `chat_workflow/exceptions/` | Custom exception hierarchy, one file per class |
-| `chat_workflow_cli/cli.py` | CLI with automatic workflow discovery |
+| `chat_workflow_cli/cli/` | CLI with automatic workflow discovery |
 | `chat_workflow/session_logging/` | Session logging to disk |
 | `chat_workflow/stepprompt.py` | Prompt formatting: `StepPrompt` with `types_section()`, `inputs_section()`, `output_section()`, `docstring()` |
 | `chat_workflow/signature.py` | Type introspection: `Signature` resolves hints and `Annotated` descriptions |
@@ -101,12 +101,12 @@ The architecture follows these principles. Because we are building a **system th
 - Receives system prompt from `@workflow_step` decorator
 - Three outcomes: continue/success/failure
 
-#### `conversation.py` — LLM Abstraction
+#### `conversation/` — LLM Abstraction
 - One model path for every provider via `Conversation.send()`
 - Supports any OpenAI-compatible endpoint the gateway routes to
 - Uses PydanticAI; the answer travels as a forced `answer` tool call
 
-#### `chat_workflow_cli/cli.py` — CLI with Auto-Discovery
+#### `chat_workflow_cli/cli/` — CLI with Auto-Discovery
 - Discovers `@composite_workflow_step` functions in `workflows/` directory
 - Converts function parameters to CLI options (excluding `session`, `io`, `state`, `debug`); every command also exposes `--max-turns` for the session budget
 - Uses `__signature__` override with `typing.get_type_hints()` for type resolution
@@ -199,8 +199,8 @@ This streams all LLM requests/responses to stderr with timing:
 | Add test for new feature | `tests/unit/` | Follow existing test patterns |
 | Add eval for new feature | `tests/evals/` | Follow existing eval patterns |
 | Modify conversation flow | `chat_workflow/workflow_step.py` | `WorkflowStep.process_turn()` |
-| Add LLM provider | `chat_workflow/conversation.py` | `Conversation.send()` |
-| Modify CLI auto-discovery | `chat_workflow_cli/cli.py` | `build_cli_app()`, `discover_workflow_functions()` |
+| Add LLM provider | `chat_workflow/conversation/` | `Conversation.send()` |
+| Modify CLI auto-discovery | `chat_workflow_cli/cli/` | `build_cli_app()`, `discover_workflow_functions()` |
 
 ### Quick Start for Common Changes
 
@@ -210,11 +210,11 @@ This streams all LLM requests/responses to stderr with timing:
 3. Update `tests/unit/test_orchestrator_logic.py`
 
 **Add LLM provider:**
-1. Update `chat_workflow/conversation.py` `Conversation.send()`
+1. Update `chat_workflow/conversation/` `Conversation.send()`
 2. Add provider configuration handling
 
 **Modify CLI auto-discovery:**
-1. Check `chat_workflow_cli/cli.py` `build_cli_app()` function
+1. Check `chat_workflow_cli/cli/buildcliapp.py`'s `build_cli_app()` function
 2. The `@composite_workflow_step` decorator sets `_is_workflow_step = True` on functions
 3. CLI discovers these functions via `discover_workflow_functions()`
 4. Function parameters (excluding `session`, `io`, `state`, `debug`) become CLI options

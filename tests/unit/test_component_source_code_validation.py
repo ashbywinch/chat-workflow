@@ -35,6 +35,7 @@ from tests.sample_code import (
     NOOP_VALIDATOR_CODE,
     SECOND_ARTIFACT_CODE,
     VALID_COMPONENT_CODE,
+    read_fixture,
 )
 from workflows.workflow.component_source_code import (
     ComponentSourceCode,
@@ -152,30 +153,7 @@ class TestSessionPromptPlacement(unittest.TestCase):
         self.assertIn("response protocol", str(ctx.exception))
 
     def test_a_plain_nested_class_is_rejected(self):
-        code = '''
-from typing import ClassVar
-
-from pydantic import Field
-
-from chat_workflow import workflow_step
-from chat_workflow.mixins import LLMValidated
-
-
-class Item:
-    description = ""
-
-
-class Draft(LLMValidated):
-    items: list[Item] = Field(..., description="Items")
-
-    _validation_rules: ClassVar[list[str]] = ["Items are specific"]
-
-    @workflow_step
-    @classmethod
-    def create(cls) -> "Draft":
-        """Collect the items."""
-        ...
-'''
+        code = read_fixture("component_source_code", "plain_nested_class.py")
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
             _source(ComponentSourceCode, code)
@@ -188,34 +166,7 @@ class TestAllOptionalNestedModel(unittest.TestCase):
     """A nested model with no required field accepts an empty object."""
 
     def test_an_all_optional_nested_model_is_rejected(self):
-        code = '''
-from typing import ClassVar
-
-from pydantic import Field
-
-from chat_workflow import workflow_step
-from chat_workflow.mixins import LLMValidated
-
-
-class Item(LLMValidated):
-    """One item."""
-
-    label: str | None = Field(default=None, description="Label")
-
-
-class Draft(LLMValidated):
-    """The artifact."""
-
-    items: list[Item] = Field(..., description="Items")
-
-    _validation_rules: ClassVar[list[str]] = ["Items are specific"]
-
-    @workflow_step
-    @classmethod
-    def create(cls) -> "Draft":
-        """Collect the items."""
-        ...
-'''
+        code = read_fixture("component_source_code", "all_optional_nested_model.py")
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
             _source(ComponentSourceCode, code)
@@ -337,24 +288,7 @@ class TestDeterministicConstraints(unittest.TestCase):
         """A shared phrase between the class and workflow docstrings is duplication."""
         from chat_workflow.exceptions import ValidationError
 
-        code = '''from __future__ import annotations
-
-from pydantic import BaseModel, Field
-from chat_workflow import workflow_step
-
-
-class MinutesDraft(BaseModel):
-    """Structured meeting minutes that capture what happened, decisions made, and action items assigned."""
-
-    meeting_date: str = Field(..., description="When the meeting took place", min_length=1)
-
-    @workflow_step
-    @classmethod
-    def create(cls) -> MinutesDraft:
-        """You help someone create structured meeting minutes that capture what happened,
-        decisions made, and action items assigned. Ask about the date and decisions."""
-        ...
-'''
+        code = read_fixture("component_source_code", "repeated_class_docstring.py")
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
             _source(_DeterministicOnly, code)
@@ -365,25 +299,7 @@ class MinutesDraft(BaseModel):
         """A shared phrase with a field description is duplication too."""
         from chat_workflow.exceptions import ValidationError
 
-        code = '''from __future__ import annotations
-
-from pydantic import BaseModel, Field
-from chat_workflow import workflow_step
-
-
-class MinutesDraft(BaseModel):
-    """Structured meeting minutes."""
-
-    key_decisions: list[str] = Field(
-        ..., description="Important decisions agreed upon during the meeting", min_length=1
-    )
-
-    @workflow_step
-    @classmethod
-    def create(cls) -> MinutesDraft:
-        """You help someone capture important decisions agreed upon during the meeting."""
-        ...
-'''
+        code = read_fixture("component_source_code", "repeated_field_description.py")
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
             _source(_DeterministicOnly, code)
@@ -415,7 +331,7 @@ class MinutesDraft(BaseModel):
 
         code = VALID_COMPONENT_CODE.replace(
             "from typing import ClassVar",
-            "import os\nfrom typing import ClassVar",
+            read_fixture("component_source_code", "unused_import_line.py.txt"),
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
@@ -524,14 +440,7 @@ class MinutesDraft(BaseModel):
             _ruff_violations,
         )
 
-        code = (
-            "def f(self, date):\n"
-            "    if self.next_meeting_date and self.meeting_date and "
-            "date.fromisoformat(self.next_meeting_date) < "
-            "date.fromisoformat(self.meeting_date):\n"
-            "        return 1\n"
-            "    return 0\n"
-        )
+        code = read_fixture("component_source_code", "long_condition.py.txt")
         self.assertTrue(any("E501" in line for line in _ruff_violations(code)))
 
         formatted = _ruff_format(code)
@@ -560,10 +469,7 @@ class MinutesDraft(BaseModel):
             "from pydantic import BaseModel, Field, field_validator",
         ).replace(
             "    @workflow_step\n",
-            '    @field_validator("meeting_date")\n'
-            "    def _check_date(self, value: str) -> str:\n"
-            "        return value.strip()\n\n"
-            "    @workflow_step\n",
+            read_fixture("component_source_code", "field_validator_taking_self.py.txt"),
             1,
         )
 
@@ -581,10 +487,7 @@ class MinutesDraft(BaseModel):
             "from pydantic import BaseModel, Field, model_validator",
         ).replace(
             "    @workflow_step\n",
-            '    @model_validator("meeting_date")\n'
-            "    def _check_date(self) -> MinutesDraft:\n"
-            "        return self\n\n"
-            "    @workflow_step\n",
+            read_fixture("component_source_code", "model_validator_with_field_name.py.txt"),
             1,
         )
 
@@ -712,7 +615,7 @@ class TestComponentSourceCodeRulesCollection(unittest.TestCase):
 
 class TestMechanicalImportSort(unittest.TestCase):
     def test_imports_are_sorted_without_a_model_retry(self):
-        code = "import sys\nfrom __future__ import annotations\nfrom z import b\nfrom a import c\n"
+        code = read_fixture("component_source_code", "unsorted_imports.py.txt")
 
         sorted_code = _ruff_import_sort(code)
 
@@ -758,38 +661,40 @@ class TestGeneratedRulesMatchTheDesign(unittest.TestCase):
     """The generated rules are the agreed criteria, not new ones."""
 
     def test_an_exact_copy_passes(self):
-        code = 'class Draft:\n    _validation_rules = ["a", "b"]\n'
+        code = read_fixture("component_source_code", "validation_rules_a_b.py")
         self.assertIsNone(_validation_rules_error(code, ["a", "b"]))
 
     def test_an_added_rule_is_named(self):
-        code = 'class Draft:\n    _validation_rules = ["a", "b"]\n'
+        code = read_fixture("component_source_code", "validation_rules_a_b.py")
         error = _validation_rules_error(code, ["a"])
         self.assertIsNotNone(error)
         self.assertIn("added: b", error)
 
     def test_a_missing_rule_is_named(self):
-        code = 'class Draft:\n    _validation_rules = ["a"]\n'
-        error = _validation_rules_error(code, ["a", "b"])
+        code = read_fixture("component_source_code", "validation_rules_a_b.py")
+        error = _validation_rules_error(code, ["a", "b", "c"])
         self.assertIsNotNone(error)
-        self.assertIn("missing: b", error)
+        self.assertIn("missing: c", error)
 
     def test_a_reordered_rule_is_named(self):
-        code = 'class Draft:\n    _validation_rules = ["b", "a"]\n'
+        code = read_fixture("component_source_code", "validation_rules_b_a.py")
         error = _validation_rules_error(code, ["a", "b"])
         self.assertIsNotNone(error)
         self.assertIn("order or wording changed", error)
 
     def test_a_placeholder_is_rejected(self):
-        code = 'class Draft:\n    _validation_rules = ["<each what_good_looks_like entry>"]\n'
+        code = read_fixture("component_source_code", "validation_rules_placeholder.py")
         error = _validation_rules_error(code, ["a"])
         self.assertIsNotNone(error)
         self.assertIn("added", error)
 
     def test_no_rules_when_none_are_expected_passes(self):
-        self.assertIsNone(_validation_rules_error("class Draft:\n    pass\n", []))
+        code = read_fixture("component_source_code", "validation_rules_empty_class.py")
+        self.assertIsNone(_validation_rules_error(code, []))
 
     def test_a_missing_list_is_named(self):
-        error = _validation_rules_error("class Draft:\n    pass\n", ["a"])
+        code = read_fixture("component_source_code", "validation_rules_empty_class.py")
+        error = _validation_rules_error(code, ["a"])
         self.assertIsNotNone(error)
         self.assertIn("missing: a", error)
 
@@ -798,35 +703,7 @@ class TestPublicBaseModelImport(unittest.TestCase):
     """The public import surface is a BaseModel source for the AST fallback."""
 
     def test_llmvalidated_imported_from_chat_workflow_is_an_artifact(self):
-        code = (
-            "from __future__ import annotations\n"
-            "\n"
-            "from typing import ClassVar\n"
-            "\n"
-            "from pydantic import BaseModel, Field\n"
-            "\n"
-            "from chat_workflow import LLMValidated, workflow_step\n"
-            "\n"
-            "\n"
-            "class Draft(LLMValidated):\n"
-            '    """A draft."""\n'
-            "\n"
-            '    _validation_rules: ClassVar[list[str]] = ["A rule"]\n'
-            "    items: list[Item] = Field(\n"
-            '        default_factory=list, description="The items"\n'
-            "    )\n"
-            "\n"
-            "    @workflow_step\n"
-            "    @classmethod\n"
-            "    def create(cls, notes: str) -> Draft:\n"
-            "        ...\n"
-            "\n"
-            "\n"
-            "class Item(BaseModel):\n"
-            '    """A nested record."""\n'
-            "\n"
-            "    description: str = Field(..., min_length=1)\n"
-        )
+        code = read_fixture("component_source_code", "public_basemodel_import.py")
 
         component = _source(_DeterministicOnly, code)
 

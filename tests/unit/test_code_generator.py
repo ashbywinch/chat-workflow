@@ -6,7 +6,42 @@ classes, field definitions and validators. The tests check the module, its
 public functions, and the generated syntax.
 """
 
+import textwrap
 import unittest
+from typing import Any
+
+from pydantic import ValidationError as PydanticValidationError
+
+from chat_workflow import InteractiveEntity, ValidationError, workflow_step
+from tests.sample_code import read_fixture
+
+
+def _executed(source: str) -> dict[str, Any]:
+    """Execute generated source and return the namespace it defines."""
+    namespace: dict[str, Any] = {}
+    exec(source, namespace)
+    return namespace
+
+
+def _validator_entity(fragment: str, field_name: str) -> Any:
+    """Run a generated validator on a model with one string field.
+
+    The fragment carries the ``ValidationError`` import it was generated with;
+    the method is indented into a real class so Pydantic registers it.
+    """
+    imports, _, method = fragment.partition("\n\n")
+    body = textwrap.indent(method, "    ")
+    source = (
+        "from pydantic import BaseModel, Field, model_validator\n"
+        f"{imports}\n"
+        "\n"
+        "\n"
+        "class Entity(BaseModel):\n"
+        f'    {field_name}: str = Field(description="A value")\n'
+        "\n"
+        f"{body}"
+    )
+    return _executed(source)["Entity"]
 
 
 class TestCodeGeneratorModule(unittest.TestCase):
@@ -48,8 +83,8 @@ class TestCodeGeneratorModule(unittest.TestCase):
             class_name="MyModel",
             fields=[FieldSpec(name="name", field_type="str"), FieldSpec(name="value", field_type="int")],
         )
-        self.assertIsInstance(result, str)
-        self.assertIn("class MyModel:", result)
+        model = _executed(result)["MyModel"]
+        self.assertEqual(model.__annotations__, {"name": str, "value": int})
 
 
 class TestFieldGenerator(unittest.TestCase):
@@ -154,7 +189,7 @@ class TestMethodGenerator(unittest.TestCase):
     """Test that generate_workflow_method exists and produces valid output.
 
     These tests will FAIL initially because generate_workflow_method()
-    hasn't been implemented yet in chat_workflow/code_generator.py.
+    hasn't been implemented yet in chat_workflow/code_generator/.
 
     Scenarios tested:
     1. The function is importable and callable
@@ -274,14 +309,20 @@ class TestMethodGenerator(unittest.TestCase):
         from chat_workflow.code_generator import generate_model_validator
 
         result = generate_model_validator("name must be non-empty")
-        self.assertIn("def validate_business_rules(self):", result)
+        entity = _validator_entity(result, "name")
+        self.assertIn("validate_business_rules", entity.__pydantic_decorators__.model_validators)
+        self.assertEqual(entity.model_fields["name"].annotation, str)
 
     def test_generate_model_validator_contains_validation_logic(self):
         """Generated code should contain the validation check."""
         from chat_workflow.code_generator import generate_model_validator
 
         result = generate_model_validator("name must be non-empty")
-        self.assertIn("if not self.name:", result)
+        entity = _validator_entity(result, "name")
+        with self.assertRaises(PydanticValidationError) as ctx:
+            entity(name="")
+        self.assertIn("name must be non-empty", str(ctx.exception))
+        self.assertEqual(entity(name="a name").name, "a name")
 
     def test_generate_model_validator_contains_raise(self):
         """Generated code should raise ValidationError with the given message."""
@@ -299,10 +340,14 @@ class TestMethodGenerator(unittest.TestCase):
 
     def test_generate_model_validator_imports_validation_error(self):
         """Generated code should import ValidationError."""
+        from pydantic import model_validator
+
         from chat_workflow.code_generator import generate_model_validator
 
         result = generate_model_validator("name must be non-empty")
-        self.assertIn("from chat_workflow import ValidationError", result)
+        namespace = {"model_validator": model_validator}
+        exec(result, namespace)
+        self.assertIs(namespace["ValidationError"], ValidationError)
 
     def test_generate_model_validator_syntactically_valid(self):
         """Generated code should be syntactically valid Python."""
@@ -319,8 +364,10 @@ class TestMethodGenerator(unittest.TestCase):
         from chat_workflow.code_generator import generate_model_validator
 
         result = generate_model_validator("value must be positive", field_name="value")
-        self.assertIn("if not self.value:", result)
-        self.assertIn('raise ValidationError("value must be positive")', result)
+        entity = _validator_entity(result, "value")
+        with self.assertRaises(PydanticValidationError) as ctx:
+            entity(value="")
+        self.assertIn("value must be positive", str(ctx.exception))
 
 
 class TestImportReload(unittest.TestCase):
@@ -403,7 +450,9 @@ class TestClassGenerator(unittest.TestCase):
 
         fields = [FieldSpec(name="test", field_type="str", description="A test field")]
         result = generate_class("TestEntity", fields)
-        self.assertIn("class TestEntity(InteractiveEntity):", result)
+        entity = _executed(result)["TestEntity"]
+        self.assertEqual(entity.__name__, "TestEntity")
+        self.assertTrue(issubclass(entity, InteractiveEntity))
 
     def test_generate_class_is_valid_syntax(self):
         """Generated code should be syntactically valid Python."""
@@ -422,9 +471,11 @@ class TestClassGenerator(unittest.TestCase):
 
         fields = [FieldSpec(name="test", field_type="str", description="A test field")]
         result = generate_class("TestEntity", fields)
-        self.assertIn("from __future__ import annotations", result)
-        self.assertIn("from pydantic import", result)
-        self.assertIn("from chat_workflow import", result)
+        namespace = _executed(result)
+        entity = namespace["TestEntity"]
+        self.assertTrue(issubclass(entity, InteractiveEntity))
+        self.assertEqual(entity.model_fields["test"].description, "A test field")
+        self.assertIs(namespace["workflow_step"], workflow_step)
 
     def test_generate_class_includes_fields(self):
         """Generated code should include the specified fields with Field descriptors."""
@@ -518,7 +569,7 @@ class TestVerifyCode(unittest.TestCase):
         from chat_workflow.code_generator import verify_code
 
         with self.assertRaises(RuntimeError) as ctx:
-            verify_code("import os\n\nx = 1\n")
+            verify_code(read_fixture("code_generator", "unused_import_module.py.txt"))
         self.assertIn("F401", str(ctx.exception))
 
     def test_verify_code_rejects_undefined_name(self):
@@ -533,9 +584,10 @@ class TestVerifyCode(unittest.TestCase):
         """A valid class definition should pass through cleanly."""
         from chat_workflow.code_generator import verify_code
 
-        source = "class Foo:\n    pass\n"
+        source = read_fixture("code_generator", "class_foo.py")
         result = verify_code(source)
-        self.assertEqual(result, source)
+        self.assertIn("Foo", _executed(result))
+        self.assertIn("Foo", _executed(verify_code(result)))
 
 
 if __name__ == "__main__":

@@ -15,6 +15,7 @@ from chat_workflow import Session, SessionLog
 from chat_workflow.exceptions import ValidationError
 from chat_workflow.session import UserIO
 from tests.conftest import FakeConfig
+from tests.sample_code import read_fixture
 from workflows.workflow.component import Component, _check_generated_inputs
 from workflows.workflow.component_domain_spec import ComponentDomainField, ComponentDomainSpec
 from workflows.workflow.component_interaction_context import ComponentInteractionContext
@@ -95,12 +96,7 @@ def _domain() -> ComponentDomainSpec:
 
 
 class _Generated:
-    code = (
-        "class MeetingMinutes:\n"
-        "    @classmethod\n"
-        '    def create(cls, raw_notes: str) -> "MeetingMinutes":\n'
-        "        ...\n"
-    )
+    code = read_fixture("component_create", "generated_component.py")
 
 
 class _FakeDomainSpec:

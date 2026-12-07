@@ -26,6 +26,21 @@ from chat_workflow.code_generator import FieldSpec, generate_class, verify_code
 from chat_workflow_cli.cli import discover_workflows
 
 
+def _write_and_import(code: str, module_name: str, tmp_dir: Path):
+    """Write code to a temp file and import it as a module."""
+    module_path = tmp_dir / f"{module_name}.py"
+    module_path.write_text(code)
+
+    sys_path_before = list(sys.path)
+    try:
+        sys.path.insert(0, str(tmp_dir))
+        if module_name in sys.modules:
+            del sys.modules[module_name]
+        return importlib.import_module(module_name)
+    finally:
+        sys.path[:] = sys_path_before
+
+
 class TestGenerateClassProducesValidCode(unittest.TestCase):
     """Test that generate_class() produces syntactically valid Python code."""
 
@@ -46,15 +61,19 @@ class TestGenerateClassProducesValidCode(unittest.TestCase):
         """Generated class should inherit from InteractiveEntity."""
         fields = [FieldSpec(name="name", field_type="str", description="The name")]
         result = generate_class("TestEntity", fields)
-        self.assertIn("class TestEntity(InteractiveEntity):", result)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            mod = _write_and_import(result, "test_entity_subclass", Path(tmp_dir))
+            self.assertTrue(issubclass(mod.TestEntity, InteractiveEntity))
 
     def test_generated_code_includes_required_imports(self):
         """Generated code should include all required imports."""
         fields = [FieldSpec(name="name", field_type="str", description="The name")]
         result = generate_class("TestEntity", fields)
-        self.assertIn("from __future__ import annotations", result)
-        self.assertIn("from pydantic import Field, model_validator", result)
-        self.assertIn("from chat_workflow import InteractiveEntity, ValidationError, workflow_step", result)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            mod = _write_and_import(result, "test_entity_imports", Path(tmp_dir))
+            for name in ("Field", "model_validator", "InteractiveEntity", "ValidationError", "workflow_step"):
+                self.assertTrue(hasattr(mod, name), f"module should import {name}")
+            self.assertEqual(mod.TestEntity(name="hello").name, "hello")
 
     def test_generated_code_includes_fields(self):
         """Generated code should include the specified fields."""
@@ -70,16 +89,22 @@ class TestGenerateClassProducesValidCode(unittest.TestCase):
         """Generated code should include a model_validator method."""
         fields = [FieldSpec(name="name", field_type="str", description="The name")]
         result = generate_class("TestEntity", fields)
-        self.assertIn('@model_validator(mode="after")', result)
-        self.assertIn("def validate_business_rules(self):", result)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            mod = _write_and_import(result, "test_entity_validator", Path(tmp_dir))
+            self.assertIn("validate_business_rules", mod.TestEntity.__pydantic_decorators__.model_validators)
+            with self.assertRaises(ValidationError):
+                mod.TestEntity(name="")
+            self.assertEqual(mod.TestEntity(name="a name").name, "a name")
 
     def test_generated_code_includes_workflow_classmethod(self):
         """Generated code should include a generate_from_chat classmethod."""
         fields = [FieldSpec(name="name", field_type="str", description="The name")]
         result = generate_class("TestEntity", fields)
-        self.assertIn("@workflow_step", result)
-        self.assertIn("@classmethod", result)
-        self.assertIn("def generate_from_chat(", result)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            mod = _write_and_import(result, "test_entity_workflow", Path(tmp_dir))
+            self.assertTrue(callable(mod.TestEntity.generate_from_chat))
+            with self.assertRaisesRegex(TypeError, "requires 'session' parameter"):
+                mod.TestEntity.generate_from_chat(context="test")
 
     def test_generated_code_includes_validation_rules(self):
         """Generated code should include _validation_rules when provided."""
@@ -140,30 +165,13 @@ class TestVerifyCodeOnGeneratedCode(unittest.TestCase):
 class TestDynamicImportAndInstantiation(unittest.TestCase):
     """Test that generated code can be written to a file, imported, and used."""
 
-    def _write_and_import(self, code: str, module_name: str, tmp_dir: Path):
-        """Helper: write code to a temp file and import it as a module."""
-        # Write the module file
-        module_path = tmp_dir / f"{module_name}.py"
-        module_path.write_text(code)
-
-        # Add temp dir to sys.path and import
-        sys_path_before = list(sys.path)
-        try:
-            sys.path.insert(0, str(tmp_dir))
-            if module_name in sys.modules:
-                del sys.modules[module_name]
-            mod = importlib.import_module(module_name)
-            return mod
-        finally:
-            sys.path[:] = sys_path_before
-
     def test_import_generated_class(self):
         """Generated code should be importable as a Python module."""
         fields = [FieldSpec(name="name", field_type="str", description="The name")]
         code = generate_class("TestEntity", fields)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            mod = self._write_and_import(code, "test_entity_mod", Path(tmp_dir))
+            mod = _write_and_import(code, "test_entity_mod", Path(tmp_dir))
             self.assertIsNotNone(mod)
             self.assertTrue(hasattr(mod, "TestEntity"))
 
@@ -173,7 +181,7 @@ class TestDynamicImportAndInstantiation(unittest.TestCase):
         code = generate_class("TestEntity", fields)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            mod = self._write_and_import(code, "test_entity_inst", Path(tmp_dir))
+            mod = _write_and_import(code, "test_entity_inst", Path(tmp_dir))
             entity = mod.TestEntity(name="hello world")
             self.assertEqual(entity.name, "hello world")
             self.assertIsInstance(entity, InteractiveEntity)
@@ -188,7 +196,7 @@ class TestDynamicImportAndInstantiation(unittest.TestCase):
         code = generate_class("MultiFieldEntity", fields)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            mod = self._write_and_import(code, "test_multi_field", Path(tmp_dir))
+            mod = _write_and_import(code, "test_multi_field", Path(tmp_dir))
             entity = mod.MultiFieldEntity(title="test", count=42, active=True)
             self.assertEqual(entity.title, "test")
             self.assertEqual(entity.count, 42)
@@ -200,7 +208,7 @@ class TestDynamicImportAndInstantiation(unittest.TestCase):
         code = generate_class("ValidatedEntity", fields)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            mod = self._write_and_import(code, "test_validated", Path(tmp_dir))
+            mod = _write_and_import(code, "test_validated", Path(tmp_dir))
             # Empty name should fail the model_validator check
             with self.assertRaises(ValidationError):
                 mod.ValidatedEntity(name="")
@@ -215,7 +223,7 @@ class TestDynamicImportAndInstantiation(unittest.TestCase):
         )
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            mod = self._write_and_import(code, "test_ruled", Path(tmp_dir))
+            mod = _write_and_import(code, "test_ruled", Path(tmp_dir))
             # Empty name should fail both model_validator and _validation_rules
             with self.assertRaises(ValidationError):
                 mod.RuledEntity(name="")
@@ -230,7 +238,7 @@ class TestDynamicImportAndInstantiation(unittest.TestCase):
         )
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            mod = self._write_and_import(code, "test_passing", Path(tmp_dir))
+            mod = _write_and_import(code, "test_passing", Path(tmp_dir))
             entity = mod.PassingEntity(name="valid name")
             self.assertEqual(entity.name, "valid name")
 
@@ -240,7 +248,7 @@ class TestDynamicImportAndInstantiation(unittest.TestCase):
         code = generate_class("ErrorEntity", fields)
 
         with tempfile.TemporaryDirectory() as tmp_dir:
-            mod = self._write_and_import(code, "test_error", Path(tmp_dir))
+            mod = _write_and_import(code, "test_error", Path(tmp_dir))
             with self.assertRaises(ValidationError) as ctx:
                 mod.ErrorEntity(name="")
             error_msg = str(ctx.exception).lower()
@@ -253,11 +261,11 @@ class TestEdgeCases(unittest.TestCase):
     def test_empty_fields_list(self):
         """generate_class should handle an empty fields list."""
         code = generate_class("EmptyEntity", [])
-        self.assertIsInstance(code, str)
-        self.assertIn("class EmptyEntity(InteractiveEntity):", code)
-        # Should still have model_validator and workflow step
-        self.assertIn("@model_validator", code)
-        self.assertIn("generate_from_chat", code)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            mod = _write_and_import(code, "empty_entity", Path(tmp_dir))
+            self.assertEqual(mod.EmptyEntity.model_fields, {})
+            self.assertIsInstance(mod.EmptyEntity(), InteractiveEntity)
+            self.assertTrue(hasattr(mod.EmptyEntity, "generate_from_chat"))
 
     def test_no_validation_rules(self):
         """generate_class should work without validation_rules."""

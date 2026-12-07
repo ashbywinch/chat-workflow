@@ -1,0 +1,5 @@
+    @model_validator("meeting_date")
+    def _check_date(self) -> MinutesDraft:
+        return self
+
+    @workflow_step

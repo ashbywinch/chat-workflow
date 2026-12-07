@@ -20,32 +20,15 @@ import sys
 import tempfile
 import unittest
 
+from tests.sample_code import read_fixture
+
 
 class TestChatDecoratorSelfTypeError(unittest.TestCase):
     """Prove that Self return type in @workflow_step decorator no longer raises at import time."""
 
     def test_self_return_type_imports_successfully(self):
         """Importing a module with @workflow_step + Self return type should succeed (no TypeError)."""
-        module_code = """
-from typing import Self
-from pydantic import BaseModel, Field
-from chat_workflow import workflow_step
-
-
-class DummyModel(BaseModel):
-    name: str = Field(description="A name")
-
-
-class TestWorkflow:
-    @workflow_step
-    @classmethod
-    def generate(
-        cls,
-        context: str,
-    ) -> Self:
-        \"\"\"You are a helpful assistant.\"\"\"
-        pass
-"""
+        module_code = read_fixture("workflow_step", "self_return_type.py")
 
         with tempfile.TemporaryDirectory() as tmpdir:
             module_path = os.path.join(tmpdir, "test_self_module.py")
@@ -85,23 +68,7 @@ class TestChatDecoratorTypeVar(unittest.TestCase):
 
     def test_typevar_decoration_succeeds(self):
         """TypeVar bound to BaseModel should decorate without error."""
-        module_code = """
-from typing import TypeVar
-from pydantic import BaseModel, Field
-from chat_workflow import workflow_step
-
-ModelType = TypeVar("ModelType", bound=BaseModel)
-
-
-class DummyModel(BaseModel):
-    name: str = Field(description="A name")
-
-
-@workflow_step
-def generate(context: str) -> ModelType:
-    \"\"\"You are a helpful assistant.\"\"\"
-    pass
-"""
+        module_code = read_fixture("workflow_step", "typevar_return_type.py")
         with tempfile.TemporaryDirectory() as tmpdir:
             module_path = os.path.join(tmpdir, "test_typevar_success.py")
             with open(module_path, "w") as f:
@@ -127,23 +94,7 @@ def generate(context: str) -> ModelType:
 
     def test_typevar_import_does_not_raise(self):
         """Module-level decorated function imports without error."""
-        module_code = """
-from typing import TypeVar
-from pydantic import BaseModel, Field
-from chat_workflow import workflow_step
-
-ModelType = TypeVar("ModelType", bound=BaseModel)
-
-
-class DummyModel(BaseModel):
-    name: str = Field(description="A name")
-
-
-@workflow_step
-def generate(context: str) -> ModelType:
-    \"\"\"You are a helpful assistant.\"\"\"
-    pass
-"""
+        module_code = read_fixture("workflow_step", "typevar_return_type.py")
         with tempfile.TemporaryDirectory() as tmpdir:
             module_path = os.path.join(tmpdir, "test_typevar_import.py")
             with open(module_path, "w") as f:
@@ -172,23 +123,7 @@ def generate(context: str) -> ModelType:
 
     def test_typevar_no_params_requires_session(self):
         """Calling without session raises TypeError."""
-        module_code = """
-from typing import TypeVar
-from pydantic import BaseModel, Field
-from chat_workflow import workflow_step
-
-ModelType = TypeVar("ModelType", bound=BaseModel)
-
-
-class DummyModel(BaseModel):
-    name: str = Field(description="A name")
-
-
-@workflow_step
-def generate(context: str) -> ModelType:
-    \"\"\"You are a helpful assistant.\"\"\"
-    pass
-"""
+        module_code = read_fixture("workflow_step", "typevar_return_type.py")
         with tempfile.TemporaryDirectory() as tmpdir:
             module_path = os.path.join(tmpdir, "test_typevar_tools.py")
             with open(module_path, "w") as f:

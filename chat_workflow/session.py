@@ -103,9 +103,11 @@ class Session:
     @staticmethod
     def _spoken_success(chat: bool, result: Any) -> str | None:
         """The message a chat turn with a result speaks, if any."""
-        if chat and result.result is not None and result.message:
-            return result.message
-        return None
+        if not chat:
+            return None
+        if result.result is None:
+            return None
+        return result.message or None
 
     def walk(self) -> Iterator[Session]:
         """This session and every descendant, in spawn order."""

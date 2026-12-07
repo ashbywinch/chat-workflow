@@ -20,7 +20,7 @@ The `EvaluationCriteria` workflow helps users create structured evaluation crite
 | `workflows/evaluation_criteria/models.py` | Data models & business rules (`EvaluationCriteria`, `Criterion`) |
 | `workflows/evaluation_criteria/flows.py` | Workflow functions: `generate_criteria`, `refine`, `generate_reviewed_criteria` |
 | `workflows/evaluation_criteria/presentation.py` | Display helpers for conversation output |
-| `chat_workflow_cli/cli.py` | Main CLI with automatic workflow discovery |
+| `chat_workflow_cli/cli/` | Main CLI with automatic workflow discovery |
 
 ## Business Rules
 
@@ -189,11 +189,11 @@ def generate_reviewed_criteria(
 workflows/evaluation_criteria/evaluation_criteria.py  # validate_business_rules()
 
 # Conversation flow:
-chat_workflow/decorators.py         # @workflow_step
+chat_workflow/decorators/         # @workflow_step
 chat_workflow/workflow_step.py    # process_turn() — the turn loop
 
 # LLM integration:
-chat_workflow/conversation.py       # Conversation — the one model call
+chat_workflow/conversation/       # Conversation — the one model call
 chat_workflow/providercatalog.py    # ProviderCatalog.build_model()
 ```
 

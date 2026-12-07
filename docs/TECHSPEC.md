@@ -54,8 +54,8 @@ layering change updates the test in the same commit.
 | `Session` | `chat_workflow/session.py` | One conversation: IO, its own PydanticAI transcript, config, its turn budget, optional parent/children, `active`; `run(step)` runs a step under the budget and active flag; `spawn` creates a clean child that shares the budget |
 | `SessionLog` | `chat_workflow/session_log/` | The run's record: the message list, the `StepCall` tree (every atomic and composite call with its inputs, output and children), and the message slice each atomic call owns. The depth-0 call's output is `final_result` |
 | `WorkflowStep` | `chat_workflow/workflow_step.py` | One turn loop over a `Conversation`: intent, the session turn budget, the last-turn shape |
-| `Conversation` | `chat_workflow/conversation.py` | The one model call: transcript, answer tool, transport/unusable/output budgets |
-| `CompositeWorkflowStep` | `chat_workflow/decorators.py` | Calls atomic and composite children with the same `Session` |
+| `Conversation` | `chat_workflow/conversation/` | The one model call: transcript, answer tool, transport/unusable/output budgets |
+| `CompositeWorkflowStep` | `chat_workflow/decorators/` | Calls atomic and composite children with the same `Session` |
 | `AgentResponse` / `AgentIntent` | `chat_workflow/models/` | A discriminated union: continue, success + value, or failure; the answer is a tool call |
 | `LLMValidated` | `chat_workflow/mixins/llmvalidated.py` | Runs `Validation(...)` rules through the model |
 | `BlobSyncMixin` | `chat_workflow/mixins/blobsyncmixin.py` | Materialises annotated fields to files after success |
@@ -169,7 +169,7 @@ shape and the user's words live together instead of in a parallel formatter.
 ## The model path
 
 There is one path from the library to a model: `Conversation.send()` in
-`chat_workflow/conversation.py`. A workflow step, the rule judge, and an eval's
+`chat_workflow/conversation/`. A workflow step, the rule judge, and an eval's
 user simulation are all conversations. Nothing else imports a provider SDK.
 
 - **Every step and the rule judge reason.** Their requests carry an explicit
@@ -303,7 +303,7 @@ The prompt and history belong to the step:
 | Decision | Alternatives | Requirement |
 |---|---|---|
 | Cloudflare AI Gateway is the eval/CI provider | Direct OpenRouter/OpenCode keys per repo | R5: one credential, failover, analytics |
-- **A step's tools** (`conversation.py`, `workflow_step_config.py`): plain
+- **A step's tools** (`conversation/`, `workflow_step_config.py`): plain
   functions passed as `tools=[...]`; the signature is the schema the model is
   given, and `deps` is what a tool receives from the caller. A tool that raises
   becomes a `ToolFailed` result the model reads and adapts to; a malformed call

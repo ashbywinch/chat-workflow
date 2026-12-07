@@ -398,7 +398,7 @@ Each module has one reason to change:
   inspection)
 - `workflow_step.py` owns conversation orchestration (turn management,
   LLM calling, intent handling)
-- `conversation.py` owns the LLM provider abstraction
+- `conversation/` owns the LLM provider abstraction
 
 If a function does not match the module's stated purpose, create a new
 module.
@@ -408,7 +408,7 @@ module.
 When the same pattern appears in multiple places, extract it into a
 dedicated module. `stepprompt.py` and `signature.py` are separate from
 `workflow_step.py` because prompt formatting and type introspection are
-used by `decorators.py` and are conceptually separate concerns.
+used by `decorators/` and are conceptually separate concerns.
 
 ### Smells
 
