@@ -34,7 +34,7 @@ Chat Workflow is a Python library that enables LLM workflow authors to generate 
 | `chat_workflow/mixins/` | BlobSyncMixin and LLMValidated mixins, one file per class |
 | `workflows/workflow/component.py` | `Component` — orchestrator with 4-phase `create()` |
 | `workflows/workflow/component_spec.py` | `ComponentSpec` — interface from WorkflowSpec to Component |
-| `workflows/workflow/component_source_code.py` | `ComponentSourceCode` — stateless code executor |
+| `workflows/workflow/component_source_code/componentsourcecode.py` | `ComponentSourceCode` — stateless code executor |
 | `workflows/workflow/component_domain_spec.py` | `ComponentDomainSpec` — Phase 2 output (domain understanding) |
 | `workflows/workflow/component_structure.py` | `ComponentStructure` — Phase 3 output (Pydantic structure) |
 | `workflows/workflow/component_interaction_context.py` | `ComponentInteractionContext` — Phase 1 output (the user's context) |

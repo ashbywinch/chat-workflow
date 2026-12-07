@@ -25,9 +25,14 @@ def _mentions_one_of(value: str, candidates: list[str]) -> bool:
         return True
     for candidate in candidates:
         candidate_words = _name_words(candidate)
-        if candidate_words and (words <= candidate_words or candidate_words <= words):
+        if _names_overlap(words, candidate_words):
             return True
     return False
+
+
+def _names_overlap(left: set[str], right: set[str]) -> bool:
+    """One name's words contain the other's, so they name the same artifact."""
+    return bool(right and (left <= right or right <= left))
 
 
 def _consumers_are_participants(

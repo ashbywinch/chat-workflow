@@ -85,11 +85,16 @@ _AGENT_NOUNS = frozenset(
 )
 
 
+def _names_the_agent(folded: str, agent: str) -> bool:
+    """True when a folded name is the agent noun, alone or at its end."""
+    return folded == agent or (folded.endswith(agent) and len(folded) > len(agent))
+
+
 def _agent_noun_error(value: str) -> str | None:
     """The reason a name is an agent noun, not an artifact; None when it is not."""
     folded = value.casefold()
     for agent in _AGENT_NOUNS:
-        if folded == agent or (folded.endswith(agent) and len(folded) > len(agent)):
+        if _names_the_agent(folded, agent):
             return (
                 f"'{value}' names the activity or the person doing it (the "
                 f"agent noun '{agent}'), not the artifact. Name the domain "
@@ -107,32 +112,6 @@ def component_class_name(value: str) -> str:
     """
     parts = [part for part in re.split(r"[^A-Za-z0-9]+", value) if part]
     return "".join(part[:1].upper() + part[1:] for part in parts) or value
-
-
-def concrete_artifact_name_error(value: str) -> str | None:
-    """The reason a name is a process, not the artifact; None when it is one."""
-    words = value.strip().split()
-    if not words:
-        return None
-    last = words[-1]
-    folded = last.casefold()
-    agent_error = _agent_noun_error(last)
-    if agent_error:
-        return agent_error
-    if folded in _ABSTRACT_ACTIVITY_NAMES:
-        return (
-            f"'{value}' ends with the activity '{folded}'. Name the artifact "
-            "it produces, for example 'Minutes Distribution Record', "
-            "'Approval Record', 'Review Notes'."
-        )
-    for suffix in _ABSTRACT_PROCESS_SUFFIXES:
-        if not folded.endswith(suffix):
-            continue
-        stem = last[: -len(suffix)].rstrip("-_ ")
-        example = " ".join([*words[:-1], stem] if stem else words[:-1]) or None
-        hint = f"Name the artifact itself, for example '{example}'." if example else "Name the artifact it produces."
-        return f"'{value}' names a {suffix}, not the artifact the work produces. {hint}"
-    return None
 
 
 class ComponentSpec(LLMValidated):
@@ -197,6 +176,36 @@ class ComponentSpec(LLMValidated):
         "the work produces a distinct artifact kind with its own name, "
         "audience, or record.",
     ]
+
+    @staticmethod
+    def artifact_name_error(value: str) -> str | None:
+        """The reason a name is a process, not the artifact; None when it is one."""
+        words = value.strip().split()
+        if not words:
+            return None
+        last = words[-1]
+        folded = last.casefold()
+        agent_error = _agent_noun_error(last)
+        if agent_error:
+            return agent_error
+        if folded in _ABSTRACT_ACTIVITY_NAMES:
+            return (
+                f"'{value}' ends with the activity '{folded}'. Name the artifact "
+                "it produces, for example 'Minutes Distribution Record', "
+                "'Approval Record', 'Review Notes'."
+            )
+        for suffix in _ABSTRACT_PROCESS_SUFFIXES:
+            if not folded.endswith(suffix):
+                continue
+            stem = last[: -len(suffix)].rstrip("-_ ")
+            example = " ".join([*words[:-1], stem] if stem else words[:-1]) or None
+            hint = (
+                f"Name the artifact itself, for example '{example}'."
+                if example
+                else "Name the artifact it produces."
+            )
+            return f"'{value}' names a {suffix}, not the artifact the work produces. {hint}"
+        return None
 
     name: Annotated[
         str,
@@ -323,7 +332,7 @@ class ComponentSpec(LLMValidated):
         # The display name and its class-name form must both name an artifact:
         # the component uses the class-name form, the user reads the display
         # name.
-        error = concrete_artifact_name_error(value) or concrete_artifact_name_error(component_class_name(value))
+        error = cls.artifact_name_error(value) or cls.artifact_name_error(component_class_name(value))
         if error:
             raise ValueError(error)
         return value

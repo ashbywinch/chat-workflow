@@ -22,7 +22,6 @@ from .component_interaction_context import ComponentInteractionContext
 from .component_spec import (
     ComponentSpec,
     component_class_name,
-    concrete_artifact_name_error,
 )
 
 
@@ -144,7 +143,7 @@ class ComponentDomainSpec(LLMValidated):
         it as the class name.
         """
         cleaned = component_class_name(value)
-        error = concrete_artifact_name_error(cleaned)
+        error = ComponentSpec.artifact_name_error(cleaned)
         if error:
             raise ValueError(error)
         return cleaned

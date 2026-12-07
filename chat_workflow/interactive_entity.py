@@ -102,12 +102,7 @@ class InteractiveEntity(BaseModel):
         field_x = self._resolve_field_name(m.group("field"))
         threshold = int(m.group("threshold"))
         field_y = self._resolve_field_name(m.group("required"))
-        if (
-            field_x is not None
-            and field_y is not None
-            and getattr(self, field_x, 0) > threshold
-            and not getattr(self, field_y, "")
-        ):
+        if self._above_threshold_without_required(field_x, field_y, threshold):
             self._violated(rule)
         return True
 
@@ -132,9 +127,21 @@ class InteractiveEntity(BaseModel):
             return False
         field_x = self._resolve_field_name(m.group("field"))
         field_y = self._resolve_field_name(m.group("other"))
-        if field_x is not None and field_y is not None and not (getattr(self, field_x, 0) > getattr(self, field_y, 0)):
+        if not self._comes_after(field_x, field_y):
             self._violated(rule)
         return True
+
+    def _above_threshold_without_required(self, field_x: str | None, field_y: str | None, threshold: int) -> bool:
+        """The first field exceeds the threshold while the required field is empty."""
+        if field_x is None or field_y is None:
+            return False
+        return getattr(self, field_x, 0) > threshold and not getattr(self, field_y, "")
+
+    def _comes_after(self, field_x: str | None, field_y: str | None) -> bool:
+        """The first field's value is greater than the second's."""
+        if field_x is None or field_y is None:
+            return False
+        return getattr(self, field_x, 0) > getattr(self, field_y, 0)
 
     def _enforce_presence(self, rule: str) -> bool:
         """Enforce ``X must be non-empty`` and ``X is required``."""

@@ -1,3 +1,10 @@
+"""The source-code artifact of one generated component.
+
+`ComponentSourceCode` is the file a generated component is written to. Its
+validation rules and the repair helpers beside it are what hold that generated
+module to the repository's own standard.
+"""
+
 from __future__ import annotations
 
 import ast
@@ -10,7 +17,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
-from typing import Annotated, Any, ClassVar, TypedDict, override
+from typing import Annotated, Any, ClassVar, override
 
 from pydantic import BaseModel
 
@@ -20,7 +27,9 @@ from chat_workflow.exceptions import ValidationError
 from chat_workflow.file_artifact import TextFileArtifact
 from chat_workflow.mixins import LLMValidated
 
-from .design_spec import ComponentDesignSpec
+from ..design_spec import ComponentDesignSpec
+from .componentjudgepayload import ComponentJudgePayload
+from .sourcerules import SourceRules
 
 # lucidlint: ignore-file record-shape the repair layer exchanges AST nodes, schema fragments and tuples with libcst/ast
 # lucidlint: ignore-file assembly-class each repair threads code through its helpers in one ordered pass
@@ -28,7 +37,7 @@ from .design_spec import ComponentDesignSpec
 # lucidlint: ignore-file large-function the deterministic validator is the ordered repair chain; splitting scatters it
 # lucidlint: ignore-file duplicate-block the repair branches repeat apply-reparse-keep, which is the loop
 # lucidlint: ignore-file swallow exec of generated code can fail arbitrarily; the AST fallback is the surface
-
+# lucidlint: ignore-file code-in-literal the snippet is the subprocess command line, not a module this file lints
 
 _BASE_MODEL_SOURCES = frozenset(
     {
@@ -40,38 +49,6 @@ _BASE_MODEL_SOURCES = frozenset(
         "chat_workflow.rendering",
     }
 )
-
-
-class _ComponentJudgePayload(TypedDict):
-    """The module the judge reads, plus the checklist its steps are held to.
-
-    The generated code may declare its own conversation rules; the framework
-    default is not in the file, so it is carried here. Without it the judge
-    cannot decide whether a brief contradicts a rule that applies to it.
-    """
-
-    path: str
-    media_type: str
-    description: str
-    content: str
-    default_conversation_rules: list[str]
-
-
-class SourceRules:
-    """The fixed facts a generated module is checked against."""
-
-    # Phrases that restate the response protocol. The envelope and Instructor
-    # own these; a generated step docstring must describe the conversation.
-    PROTOCOL_PHRASES: ClassVar[tuple[str, ...]] = (
-        "return json",
-        "return only a json",
-        "put the user-facing text in",
-        "put the text in `message`",
-        "never reply with plain text",
-        "set `intent`",
-        "set intent to",
-    )
-
 
 def _basemodel_class_names(tree: ast.AST) -> set[str]:
     """Names bound to BaseModel (or a mixin that subclasses it)."""
@@ -339,6 +316,17 @@ def _field_has_default(statement: ast.AnnAssign) -> bool:
     return True
 
 
+def _has_default_value(call: ast.Call, first_is_ellipsis: bool) -> bool:
+    """True when a ``Field(...)`` call gives the field a default value.
+
+    ``Field(...)`` with an ellipsis is required. A positional value other than
+    the ellipsis, or a ``default``/``default_factory`` keyword, makes the field
+    optional, so its validation constraints are the caller's choice.
+    """
+    has_default_keyword = any(keyword.arg in {"default", "default_factory"} for keyword in call.keywords)
+    return not first_is_ellipsis and (bool(call.args) or has_default_keyword)
+
+
 def _plain_nested_types(node: ast.ClassDef | None, plain_names: set[str]) -> list[str]:
     """Field annotations that name a plain class the module defines.
 
@@ -418,6 +406,11 @@ def _reachable_model_names(
     return reachable
 
 
+def _turns_chat_off(keyword: ast.keyword) -> bool:
+    """True for a step decorator's ``chat=False`` option."""
+    return keyword.arg == "chat" and isinstance(keyword.value, ast.Constant) and keyword.value.value is False
+
+
 def _workflow_kind(node: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[bool, bool]:
     """Return ``(is_atomic, is_chat_off)`` for a workflow step."""
     is_atomic = False
@@ -434,7 +427,7 @@ def _workflow_kind(node: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[bool, 
             is_atomic = True
         if isinstance(decorator, ast.Call):
             for kw in decorator.keywords:
-                if kw.arg == "chat" and isinstance(kw.value, ast.Constant) and kw.value.value is False:
+                if _turns_chat_off(kw):
                     is_chat_off = True
     return is_atomic, is_chat_off
 
@@ -491,6 +484,31 @@ def _model_validator_field_name(
             if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
                 return argument.value
     return None
+
+
+def _is_docstring(statement: ast.stmt) -> bool:
+    """True when the statement is a bare string literal (a docstring)."""
+    return (
+        isinstance(statement, ast.Expr)
+        and isinstance(statement.value, ast.Constant)
+        and isinstance(statement.value.value, str)
+    )
+
+
+def _is_ellipsis(statement: ast.stmt) -> bool:
+    """True when the statement is a bare ``...`` expression."""
+    return (
+        isinstance(statement, ast.Expr)
+        and isinstance(statement.value, ast.Constant)
+        and statement.value.value is Ellipsis
+    )
+
+
+def _description_text(keyword: ast.keyword) -> str | None:
+    """The text of a ``description=`` keyword, when it is one string."""
+    if keyword.arg != "description" or not isinstance(keyword.value, ast.Constant):
+        return None
+    return keyword.value.value if isinstance(keyword.value.value, str) else None
 
 
 def _sentences(text: str) -> list[str]:
@@ -568,7 +586,9 @@ spec.loader.exec_module(module)
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "generated.py"
         path.write_text(code, encoding="utf-8")
-        root = str(Path(__file__).resolve().parents[2])
+        # The package sits one level deeper than the old flat module: the repo
+        # root is three parents up, not two.
+        root = str(Path(__file__).resolve().parents[3])
         env = dict(os.environ)
         env["PYTHONPATH"] = os.pathsep.join([root, env["PYTHONPATH"]] if env.get("PYTHONPATH") else [root])
         try:
@@ -592,13 +612,16 @@ spec.loader.exec_module(module)
     return failure
 
 
+def _assigns_name(target: ast.expr, name: str) -> bool:
+    """True when an assignment target binds *name*."""
+    return isinstance(target, ast.Name) and target.id == name
+
+
 def _assigned_value(node: ast.stmt, name: str) -> ast.expr | None:
     """The value assigned to *name* in one class body statement."""
-    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == name:
+    if isinstance(node, ast.AnnAssign) and _assigns_name(node.target, name):
         return node.value
-    if isinstance(node, ast.Assign) and any(
-        isinstance(target, ast.Name) and target.id == name for target in node.targets
-    ):
+    if isinstance(node, ast.Assign) and any(_assigns_name(target, name) for target in node.targets):
         return node.value
     return None
 
@@ -748,7 +771,7 @@ class ComponentSourceCode(TextFileArtifact):
     @override
     def _judge_payload(self) -> str:
         """The module and the conversation checklist that applies to it."""
-        payload: _ComponentJudgePayload = {
+        payload: ComponentJudgePayload = {
             "path": str(self.path),
             "media_type": self.media_type,
             "description": self.description,
@@ -984,13 +1007,14 @@ class ComponentSourceCode(TextFileArtifact):
                 if not is_str:
                     continue
                 call = statement.value
-                if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "Field"):
+                if not isinstance(call, ast.Call):
+                    continue
+                if not (isinstance(call.func, ast.Name) and call.func.id == "Field"):
                     continue
                 has_ellipsis = bool(
                     call.args and isinstance(call.args[0], ast.Constant) and call.args[0].value is Ellipsis
                 )
-                has_default = any(kw.arg in ("default", "default_factory") for kw in call.keywords)
-                if not has_ellipsis and (call.args or has_default):
+                if _has_default_value(call, has_ellipsis):
                     continue
                 if not any(kw.arg == "min_length" for kw in call.keywords):
                     missing_min_length.append(statement.target.id)
@@ -1050,19 +1074,9 @@ class ComponentSourceCode(TextFileArtifact):
             if not is_atomic:
                 continue
             body = node.body
-            if (
-                body
-                and isinstance(body[0], ast.Expr)
-                and isinstance(body[0].value, ast.Constant)
-                and isinstance(body[0].value.value, str)
-            ):
+            if body and _is_docstring(body[0]):
                 body = body[1:]  # allow a docstring
-            if not (
-                len(body) == 1
-                and isinstance(body[0], ast.Expr)
-                and isinstance(body[0].value, ast.Constant)
-                and body[0].value.value is Ellipsis
-            ):
+            if not (len(body) == 1 and _is_ellipsis(body[0])):
                 raise ValidationError(f"@workflow_step method '{node.name}' must have a body of exactly '...'")
 
         # Check that at least one method returns the class type
@@ -1079,12 +1093,9 @@ class ComponentSourceCode(TextFileArtifact):
                     if not isinstance(call, ast.Call):
                         continue
                     for kw in call.keywords:
-                        if (
-                            kw.arg == "description"
-                            and isinstance(kw.value, ast.Constant)
-                            and isinstance(kw.value.value, str)
-                        ):
-                            field_descriptions[node.target.id] = kw.value.value
+                        description = _description_text(kw)
+                        if description is not None:
+                            field_descriptions[node.target.id] = description
 
         if runtime_available and isinstance(main_cls, type):
             field_names = list(main_cls.model_fields)

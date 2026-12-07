@@ -1,21 +1,19 @@
+"""The workflow design: the records, their coverage rules, and the diagram.
+
+`WorkflowDesign` is one design value — the process, the components, the inputs
+and the outputs read together. Its coverage rules are the mechanical facts a
+machine can decide; the diagram is a projection of the record.
+"""
+
 from __future__ import annotations
 
-# lucidlint: ignore-file several-definitions the assembled spec and its private records are one unit
 import re
-import tempfile
-from pathlib import Path
-from typing import Annotated, Any, ClassVar, NamedTuple, override
+from typing import Any, NamedTuple
 
-from pydantic import Field
-
-from chat_workflow import Session, composite_workflow_step, workflow_step
-from chat_workflow.annotations import Blob, Projection
-from chat_workflow.exceptions import ValidationError
-from chat_workflow.mixins import BlobSyncMixin, LLMValidated
-from chat_workflow.rendering import RenderContext, render_result
-
-from .component_spec import ComponentSpec, component_class_name
-from .models import Deliverable, ProcessDefinition, Resource
+from ..component_spec import ComponentSpec, component_class_name
+from ..models import Deliverable, ProcessDefinition, Resource
+from .participants import Participants
+from .primaryoutput import PrimaryOutput
 
 # Determiners and possessives do not change which party a name refers to.
 _NAME_DETERMINERS = frozenset({"the", "a", "an", "my", "our", "your", "their", "his", "her", "its", "this", "that"})
@@ -32,12 +30,17 @@ def _name_words(name: str) -> list[str]:
     return [word for word in _normalise_name(name).split() if word not in _NAME_DETERMINERS]
 
 
+def _same_words(first: set[str], second: set[str]) -> bool:
+    """Two word sets name the same party when either contains the other."""
+    return first == second or first <= second or second <= first
+
+
 def _same_step(left: str, right: str) -> bool:
     """Two phrasings name the same step when their identifying words agree."""
     a, b = set(_name_words(left)), set(_name_words(right))
     if not a or not b:
         return False
-    return a == b or a <= b or b <= a
+    return _same_words(a, b)
 
 
 def _matches_any(value: str, candidates: list[str]) -> bool:
@@ -48,8 +51,7 @@ def _matches_any(value: str, candidates: list[str]) -> bool:
     for candidate in candidates:
         if not candidate.strip():
             continue
-        candidate_words = set(_name_words(candidate))
-        if words == candidate_words or words <= candidate_words or candidate_words <= words:
+        if _same_words(words, set(_name_words(candidate))):
             return True
     return False
 
@@ -72,13 +74,6 @@ def _item_field(items: Any, field: str) -> list[str]:
         if isinstance(value, str) and value.strip():
             values.append(value.strip())
     return values
-
-
-class PrimaryOutput(NamedTuple):
-    """The output the final arrow carries, and its consumer."""
-
-    name: str
-    consumer: str
 
 
 # components and outputs are the flow's two input collections; four helpers read them
@@ -147,15 +142,6 @@ def _input_target(components: list[ComponentSpec], resource: Resource) -> Compon
     return components[0]
 
 
-class _Participants(NamedTuple):
-    """The aliases a diagram declared, and their declaration lines."""
-
-    components: dict[str, str]
-    inputs: dict[str, str]
-    consumers: dict[str, str]
-    lines: list[str]
-
-
 class WorkflowDesign(NamedTuple):
     """The records a workflow design is made from.
 
@@ -169,6 +155,18 @@ class WorkflowDesign(NamedTuple):
     components: list[ComponentSpec]
     inputs: list[Resource]
     outputs: list[Deliverable]
+
+    def workflow_name(self) -> str:
+        """A deterministic workflow name: the primary artifact, then 'Workflow'."""
+        assert self.analysis is not None
+        return _workflow_name(self.outputs, self.analysis)
+
+    @staticmethod
+    def coverage_message(errors: list[str]) -> str:
+        """The correction an interface step reads, or an empty string."""
+        if not errors:
+            return ""
+        return "\n".join(f"- {error}" for error in errors)
 
     def coverage_errors(self) -> list[str]:
         """The mechanical facts about whether the design covers the work.
@@ -309,7 +307,7 @@ class WorkflowDesign(NamedTuple):
             aliases[label] = alias
         return aliases
 
-    def _participants(self) -> _Participants:
+    def _participants(self) -> Participants:
         """Declare the components, inputs and consumers, once each."""
         taken: set[str] = set()
         lines: list[str] = []
@@ -328,7 +326,7 @@ class WorkflowDesign(NamedTuple):
             lines,
             numbered=True,
         )
-        return _Participants(components, inputs, consumers, lines)
+        return Participants(components, inputs, consumers, lines)
 
     def _input_lines(self, aliases: dict[str, str], input_aliases: dict[str, str]) -> list[str]:
         """Each input handed to the component that first works on it."""
@@ -398,304 +396,3 @@ class WorkflowDesign(NamedTuple):
             *self._outcome_lines(participants.components, participants.consumers),
         ]
         return "\n".join(lines) + "\n"
-
-
-def _coverage_message(errors: list[str]) -> str:
-    """The correction the interface step reads, or an empty string."""
-    if not errors:
-        return ""
-    return "\n".join(f"- {error}" for error in errors)
-
-
-def _interface_covers_the_work(
-    result: WorkflowInterface,
-    step_inputs: dict[str, Any],  # lucidlint: ignore record-shape the step's inputs are its parameters
-) -> str | None:
-    """The deterministic check the interface step's result must pass.
-
-    A rejected result is a framework correction the model reads in its own
-    conversation; the coverage facts are the ones a model repeatedly gets
-    wrong on a large object, so they are not left to a retry.
-    """
-    analysis = step_inputs.get("analysis")
-    inputs = step_inputs.get("inputs") or []
-    outputs = step_inputs.get("outputs") or []
-    if not isinstance(analysis, ProcessDefinition):
-        return None
-    design = WorkflowDesign(analysis, result.components, list(inputs), list(outputs))
-    return _coverage_message(design.coverage_errors()) or None
-
-
-class WorkflowInterface(LLMValidated):
-    """The workflow's interface: its components and the steps each performs.
-
-    This is the value the interface conversation creates. It is the workflow
-    owner's contract with each component: name, purpose, scope, owner, inputs,
-    output and steps. The component owns its implementation; it does not change
-    this contract.
-    """
-
-    components: list[ComponentSpec] = Field(
-        ...,
-        description=(
-            "The components of the workflow — one artifact kind (noun) each — and the steps (verbs) each performs"
-        ),
-        min_length=1,
-    )
-
-    # The rules the interface conversation is judged on. They are the
-    # component contract's own rules plus the separation rule across the set.
-    # The coverage rules that need the process, inputs and outputs live on
-    # WorkflowSpec, where the assembled record carries them; here they are
-    # enforced deterministically before the user sees the result.
-    _validation_rules: ClassVar[list[str]] = [
-        *ComponentSpec.contract_rules(),
-        "The components separate concerns: no two components own the same "
-        "artifact kind or perform the same step, and the handoffs between them "
-        "form a coherent flow.",
-    ]
-
-    @override
-    def render(self, context: RenderContext) -> str:
-        """Show the components and the flow they make, for one approval."""
-        body = "\n\n".join(render_result(component, context) for component in self.components)
-        flow = WorkflowDesign(None, self.components, [], []).render_diagram().strip()
-        return f"{body}\n\nThe flow:\n{flow}"
-
-    @workflow_step(
-        chat_on_retry=True,
-        result_validator=_interface_covers_the_work,
-    )
-    @classmethod
-    def design_from_chat(
-        cls,
-        analysis: Annotated[
-            ProcessDefinition,
-            "What the person told you about how their work happens",
-        ],
-        inputs: Annotated[
-            list[Resource],
-            "The material the person already has",
-        ],
-        outputs: Annotated[
-            list[Deliverable],
-            "What the person makes and who receives it",
-        ],
-        existing_components: Annotated[
-            list[str] | None,
-            "Components already identified; include them and add any that are missing",
-        ] = None,
-    ) -> WorkflowInterface:
-        """Propose the workflow's interface: the components and the steps each performs.
-
-        The process, its steps, the material the person already has, and what
-        they make are established. Do not re-ask for them or read them back.
-        A component is a domain noun — one artifact kind the person names,
-        keeps, and can point at — not a nouned verb or an agent noun such as
-        'Emailer', 'Sender', or 'Manager'. A step is a verb — something done to
-        that artifact. Group the steps in `analysis.steps` into the components
-        that own the artifact each step acts on. A step such as emailing,
-        sending, reviewing, approving, publishing, filing, or updating belongs
-        to the component that owns the artifact, not to a new component. A new
-        component exists only when the work produces a distinct artifact kind
-        with its own name, audience, or record. Account for every step in
-        `analysis.steps`; the framework checks the coverage before showing the
-        result.
-
-        Propose the components one at a time and let the person confirm or
-        correct each one. For each component give its name, its purpose, its
-        scope, who it belongs to, the material names it needs (copied exactly
-        from each input's `format`, never the role it comes from), the document
-        or metric it produces, and the steps it performs. Name each component
-        after the artifact it makes, not after the activity: 'Minutes Draft',
-        not 'Review'. A component that produces an output in `outputs` is named
-        after that output.
-
-        Say in one sentence what you are doing. Propose the first component as
-        a draft for the person to react to. When they agree, return the complete
-        interface; the framework shows the whole interface and its flow and asks
-        them to accept it. If they reject it, change what they name and return
-        it again, or ask the one question you still need.
-        """
-        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
-
-
-class WorkflowSpec(BlobSyncMixin, LLMValidated):
-    """A workflow specification for a business process.
-
-    Business work is a process an organization runs — handling an expense
-    report, onboarding a new hire, producing meeting minutes — and each one
-    has a shape worth designing before it is built. People may also use
-    workflow specifications for personal tasks that follow the same shape,
-    such as planning a week of meals or preparing for a trip. This record is
-    the design of one such process, not a runtime workflow.
-    """
-
-    # The CLI command is named for the artifact the method creates (a
-    # workflow), not for this class. The spec is an internal term.
-    __cli_name__ = "workflow"
-
-    name: str = Field(
-        ...,
-        description="Workflow name ending in 'Workflow'",
-        min_length=1,
-    )
-
-    analysis: ProcessDefinition = Field(
-        ...,
-        description=("The process the workflow designs: its steps, the person in charge, and everyone involved"),
-    )
-
-    diagram: Annotated[
-        str,
-        Blob(".mmd"),
-        Projection(),
-    ] = Field(
-        ...,
-        description=(
-            "Mermaid sequence diagram rendered deterministically from this "
-            "record; it is a projection of the design, not a model-authored "
-            "artifact"
-        ),
-        min_length=1,
-    )
-
-    inputs: list[Resource] = Field(
-        ...,
-        description=(
-            "All workflow inputs with source, format, event-handling conditions, "
-            "and validation analysis; may be empty when the workflow is started "
-            "by a timer or an external event"
-        ),
-    )
-
-    outputs: list[Deliverable] = Field(
-        ...,
-        description="All workflow outputs with consumer, format, success criteria, and integration analysis",
-        min_length=1,
-    )
-
-    components: list[ComponentSpec] = Field(
-        ...,
-        description="Component specs required by this workflow",
-        min_length=1,
-    )
-
-    trigger_conditions: str = Field(
-        "",
-        description=(
-            "Events or conditions raised from inside the workflow step that "
-            "invoke event-driven components — components called on a "
-            "non-deterministic trigger rather than by deterministic control flow. "
-            "Empty when every component is called deterministically. Not for "
-            "external events that start the workflow."
-        ),
-    )
-
-    # The interface judged the component contract. The assembled spec judges
-    # the coverage that needs all the records together.
-    _validation_rules: ClassVar[list[str]] = [
-        "Every step in `analysis.steps` is performed by exactly one component "
-        "and appears in that component's `steps`; no step is missing, "
-        "duplicated, or invented.",
-        "Every input in `inputs` is required by at least one component, and "
-        "every component's `required_inputs` is an input of the workflow or "
-        "another component's artifact.",
-        "Every output in `outputs` is produced by exactly one component, whose "
-        "`document` or `metric` names it.",
-        "There are no gaps: no step, input, or output is left without a home, "
-        "and no component exists without work.",
-    ]
-
-    @override
-    def validate_deterministic_rules(self) -> None:
-        """The design must cover the records it was built from."""
-        errors = WorkflowDesign(self.analysis, self.components, self.inputs, self.outputs).coverage_errors()
-        if errors:
-            raise ValidationError(_coverage_message(errors))
-
-    @classmethod
-    def assemble(
-        cls,
-        *,
-        analysis: ProcessDefinition,
-        components: list[ComponentSpec],
-        inputs: list[Resource],
-        outputs: list[Deliverable],
-    ) -> WorkflowSpec:
-        """The spec from the records the pipeline already produced.
-
-        Every field is copied from the step that owns it; the diagram is
-        rendered from them. The composite only assembles — it has no prompt,
-        no confirmation and no validation of its own.
-        """
-        return cls(
-            name=_workflow_name(outputs, analysis),
-            analysis=analysis,
-            diagram=WorkflowDesign(analysis, components, inputs, outputs).render_diagram(),
-            inputs=list(inputs),
-            outputs=list(outputs),
-            components=list(components),
-        )
-
-    @composite_workflow_step
-    @classmethod
-    def create(
-        cls,
-        process_description: str = "",
-        *,
-        session: Session,
-        existing_components: list[str] | None = None,
-        output_dir: Path | None = None,
-    ) -> WorkflowSpec:
-        """Create a complete workflow artifact through conversation.
-
-        Orchestrates: process analysis, input and output identification, the
-        interface conversation, deterministic assembly, and component creation.
-
-        ``output_dir`` is the parent directory for generated component files;
-        defaults to ``workflows/<component name>/`` under the current directory.
-        """
-        analysis = ProcessDefinition.generate_from_chat(
-            session=session,
-            process_description=process_description,
-        )
-
-        outputs = Deliverable.generate_from_chat(analysis=analysis, session=session)
-
-        inputs = Resource.generate_from_chat(deliverables=outputs, session=session)
-
-        interface = WorkflowInterface.design_from_chat(
-            analysis=analysis,
-            inputs=inputs,
-            outputs=outputs,
-            existing_components=existing_components or [],
-            session=session,
-        )
-
-        workflow = cls.assemble(
-            analysis=analysis,
-            components=interface.components,
-            inputs=inputs,
-            outputs=outputs,
-        )
-        workflow.materialize_blobs(output_dir or Path(tempfile.mkdtemp(prefix="workflow_")))
-
-        for req in workflow.components:
-            try:
-                # lucidlint: ignore inline-import component imports this module; deferring breaks the cycle
-                from .component import Component as ComponentModel
-
-                ComponentModel.create(
-                    requirements=req,
-                    analysis=analysis,
-                    inputs=inputs,
-                    outputs=outputs,
-                    session=session,
-                    output_dir=output_dir,
-                )
-            # lucidlint: ignore swallow one component failing is reported and the run continues
-            except Exception as e:
-                session.say(f"Failed to create {req.name}: {e}")
-
-        return workflow

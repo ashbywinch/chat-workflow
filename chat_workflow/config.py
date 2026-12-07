@@ -64,10 +64,19 @@ class Config:
     # lucidlint: ignore record-shape the merge walks arbitrary nested JSON; both sides are user trees
     def _merge_config(self, base: dict[str, Any], overlay: dict[str, Any]):
         for key, value in overlay.items():
-            if key in base and isinstance(base[key], dict) and isinstance(value, dict):
+            if self._both_are_objects(base, overlay, key):
                 self._merge_config(base[key], value)
             else:
                 base[key] = value
+
+    @staticmethod
+    def _both_are_objects(
+        base: dict[str, Any],  # lucidlint: ignore record-shape the merge walks arbitrary nested JSON
+        overlay: dict[str, Any],  # lucidlint: ignore record-shape the merge walks arbitrary nested JSON
+        key: str,
+    ) -> bool:
+        """True when both sides carry a nested object under *key*."""
+        return key in base and isinstance(base[key], dict) and isinstance(overlay[key], dict)
 
     @property
     def provider(self) -> "ProviderType":

@@ -12,7 +12,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.usage import RunUsage
 
-from .confirmation import ConfirmationPolicy, confirmation_policy, confirms
+from .confirmation import ConfirmationContext, ConfirmationPolicy, confirmation_policy, confirms
 from .conversation import Conversation
 from .exceptions import (
     InvalidResponseError,
@@ -143,13 +143,22 @@ class WorkflowStep(Generic[TResult]):
         # its own result can be shown and accepted.
         self.confirmation: ConfirmationPolicy | None = None
         context = config.confirmation
-        if chat and context is not None and confirms(context.result_type):
+        if context is not None and self._confirmation_applies(chat, context):
             self.confirmation = confirmation_policy(
                 io=context.io,
                 confirmed=context.confirmed,
                 messages=getattr(self._conversation, "transcript", self.messages),
                 key=context.key,
             )
+
+    @staticmethod
+    def _confirmation_applies(chat: bool, context: ConfirmationContext) -> bool:
+        """A chat step with a confirmable result asks for confirmation."""
+        return chat and confirms(context.result_type)
+
+    def _asks_again_after_rejection(self, final_turn: bool) -> bool:
+        """A rejected turn may continue only in chat, when the step opted in, and not on the final turn."""
+        return not final_turn and self.chat and self.chat_on_retry
 
     @property
     def turn_count(self) -> int:
@@ -218,7 +227,7 @@ class WorkflowStep(Generic[TResult]):
                 # A chat-off step has no user to ask for the missing values;
                 # the output retries already gave it the rejection. A step
                 # that did not opt into chat-on-retry ends here too.
-                if final_turn or not self.chat or not self.chat_on_retry:
+                if not self._asks_again_after_rejection(final_turn):
                     raise
                 user_input = _rejection_correction(exc)
                 continue

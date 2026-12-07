@@ -100,6 +100,13 @@ class Session:
         self.children.append(child)
         return child
 
+    @staticmethod
+    def _spoken_success(chat: bool, result: Any) -> str | None:
+        """The message a chat turn with a result speaks, if any."""
+        if chat and result.result is not None and result.message:
+            return result.message
+        return None
+
     def walk(self) -> Iterator[Session]:
         """This session and every descendant, in spawn order."""
         yield self
@@ -186,6 +193,7 @@ class Session:
         # A success carries the result, not a message. A caller that supplies
         # one through TurnResult still has it spoken; the framework's own
         # success path does not. A one-shot step has no user to show it to.
-        if chat and result.result is not None and result.message:
-            self.say(result.message)
+        message = self._spoken_success(chat, result)
+        if message:
+            self.say(message)
         return result

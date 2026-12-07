@@ -640,7 +640,7 @@ See the [contributor guide](../contributors/contributor-guide.md#architecture-pr
 
 A `@composite_workflow_step` classmethod that orchestrates multiple `@workflow_step` steps end to end. This is the top-level entry point users call from the CLI.
 
-The canonical example is `WorkflowSpec.create()` in `workflows/workflow/workflow_spec.py`. It chains several steps together:
+The canonical example is `WorkflowSpec.create()` in `workflows/workflow/workflow_spec/workflowspec.py`. It chains several steps together:
 
 1. Generate a process analysis from a user's plain-English description
 2. Analyze outputs, then inputs

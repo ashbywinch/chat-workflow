@@ -279,7 +279,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
         class _GC(ComponentSourceCode):
             _skip_llm_validation = False
 
-        code = (_PROJECT_ROOT / "workflows" / "workflow" / "workflow_spec.py").read_text()
+        code = (_PROJECT_ROOT / "workflows" / "workflow" / "workflow_spec" / "workflowspec.py").read_text()
         gc = self._source(_GC, code)
         self.assertIn("class WorkflowSpec", gc.code)
 
@@ -294,7 +294,9 @@ class TestComponentValidationRulesEval(unittest.TestCase):
         class _GC(ComponentSourceCode):
             _skip_llm_validation = False
 
-        code = (_PROJECT_ROOT / "workflows" / "workflow" / "component_source_code.py").read_text()
+        code = (
+            _PROJECT_ROOT / "workflows" / "workflow" / "component_source_code" / "componentsourcecode.py"
+        ).read_text()
         gc = self._source(_GC, code)
         self.assertIn("class ComponentSourceCode", gc.code)
 
