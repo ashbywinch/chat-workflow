@@ -21,6 +21,13 @@ class EvalEntry(NamedTuple):
     judge_tok: int
     total_tok: int
 
+    def line(self) -> str:
+        """One test's time, token and cost row."""
+        return (
+            f"  {self.test_name:<50} {self.duration_s:>6.0f}s {self.agent_tok:>10,} "
+            f"{self.judge_tok:>10,} {self.total_tok:>10,}  ${_cost(self.total_tok):.4f}"
+        )
+
 
 class GroupedEntries(dict[str, list[EvalEntry]]):
     """Report group name -> the entries that fall in it."""
@@ -103,14 +110,6 @@ def _cost(tokens: int) -> float:
     return (tokens / ReportLayout.TOKENS_PER_MILLION) * TokenPricing.BLENDED_PER_MILLION
 
 
-def _entry_line(entry: EvalEntry) -> str:
-    """One test's time, token and cost row."""
-    return (
-        f"  {entry.test_name:<50} {entry.duration_s:>6.0f}s {entry.agent_tok:>10,} "
-        f"{entry.judge_tok:>10,} {entry.total_tok:>10,}  ${_cost(entry.total_tok):.4f}"
-    )
-
-
 def _group_section(group_name: str, group_entries: list[EvalEntry]) -> list[str]:
     """The heading, test rows and subtotal for one group."""
     total_s = sum(e.duration_s for e in group_entries)
@@ -119,7 +118,7 @@ def _group_section(group_name: str, group_entries: list[EvalEntry]) -> list[str]
     total_tok = sum(e.total_tok for e in group_entries)
     return [
         f"  ── {group_name} ──",
-        *(_entry_line(e) for e in sorted(group_entries, key=lambda x: x.test_name)),
+        *(e.line() for e in sorted(group_entries, key=lambda x: x.test_name)),
         f"  {'─' * ReportLayout.GROUP_RULE}",
         f"  {'Group total':<50} {total_s:>6.0f}s {agent_tok:>10,} "
         f"{judge_tok:>10,} {total_tok:>10,}  ${_cost(total_tok):.4f}",

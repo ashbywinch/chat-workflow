@@ -408,9 +408,9 @@ class _Trace:
     """One session's calls and turns, written into a shared list of lines."""
 
     def __init__(self, session: Any, lines: list[str], *, root: bool) -> None:
-        self._session = session
-        self._lines = lines
-        self._root = root
+        self._session: Any = session
+        self._lines: list[str] = lines
+        self._root: bool = root
         self._messages: Sequence[ModelMessage] = session.state.messages
         self._calls: Sequence[Any] = session.state.calls
 
@@ -419,7 +419,7 @@ class _Trace:
             self._lines.append("")
             self._lines.append(f"[session] {self._session.title or self._session.id}")
         cursor = 0
-        for index, call in enumerate(self._calls):  # lucidlint: ignore loop-pipeline ordered writes
+        for index, call in enumerate(self._calls):
             if call.depth != 0:
                 continue
             if call.start > cursor:
@@ -428,7 +428,7 @@ class _Trace:
             cursor = call.end
         if cursor < len(self._messages):
             self._append_turns(self._messages[cursor:], "caller")
-        for child in self._session.children:  # lucidlint: ignore loop-pipeline renders each child in order
+        for child in self._session.children:
             _Trace(child, self._lines, root=False).append()
 
     def _append_call(self, index: int) -> None:

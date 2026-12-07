@@ -18,8 +18,8 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 from pydantic_ai import ModelRetry
 
-from .model_provider import ProviderCatalog, ProviderType
 from .models import AgentAnswer, AgentIntent
+from .providercatalog import ProviderCatalog, ProviderType
 
 __all__ = ["QuestionCount", "QuestionCountSettings"]
 
@@ -97,14 +97,15 @@ Return only the integer count."""
         if settings.provider not in ProviderCatalog.KEY_ENV:
             raise ValueError(f"Unsupported question-count provider: {settings.provider}")
         prefix = f"{settings.provider}/"
-        self.model = settings.model[len(prefix) :] if settings.model.startswith(prefix) else settings.model
-        self._base_url = settings.api_base or ProviderCatalog.OPENAI_COMPATIBLE_BASE_URLS.get(settings.provider)
-        self._key_env = settings.api_key_env or ProviderCatalog.KEY_ENV[settings.provider]
-        self._api_key = os.getenv(self._key_env)
-        self._timeout = settings.timeout
+        self.model: str = settings.model[len(prefix) :] if settings.model.startswith(prefix) else settings.model
+        base_url = settings.api_base or ProviderCatalog.OPENAI_COMPATIBLE_BASE_URLS.get(settings.provider)
+        self._base_url: str | None = base_url
+        self._key_env: str = settings.api_key_env or ProviderCatalog.KEY_ENV[settings.provider]
+        self._api_key: str | None = os.getenv(self._key_env)
+        self._timeout: float = settings.timeout
         # Tests inject a fake client; production builds one per call so it is
         # bound to the loop that actually uses it.
-        self._client = client
+        self._client: Any | None = client
 
     async def _ask(self, client: Any, text: str) -> str:
         response = await client.chat.completions.create(

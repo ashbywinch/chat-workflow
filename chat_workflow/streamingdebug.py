@@ -26,10 +26,10 @@ class StreamingDebug:
     _MILLISECOND_DIGITS: ClassVar[int] = 3
 
     def __init__(self, file: Any = None, include_timestamps: bool = True):
-        self.file = file or sys.stderr
-        self.include_timestamps = include_timestamps
+        self.file: Any = file or sys.stderr
+        self.include_timestamps: bool = include_timestamps
         self._request_start: datetime | None = None
-        self._shown_entries = 0
+        self._shown_entries: int = 0
         self._last_messages: list[ModelMessage] = []
 
     def _timestamp(self) -> str:
@@ -56,7 +56,7 @@ class StreamingDebug:
         if self._shown_entries > 0 and self._shown_entries < len(entries):
             self._print(f"{self._timestamp()}  [... {self._shown_entries} prior entries]")
         self._print_entries(entries, start=self._shown_entries, truncate=True)
-        self._shown_entries = len(entries)
+        self._shown_entries: int = len(entries)
         self._print(f"{self._timestamp()}Waiting for response...")
 
     def on_response(self, response: Any, duration_ms: float) -> None:

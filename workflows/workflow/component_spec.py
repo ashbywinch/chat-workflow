@@ -138,6 +138,11 @@ def concrete_artifact_name_error(value: str) -> str | None:
 class ComponentSpec(LLMValidated):
     """A component: one artifact kind, its scope, its owner, and its steps."""
 
+    @classmethod
+    def contract_rules(cls) -> list[str]:
+        """The component contract's rules, for the interface that judges it."""
+        return list(cls._validation_rules)
+
     _validation_rules: ClassVar[list[str]] = [
         # The name is enforced by the `_name_is_a_concrete_artifact` field
         # validator: it is a structural check, not a domain-quality rule.

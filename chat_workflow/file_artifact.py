@@ -220,7 +220,7 @@ class FileResult:
     """
 
     def __init__(self, output: FileOutput) -> None:
-        self._output = output
+        self._output: FileOutput = output
         self.artifact: FileArtifact | None = None
 
     def validate(self, output: Any) -> Any:
@@ -241,7 +241,6 @@ class FileResult:
     def _build(self, content: str | bytes) -> None:
         try:
             self.artifact = self._output.result(content)
-        # lucidlint: ignore broad-except file content validation is the model's correction
         except Exception as exc:
             raise ModelRetry(self._output.rejection(str(exc))) from exc
 

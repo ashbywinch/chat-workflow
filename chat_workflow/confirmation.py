@@ -120,12 +120,12 @@ class _ProposeAndConfirm(Generic[T]):
         key: str,
         max_changes: int = 2,
     ) -> None:
-        self._io = io
-        self._confirmed = confirmed
-        self._messages = messages
-        self._key = key
-        self._max_changes = max_changes
-        self._changes = 0
+        self._io: ConfirmationIO = io
+        self._confirmed: dict[str, str] = confirmed
+        self._messages: list[ModelMessage] = messages
+        self._key: str = key
+        self._max_changes: int = max_changes
+        self._changes: int = 0
         # The rendering the user last rejected or accepted, for the
         # "unchanged draft finishes" rule.
         self._last_proposal: str | None = None

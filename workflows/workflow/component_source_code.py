@@ -246,15 +246,20 @@ def _class_name(cls: object) -> str:
     return getattr(cls, "name", "")
 
 
+def _class_node(tree: ast.AST, name: str) -> ast.ClassDef | None:
+    """The class definition called *name* in *tree*, or None."""
+    return next(
+        (candidate for candidate in ast.walk(tree) if isinstance(candidate, ast.ClassDef) and candidate.name == name),
+        None,
+    )
+
+
 def _uses_llm_validated(main_cls: object, tree: ast.AST) -> bool:
     """True when the primary model inherits ``LLMValidated``."""
     if isinstance(main_cls, type) and issubclass(main_cls, LLMValidated):
         return True
     name = _class_name(main_cls)
-    node = next(
-        (candidate for candidate in ast.walk(tree) if isinstance(candidate, ast.ClassDef) and candidate.name == name),
-        None,
-    )
+    node = _class_node(tree, name)
     if node is None:
         return False
     return any(
@@ -1062,10 +1067,7 @@ class ComponentSourceCode(TextFileArtifact):
 
         # Check that at least one method returns the class type
         main_cls_name = main_cls.__name__ if isinstance(main_cls, type) else main_cls.name
-        main_cls_node = next(
-            (node for node in ast.walk(tree) if isinstance(node, ast.ClassDef) and node.name == main_cls_name),
-            None,
-        )
+        main_cls_node = _class_node(tree, main_cls_name)
         class_docstring = ast.get_docstring(main_cls_node) if main_cls_node else None
         field_descriptions: dict[str, str] = {}
         if runtime_available and isinstance(main_cls, type):

@@ -24,7 +24,6 @@ from .file_artifact import (
 )
 from .interactive_entity import InteractiveEntity
 from .mixins import BlobSyncMixin, LLMValidated
-from .model_provider import build_model, list_available_providers
 from .models import (
     AgentAnswer,
     AgentIntent,
@@ -41,12 +40,16 @@ from .models import (
     TurnResult,
     Yes,
 )
+from .providercatalog import ProviderCatalog
 from .session import Session
 from .session_log import SessionLog
 from .streamingdebug import StreamingDebug
 from .turn_budget import TurnBudget
 from .workflow_step import WorkflowStep
 from .workflow_step_config import WorkflowStepConfig
+
+build_model = ProviderCatalog.build_model
+list_available_providers = ProviderCatalog.list_available
 
 __all__ = [
     "APIKeyError",

@@ -194,7 +194,7 @@ chat_workflow/workflow_step.py    # process_turn() — the turn loop
 
 # LLM integration:
 chat_workflow/conversation.py       # Conversation — the one model call
-chat_workflow/model_provider.py     # build_model()
+chat_workflow/providercatalog.py    # ProviderCatalog.build_model()
 ```
 
 ## Output Format

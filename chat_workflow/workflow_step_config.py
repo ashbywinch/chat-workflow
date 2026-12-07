@@ -6,8 +6,8 @@ from .confirmation import ConfirmationContext
 from .conversation import Conversation
 from .exceptions import WorkflowStepFailedError
 from .file_artifact import FileOutput, FileResult
-from .model_provider import ProviderType
 from .models import Continue, Failure, Success, TurnResult
+from .providercatalog import ProviderType
 from .streamingdebug import StreamingDebug
 from .turn_budget import TurnBudget
 

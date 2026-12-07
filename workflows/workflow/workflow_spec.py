@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+# lucidlint: ignore-file several-definitions the assembled spec and its private records are one unit
 import re
 import tempfile
 from pathlib import Path
@@ -448,7 +449,7 @@ class WorkflowInterface(LLMValidated):
     # WorkflowSpec, where the assembled record carries them; here they are
     # enforced deterministically before the user sees the result.
     _validation_rules: ClassVar[list[str]] = [
-        *ComponentSpec._validation_rules,
+        *ComponentSpec.contract_rules(),
         "The components separate concerns: no two components own the same "
         "artifact kind or perform the same step, and the handoffs between them "
         "form a coherent flow.",

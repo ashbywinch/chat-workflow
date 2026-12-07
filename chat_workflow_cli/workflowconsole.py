@@ -22,8 +22,8 @@ class _BoundStep:
     """The workflow function bound to its CLI arguments, carrying its chat flag."""
 
     def __init__(self, call: Callable[..., Any], chat: bool):
-        self._call = call
-        self._chat = chat
+        self._call: Callable[..., Any] = call
+        self._chat: bool = chat
 
     def __call__(self, *, session: Session) -> Any:
         return self._call(session=session)
@@ -44,17 +44,17 @@ class WorkflowConsole:
         error_handler: Callable[[Exception], None] = handle_error,
         console: Any = typer,
     ):
-        self.config_path = config_path or (Path(__file__).parent.parent / "config.json")
-        self._session_log = SessionLog()
-        self._context = ""
+        self.config_path: Path = config_path or (Path(__file__).parent.parent / "config.json")
+        self._session_log: SessionLog = SessionLog()
+        self._context: str = ""
         # Collaborators are injectable so a test can supply object fakes
         # instead of monkeypatching module globals.
-        self._config_factory = config_factory
-        self._session_factory = session_factory
-        self._io_factory = io_factory
-        self._logger = logger  # lucidlint: ignore duplicate-block the collaborators are independent seams
-        self._error_handler = error_handler
-        self._console = console
+        self._config_factory: Callable[[Path], Any] = config_factory
+        self._session_factory: Callable[..., Any] = session_factory
+        self._io_factory: Callable[[], Any] = io_factory
+        self._logger: Callable[[SessionRecord], Path] = logger
+        self._error_handler: Callable[[Exception], None] = error_handler
+        self._console: Any = console
 
     def run(
         self,

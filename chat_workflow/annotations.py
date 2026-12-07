@@ -32,7 +32,7 @@ class Blob:
     """
 
     def __init__(self, extension: str = ".txt"):
-        self.extension = extension
+        self.extension: str = extension
 
 
 class Projection:
@@ -62,7 +62,7 @@ class Validation:
     """
 
     def __init__(self, rule: str):
-        self.rule = rule
+        self.rule: str = rule
 
 
 class UserLabel:
@@ -93,9 +93,9 @@ class UserLabel:
         *,
         guard: bool = True,
     ):
-        self.phrase = phrase
-        self.aliases = (aliases,) if isinstance(aliases, str) else tuple(aliases)
-        self.guard = guard
+        self.phrase: str = phrase
+        self.aliases: tuple[str, ...] = (aliases,) if isinstance(aliases, str) else tuple(aliases)
+        self.guard: bool = guard
 
     def __get_pydantic_json_schema__(self, schema, handler):
         """Give the field the user's label as its schema ``userLabel``.
@@ -125,7 +125,7 @@ class UserLabels(Mapping[str, "UserLabel"]):
                 if isinstance(metadata, UserLabel):
                     labels[name] = metadata
                     break
-        self._labels = labels
+        self._labels: dict[str, UserLabel] = labels
 
     def __getitem__(self, name: str) -> UserLabel:
         return self._labels[name]

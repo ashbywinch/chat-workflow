@@ -21,7 +21,7 @@ class StrReplaceEditor:
     """A single text file the model can view and edit."""
 
     def __init__(self, path: Path) -> None:
-        self.path = Path(path)
+        self.path: Path = Path(path)
         self._history: list[str] = []
 
     def reset(self) -> None:
@@ -133,8 +133,8 @@ class FileEditorTools:
     """
 
     def __init__(self, editor: StrReplaceEditor, path: Path) -> None:
-        self._editor = editor
-        self._path = Path(path)
+        self._editor: StrReplaceEditor = editor
+        self._path: Path = Path(path)
 
     def view_file(self, view_range: list[int] | None = None) -> str:
         """Show the file with line numbers; optional view_range [start, end]."""

@@ -207,7 +207,7 @@ requires-dist = [
 provides-extras = ["dev"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "lucidlint", git = "https://github.com/ashbywinch/lucidlint.git?rev=v0.8.0" }]
+dev = [{ name = "lucidlint", git = "https://github.com/ashbywinch/lucidlint.git?rev=v0.10.0" }]
 
 [[package]]
 name = "click"
@@ -595,8 +595,8 @@ wheels = [
 
 [[package]]
 name = "lucidlint"
-version = "0.8.0"
-source = { git = "https://github.com/ashbywinch/lucidlint.git?rev=v0.8.0#b48530a5f35b6a375b95a01d180f85e30f0de421" }
+version = "0.10.0"
+source = { git = "https://github.com/ashbywinch/lucidlint.git?rev=v0.10.0#735b26783b0083d914f97aab6517f42ae3379e05" }
 dependencies = [
     { name = "libcst" },
 ]

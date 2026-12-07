@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .exceptions import ConfigFileError, ConfigurationError
-from .model_provider import PROVIDERS, ProviderType
+from .providercatalog import PROVIDERS, ProviderType
 from .question_count import QuestionCount, QuestionCountSettings
 
 
@@ -106,7 +106,7 @@ class Config:
         A stated base wins. The ``openai`` provider without one is pinned to
         ``OPENAI_BASE_URL`` — the house gateway — so an ambient base cannot
         route the call to another host. An OpenAI-compatible provider with no
-        stated base uses its published host (see ``model_provider``).
+        stated base uses its published host (see ``providercatalog``).
         """
         stated = self._config_data["llm"].get("api_base")
         if stated:

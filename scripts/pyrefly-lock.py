@@ -74,7 +74,7 @@ def _pyrefly_binary() -> str:
     return "pyrefly"
 
 
-def error_key(e: Diagnostic) -> DiagnosticKey:
+def error_key(e: Diagnostic) -> DiagnosticKey:  # lucidlint: ignore latent-class wire TypedDict
     """(path, line, column, name) — None-safe, so unlocated diagnostics
     compare and sort stably instead of crashing or collapsing."""
     return DiagnosticKey(

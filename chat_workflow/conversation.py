@@ -53,8 +53,8 @@ from pydantic_ai.tools import RunContext
 from pydantic_ai.usage import RunUsage, UsageLimits
 
 from .exceptions import MaxRetriesExceededError
-from .model_provider import ProviderType, build_model
 from .models import AgentAnswer, FinalAnswer, FrameworkMessage, as_final, as_turn
+from .providercatalog import ProviderCatalog, ProviderType
 from .turn_budget import TurnBudget
 
 T = TypeVar("T")
@@ -144,7 +144,7 @@ class _SessionBudget(AbstractCapability[Any]):
     """
 
     def __init__(self, budget: TurnBudget) -> None:
-        self._budget = budget
+        self._budget: TurnBudget = budget
 
     @override
     async def before_model_request(
@@ -171,7 +171,7 @@ class _ResendUnusable(AbstractCapability[Any]):
     """
 
     def __init__(self, max_resends: int) -> None:
-        self._max_resends = max_resends
+        self._max_resends: int = max_resends
         self.resends: list[Resend] = []
 
     @override
@@ -367,10 +367,10 @@ class Transcript:
         transcript: list[ModelMessage] | None = None,
         start: int = 0,
     ) -> None:
-        self._context = list(context)
-        self._target = transcript
-        self._start = start
-        self._own = list(context)
+        self._context: list = list(context)
+        self._target: list[ModelMessage] | None = transcript
+        self._start: int = start
+        self._own: list = list(context)
 
     @property
     def messages(self) -> list[ModelMessage]:
@@ -383,7 +383,7 @@ class Transcript:
     def messages(self, value: Sequence[ModelMessage]) -> None:
         if self._target is not None:
             raise AttributeError("A step's messages are the session transcript; it has no separate list to replace.")
-        self._own = list(value)
+        self._own: list = list(value)
 
     @property
     def target(self) -> list[ModelMessage]:
@@ -456,35 +456,35 @@ class Conversation(Generic[T]):
         question_validator: Any = None,
         budget: TurnBudget | None = None,
     ) -> None:
-        self.model = model
+        self.model: str = model
         # The one transcript, and the visible projection this conversation
         # starts from. For a workflow step the transcript is the session's;
         # for a standalone conversation it is its own list.
-        self._history = Transcript(messages, transcript=transcript, start=start)
-        self._provider = provider
-        self._api_base = api_base
-        self._api_key_env = api_key_env
-        self._prompt = prompt  # lucidlint: ignore duplicate-block each line initialises a distinct field
-        self._output_type = output_type
-        self._output_retries = output_retries
-        self._transport_retries = transport_retries
-        self._unusable_resends = unusable_resends
-        self._max_tokens = max_tokens if max_tokens is not None else self._DEFAULT_MAX_TOKENS
-        self._timeout_seconds = timeout_seconds
-        self._temperature = temperature
-        self._extra_headers = dict(extra_headers) if extra_headers else None
-        self._final_output_type = final_output_type
-        self._tools = tuple(_failed_as_result(tool) for tool in tools)
-        self._deps = deps
-        self._provider_log = _ProviderLog()
+        self._history: Transcript = Transcript(messages, transcript=transcript, start=start)
+        self._provider: ProviderType = provider
+        self._api_base: str | None = api_base
+        self._api_key_env: str | None = api_key_env
+        self._prompt: str = prompt  # lucidlint: ignore duplicate-block distinct fields
+        self._output_type: Any = output_type
+        self._output_retries: int = output_retries
+        self._transport_retries: int = transport_retries
+        self._unusable_resends: int = unusable_resends
+        self._max_tokens: int = max_tokens if max_tokens is not None else self._DEFAULT_MAX_TOKENS
+        self._timeout_seconds: float = timeout_seconds
+        self._temperature: float | None = temperature
+        self._extra_headers: dict[str, str] | None = dict(extra_headers) if extra_headers else None
+        self._final_output_type: Any = final_output_type
+        self._tools: tuple = tuple(_failed_as_result(tool) for tool in tools)
+        self._deps: Any = deps
+        self._provider_log: _ProviderLog = _ProviderLog()
         # The messages of a run that failed; send() records them, so the log
         # keeps the model's reasoning and tool traffic when a run gives up.
         self._failed_messages: list[ModelMessage] = []
-        self._thinking = thinking
-        self._file_mode = file_mode
-        self._output_validator = output_validator
-        self._question_validator = question_validator
-        self._budget = budget
+        self._thinking: bool = thinking
+        self._file_mode: bool = file_mode
+        self._output_validator: Callable[..., Any] | None = output_validator
+        self._question_validator: Any = question_validator  # lucidlint: ignore duplicate-block distinct fields
+        self._budget: TurnBudget | None = budget
         # The injection seam for tests: a FunctionModel scripts a whole turn
         # without a network or a provider SDK. Production builds the real one
         # on the first send — constructing a step must not need a key — and
@@ -542,7 +542,7 @@ class Conversation(Generic[T]):
 
         resender = _ResendUnusable(self._unusable_resends)
         if self._model is None:
-            self._model = build_model(
+            self._model = ProviderCatalog.build_model(
                 provider=self._provider,
                 model=self.model,
                 api_base=self._api_base,

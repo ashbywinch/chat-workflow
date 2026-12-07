@@ -19,6 +19,7 @@ from .exceptions import (
     MaxRetriesExceededError,
     WorkflowStepFailedError,
 )
+from .file_artifact import FileOutput, FileResult
 from .models import (
     AgentIntent,
     Continue,
@@ -28,6 +29,7 @@ from .models import (
     Success,
     TurnResult,
 )
+from .streamingdebug import StreamingDebug
 from .transcript import render
 from .turn_budget import TurnBudget
 from .workflow_step_config import WorkflowStepConfig
@@ -89,29 +91,29 @@ class WorkflowStep(Generic[TResult]):
         chat: bool = True,
     ):
         self.chat = chat
-        self.max_turns = config.max_turns
+        self.max_turns: int | None = config.max_turns
         # A chat-on step may repair a rejected result in conversation only when
         # it opts in; otherwise the rejection ends the run.
-        self.chat_on_retry = config.chat_on_retry
+        self.chat_on_retry: bool = config.chat_on_retry
         # The session-wide guard. A direct WorkflowStep without a session
         # budget gets its own from the config.
-        self.budget = config.budget or TurnBudget(config.max_turns)
-        self.step_name = config.step_name
-        self.step_inputs = config.step_inputs or {}
-        self.file_output = config.file_output
-        self.file_result = config.file_result
+        self.budget: TurnBudget = config.budget or TurnBudget(config.max_turns)
+        self.step_name: str = config.step_name
+        self.step_inputs: dict[str, Any] = config.step_inputs or {}
+        self.file_output: FileOutput | None = config.file_output
+        self.file_result: FileResult | None = config.file_result
         # A deterministic check of the result against the step's inputs.
         # It returns the error the model must correct, or None. Set by the
         # decorator from the step's declared validator.
         self.result_validator: Callable[[TResult, dict[str, Any]], str | None] | None = None
-        self.model = config.model
-        self.response_model = config.response_model
+        self.model: str = config.model
+        self.response_model: Any = config.response_model
         self.on_continue: Callable[[Continue], TurnResult[TResult]] = config.on_continue
         self.on_success: Callable[[Success[TResult]], TurnResult[TResult]] = config.on_success
         self.on_failure: Callable[[Failure], WorkflowStepFailedError] = config.on_failure
-        self.debug = config.debug
-        self.usage = RunUsage()
-        self._conversation = config.conversation or Conversation(
+        self.debug: StreamingDebug | None = config.debug
+        self.usage: RunUsage = RunUsage()
+        self._conversation: Conversation = config.conversation or Conversation(
             model=config.model,
             provider=config.provider,
             prompt=self._prompt(config),
@@ -135,7 +137,7 @@ class WorkflowStep(Generic[TResult]):
         self._conversation.bind_budget(self.budget)
         # Where this step begins in the one session transcript. A standalone
         # conversation has no session transcript; its turns are its own.
-        self.initial_message_count = getattr(self._conversation, "transcript_start", 0)
+        self.initial_message_count: int = getattr(self._conversation, "transcript_start", 0)
         # The confirmation is part of this step's turn loop, not a second
         # step and not a policy owned by the caller. The step decides whether
         # its own result can be shown and accepted.

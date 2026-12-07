@@ -1,5 +1,7 @@
 """Pydantic models for agent responses and workflow turn results."""
 
+# lucidlint: ignore-file many-definitions the answer protocol is one wire vocabulary
+
 from __future__ import annotations
 
 from enum import StrEnum
@@ -79,7 +81,7 @@ class _MessageBelongs:
     _a_message_belongs_to_the_turn = model_validator(mode="after")(_message_belongs_to_the_turn)
 
 
-class _OnlySuccessCarriesResult:
+class _OnlySuccessCarriesResult:  # lucidlint: ignore static-husk a Pydantic validator mixin has no state
     """A continue or failure has no result; ignore one the model sends.
 
     The wire answer is one flat object, so ``result`` exists on every intent.

@@ -5,6 +5,7 @@ Custom exceptions for chat-workflow with helpful error messages.
 from typing import Any, override
 
 # lucidlint: ignore-file class-module the exceptions are one hierarchy; one module keeps the family together
+# lucidlint: ignore-file many-definitions the exception hierarchy is one taxonomy; one module keeps it readable
 __all__ = [
     "APIError",
     "APIKeyError",
@@ -32,7 +33,7 @@ class ChatWorkflowError(Exception):
 
     def __init__(self, message: str = ""):
         super().__init__(message)
-        self.message = message
+        self.message: str = message
 
     @override
     def __str__(self):
@@ -157,4 +158,4 @@ class MaxRetriesExceededError(ModelError):
         if reason:
             message = f"{message}: {reason}"
         super().__init__(message)
-        self.reason = reason
+        self.reason: str = reason

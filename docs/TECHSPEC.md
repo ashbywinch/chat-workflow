@@ -287,7 +287,7 @@ The prompt and history belong to the step:
    parameters, the checklist and the result's rules — and sends it through
    PydanticAI. Its request history is its own turns; it appends them to the
    session transcript, which is the log.
-3. `model_provider.build_model()` resolves the credential from `api_key_env`
+3. `providercatalog.ProviderCatalog.build_model()` resolves the credential from `api_key_env`
    and points PydanticAI at `api_base` (or `OPENAI_BASE_URL`).
 4. The model returns a call to the `answer` tool; the discriminated
    `AgentResponse` validates it. A `success` result runs the business-rule

@@ -1,5 +1,7 @@
 """Decorators for chat-workflow: @workflow_step and @composite_workflow_step."""
 
+# lucidlint: ignore-file several-definitions the public decorator surface must stay module-level callables
+
 from __future__ import annotations
 
 import sys
@@ -466,7 +468,7 @@ def composite_workflow_step(func: Callable[..., Any]) -> Callable[..., Any]:
             )
             try:
                 result = raw_func(*args, **kwargs)
-            except BaseException:  # lucidlint: ignore broad-except close the frame first
+            except BaseException:
                 session.state.close_call(index, output=None)
                 raise
             session.state.close_call(index, output=result)
