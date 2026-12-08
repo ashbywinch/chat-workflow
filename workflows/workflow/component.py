@@ -315,7 +315,11 @@ class Component(LLMValidated):
             # The user's name for the artifact, not the class identifier:
             # turning it into a valid class name must not rename the component.
             name=requirements.name,
-            purpose=structure.description,
+            # The component's own responsibility comes from the contract, not
+            # from the artifact description the structure step refines for the
+            # generated model: the contract states what is inside and outside
+            # this component, which is what the purpose rules judge.
+            purpose=requirements.scope_description,
             code_path=generated.path,
             model_class=domain_spec.name,
             owner_role=requirements.owner_role,

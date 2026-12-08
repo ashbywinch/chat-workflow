@@ -260,7 +260,9 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
         self.assertEqual(result.name, "MeetingMinutes")
         self.assertEqual(
             result.purpose,
-            "Structured meeting minutes that capture what happened, decisions made, and action items assigned",
+            "Represents the full meeting minutes lifecycle: capturing "
+            "discussions, decisions, action items. Does NOT represent "
+            "scheduling or calendar management.",
         )
         self.assertEqual(result.expert_role, "Meeting Minutes Administrator")
         self.assertEqual(result.document, "a report")

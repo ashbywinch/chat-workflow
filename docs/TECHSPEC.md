@@ -183,6 +183,10 @@ user simulation are all conversations. Nothing else imports a provider SDK.
   tool's schema is enforced on the same route. Each shape is its own model, so
   a success has no message field and a continue has no result field; Pydantic
   validates the chosen shape, and no prompt sentence describes it.
+- A caller that needs one structured answer reads it with
+  `Conversation.ask()`: the success result, or `InvalidResponseError` carrying
+  the failure's reason. The rule judge, the eval judge and the confirmation
+  channel use it; they never unwrap a turn by hand.
 - The transcript is PydanticAI's message list — thinking, tool calls, tool
   returns, retry prompts and the final answer. `transcript.render` projects it
   into the audit and user views; `render_session_tree` renders each session in

@@ -39,7 +39,7 @@ from pydantic_ai.output import ToolOutput
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import UsageLimits
 
-from ..exceptions import MaxRetriesExceededError
+from ..exceptions import InvalidResponseError, MaxRetriesExceededError
 from ..models import Continue, Failure, FrameworkMessage, Success
 from ..providercatalog import ProviderCatalog, ProviderType
 from ..turn_budget import TurnBudget
@@ -268,6 +268,16 @@ class Conversation(Generic[T]):
         )
         self._history.append(turn.messages)
         return turn
+
+    def ask(self, prompt: str | None = None) -> T:
+        """One structured call: the success result, or an error on failure."""
+        turn = self.send(prompt, final_turn=True)
+        output = turn.output
+        if isinstance(output, Success):
+            return output.result
+        if isinstance(output, Failure):
+            raise InvalidResponseError(output.message)
+        raise InvalidResponseError("A one-turn call continued instead of returning a result.")
 
     def _record_failed_run(self) -> None:
         """Keep a failed run's turns in the transcript, then forget them."""

@@ -237,5 +237,4 @@ class LLMValidated(Renderable):
         # its own loop; the validator stays synchronous, as Pydantic
         # requires.
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            turn = pool.submit(conversation.send, prompt).result()
-        return turn.output
+            return pool.submit(conversation.ask, prompt).result()

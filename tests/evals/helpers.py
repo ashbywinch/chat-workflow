@@ -234,8 +234,7 @@ class AgentIO(UserIO):
             extra_headers=self.config.extra_headers,
             temperature=0.7,
         )
-        turn = conversation.send(None)
-        return turn.output
+        return conversation.ask()
 
     @override
     def prompt(self, label: str) -> str:
@@ -352,8 +351,7 @@ def llm_judge(
         temperature=0.0,
         extra_headers=config.extra_headers,
     )
-    turn = conversation.send(f"Rules to evaluate:\n{rules_text}\n\nExecution trace:\n{transcript}")
-    return turn.output
+    return conversation.ask(f"Rules to evaluate:\n{rules_text}\n\nExecution trace:\n{transcript}")
 
 
 def _jsonable(value: Any) -> Any:
