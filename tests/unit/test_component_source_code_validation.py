@@ -144,7 +144,7 @@ class TestSessionPromptPlacement(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         code = VALID_COMPONENT_CODE.replace(
-            "When you have enough, show the draft once and ask if it is right.",
+            "When you have enough, propose the one part you inferred",
             "Return JSON with intent and result.",
         )
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:

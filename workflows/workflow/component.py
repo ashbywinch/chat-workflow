@@ -74,7 +74,9 @@ class Component(LLMValidated):
     _validation_rules: ClassVar[list[str]] = [
         "The purpose field clearly describes the domain concept the component "
         "represents, in a way that an LLM could use to understand what instances "
-        "of this component mean (not just what they store).",
+        "of this component mean — what it represents and why it exists — not "
+        "only what it stores. A purpose that only names where the data is kept "
+        "or which fields it has fails, even if it says it does nothing else.",
         "The name is a noun — it names a concrete artifact (e.g. 'Invoice', "
         "'MeetingMinutes'), not an action (e.g. 'GenerateInvoice') or an "
         "abstract activity ('Approval', 'Distribution', 'Review').",

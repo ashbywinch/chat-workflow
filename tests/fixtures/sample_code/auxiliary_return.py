@@ -30,15 +30,16 @@ class MeetingMinutes(LLMValidated):
     @workflow_step
     @classmethod
     def create(cls) -> MeetingMinutes:
-        """You help someone draft minutes. Ask what was decided, show the
-        draft once, and finish on confirmation."""
+        """You help someone draft minutes. Ask what was decided, propose the
+        part you inferred and ask for a reaction, then finish on agreement."""
         ...
 
     @workflow_step
     @classmethod
     def update(cls, minutes: MeetingMinutes) -> MeetingMinutes:
         """You help someone correct existing minutes. Ask what should change,
-        show the result once, and finish on confirmation."""
+        propose the one change you inferred and ask for a reaction, then finish
+        on agreement."""
         ...
 
     @workflow_step

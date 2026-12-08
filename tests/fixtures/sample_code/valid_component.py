@@ -41,7 +41,7 @@ class MinutesDraft(LLMValidated):
         defaults where the user is unsure, and draw out details they only
         implied.
 
-        When you have enough, show the draft once and ask if it is right. On
-        confirmation, finish.
+        When you have enough, propose the one part you inferred and ask for a
+        reaction; finish on agreement.
         """
         ...

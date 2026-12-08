@@ -32,6 +32,6 @@ class MinutesDraft(LLMValidated):
     @workflow_step
     @classmethod
     def create(cls) -> MinutesDraft:
-        """You help someone draft minutes. Ask what was decided, show the
-        draft once, and finish on confirmation."""
+        """You help someone draft minutes. Ask what was decided, propose the
+        part you inferred and ask for a reaction, then finish on agreement."""
         ...

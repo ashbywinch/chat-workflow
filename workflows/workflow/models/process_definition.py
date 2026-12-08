@@ -24,8 +24,9 @@ class ProcessDefinition(LLMValidated):
         "The person in charge is the person or role that keeps the work "
         "moving. It is not the name of the work as a whole ('Meal Planning', "
         "'Content Creation'), a label that is only generic ('Manager', "
-        "'Coordinator'), or a software product the user does not use. A role "
-        "that names what it coordinates is specific ('Meeting Minutes "
+        "'Coordinator'), or the name of a software product or tool rather than "
+        "a person or role. A role that names what it coordinates is specific "
+        "('Meeting Minutes "
         "Coordinator'), not generic. When the user names their own role as "
         "'me', 'I', or 'myself', that is their answer and is accepted; do not "
         "demand a job title. A separate coordinator is optional.",

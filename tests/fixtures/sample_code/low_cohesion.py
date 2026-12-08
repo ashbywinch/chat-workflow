@@ -68,6 +68,6 @@ class MeetingMinutes(LLMValidated):
     def create(cls) -> MeetingMinutes:
         """You help someone turn sketchy notes into minutes. Start from what
         they already told you; ask only for what is missing. When you have
-        enough, show the draft once and ask if it is right. On confirmation,
-        finish."""
+        enough, propose the one part you inferred and ask for a reaction;
+        finish on agreement."""
         ...
