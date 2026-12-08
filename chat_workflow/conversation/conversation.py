@@ -30,7 +30,7 @@ from collections.abc import Callable, Mapping, Sequence
 from functools import wraps
 from typing import Any, ClassVar, Generic, cast
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 from pydantic_ai import Agent, AgentRunResult, ToolFailed
 from pydantic_ai.exceptions import ModelAPIError, UnexpectedModelBehavior
 from pydantic_ai.messages import ModelMessage, ModelRequest, SystemPromptPart, UserPromptPart
@@ -40,7 +40,7 @@ from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import UsageLimits
 
 from ..exceptions import MaxRetriesExceededError
-from ..models import AgentAnswer, FinalAnswer, FrameworkMessage, as_final, as_turn
+from ..models import Continue, Failure, FrameworkMessage, Success
 from ..providercatalog import ProviderCatalog, ProviderType
 from ..turn_budget import TurnBudget
 from .modelturn import ModelTurn, T
@@ -204,17 +204,28 @@ class Conversation(Generic[T]):
             )
         self._provider_log = ProviderLog.attach(self._model)
         one_turn = final_turn or chat_off
-        output_type = (self._final_output_type or self._output_type) if one_turn else self._output_type
-        # A workflow step's answer is a tool call; a plain-text model call (an
-        # eval's user simulation) is not a structured answer and must not be
-        # forced through the tool schema. A file step returns the file itself:
-        # text or a binary file part, never a tool envelope.
-        if output_type is str:
+        result_type = (self._final_output_type or self._output_type) if one_turn else self._output_type
+        # A workflow step's answer is an output tool. The three turn shapes are
+        # three tools, so Pydantic validates each shape and a success has no
+        # message field to fill. A plain-text model call (an eval's user
+        # simulation) is not a structured answer and must not be forced through
+        # a tool schema. A file step returns the file itself: text or a binary
+        # file part, never a tool envelope.
+        if result_type is str:
             output_spec: Any = str
-        elif self._file_mode:
-            output_spec = output_type
+        elif self._file_mode and not (isinstance(result_type, type) and issubclass(result_type, BaseModel)):
+            output_spec = result_type
+        elif one_turn:
+            output_spec = [
+                ToolOutput(Success[result_type], name="success", strict=True),
+                ToolOutput(Failure, name="failure", strict=True),
+            ]
         else:
-            output_spec = ToolOutput(output_type, name=AgentAnswer.TOOL_NAME, strict=True)
+            output_spec = [
+                ToolOutput(Continue, name="continue", strict=True),
+                ToolOutput(Success[result_type], name="success", strict=True),
+                ToolOutput(Failure, name="failure", strict=True),
+            ]
         agent: Agent[Any, T] = Agent(
             self._model,
             tools=self._tools,
@@ -222,9 +233,9 @@ class Conversation(Generic[T]):
             system_prompt=self._prompt
             + (
                 "\n\n## Final turn\n"
-                "No further turn will be offered. Return intent='success' with "
-                "the complete result and no message, or intent='failure' with "
-                "the reason it cannot be produced."
+                "No further turn will be offered. Use the success tool with the "
+                "complete result, or the failure tool with the reason it cannot "
+                "be produced."
                 if final_turn and not self._file_mode
                 else ""
             ),
@@ -249,10 +260,6 @@ class Conversation(Generic[T]):
             raise
 
         output: Any = result.output
-        if isinstance(output, AgentAnswer):
-            output = as_turn(output)
-        elif isinstance(output, FinalAnswer):
-            output = as_final(output)
         turn = ModelTurn(
             output=output,
             messages=result.new_messages(),

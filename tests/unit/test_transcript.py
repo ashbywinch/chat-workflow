@@ -52,17 +52,17 @@ def _messages() -> list:
 class TestDeliveredView(unittest.TestCase):
     def test_a_retried_answer_is_not_delivered(self):
         rejected = ToolCallPart(
-            "answer",
+            "continue",
             {"intent": "continue", "message": "What kind of work? What do you make?"},
         )
-        accepted = ToolCallPart("answer", {"intent": "continue", "message": "What kind of work?"})
+        accepted = ToolCallPart("continue", {"intent": "continue", "message": "What kind of work?"})
         messages = [
             ModelRequest(parts=[UserPromptPart("Start the conversation.")]),
             ModelResponse(parts=[rejected]),
             ModelRequest(
                 parts=[
                     ToolReturnPart(
-                        tool_name="answer",
+                        tool_name="continue",
                         content="Ask one question.",
                         tool_call_id="a1",
                         outcome="retried",

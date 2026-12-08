@@ -13,7 +13,7 @@ from ..confirmation import ConfirmationContext
 from ..conversation import Conversation
 from ..exceptions import WorkflowStepFailedError
 from ..file_artifact import FileArtifact, FileOutput
-from ..models import AgentAnswer, FinalAnswer, Success, TurnResult
+from ..models import Success, TurnResult
 from ..streamingdebug import StreamingDebug
 from ..turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
 from ..types_meta import resolve_return_type
@@ -142,8 +142,8 @@ class StepDefinition:
             output_type = file_step.output_type
             final_output_type = file_step.final_output_type
         else:
-            output_type = AgentAnswer[self.return_type]
-            final_output_type = FinalAnswer[self.return_type]
+            output_type = self.return_type
+            final_output_type = self.return_type
         step_tools = list(call.tools)
         if self.file_output is not None:
             if self.file_output.artifact_type.mode == "text":

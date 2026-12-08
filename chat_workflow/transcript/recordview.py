@@ -13,7 +13,10 @@ from .transcriptview import TranscriptView
 __all__ = ["render_record"]
 
 
-def render_record(record: dict[str, Any], view: TranscriptView) -> str:
+def render_record(
+    record: dict[str, Any],  # lucidlint: ignore record-shape the record is the stored JSON document
+    view: TranscriptView,
+) -> str:
     """Render every session's stored messages, joined as the session tree."""
     parts: list[str] = []
     for session in record.get("sessions") or []:

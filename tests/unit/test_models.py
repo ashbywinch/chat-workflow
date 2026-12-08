@@ -4,12 +4,10 @@ import unittest
 from pydantic import TypeAdapter, ValidationError
 
 from chat_workflow import (
-    AgentAnswer,
     AgentIntent,
     AgentResponse,
     Continue,
     Failure,
-    FinalAnswer,
     Success,
     TurnResult,
 )
@@ -196,54 +194,6 @@ class TestAgentResponseShapes(unittest.TestCase):
 
         self.assertEqual(action.intent, AgentIntent.FAILURE)
         self.assertEqual(action.message, "Can't help with that")
-
-    def test_a_wire_success_cannot_carry_a_message(self):
-        criteria = EvaluationCriteria(
-            context="test",
-            criteria=[
-                Criterion(name="budget", description="Budget", weight=8.0),
-                Criterion(name="quality", description="Quality", weight=7.0),
-            ],
-        )
-
-        answer = AgentAnswer[EvaluationCriteria](intent=AgentIntent.SUCCESS, result=criteria)
-        self.assertEqual(answer.result, criteria)
-
-        with self.assertRaises(ValidationError):
-            AgentAnswer[EvaluationCriteria](
-                intent=AgentIntent.SUCCESS,
-                message="Does that look right?",
-                result=criteria,
-            )
-
-        blank = AgentAnswer[EvaluationCriteria](
-            intent=AgentIntent.SUCCESS,
-            message=" ",
-            question=" ",
-            result=criteria,
-        )
-        self.assertIsNone(blank.message)
-        self.assertIsNone(blank.question)
-
-    def test_a_continue_ignores_a_result_the_model_sends(self):
-        """The wire answer is one object; a continue has no result to validate."""
-        answer = AgentAnswer[EvaluationCriteria](
-            intent=AgentIntent.CONTINUE,
-            question="Which?",
-            result={"context": "x", "criteria": []},
-        )
-
-        self.assertIsNone(answer.result)
-        self.assertEqual(answer.question, "Which?")
-
-    def test_a_failure_ignores_a_result_the_model_sends(self):
-        answer = FinalAnswer[EvaluationCriteria](
-            intent=AgentIntent.FAILURE,
-            message="I cannot produce that.",
-            result={"context": "x", "criteria": []},
-        )
-
-        self.assertIsNone(answer.result)
 
     def test_the_schema_forbids_mixing_the_shapes(self):
         """`continue` has no result; `success` carries only the object.

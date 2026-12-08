@@ -25,13 +25,11 @@ from .file_artifact import (
 from .interactive_entity import InteractiveEntity
 from .mixins import BlobSyncMixin, LLMValidated
 from .models import (
-    AgentAnswer,
     AgentIntent,
     AgentResponse,
     Confirmation,
     Continue,
     Failure,
-    FinalAnswer,
     FinalResponse,
     FrameworkMessage,
     No,
@@ -50,7 +48,6 @@ from .workflow_step_config import WorkflowStepConfig
 
 __all__ = [
     "APIKeyError",
-    "AgentAnswer",
     "AgentIntent",
     "AgentResponse",
     "WorkflowStep",
@@ -69,7 +66,6 @@ __all__ = [
     "Failure",
     "FileArtifact",
     "FileOutput",
-    "FinalAnswer",
     "FinalResponse",
     "FrameworkMessage",
     "InteractiveEntity",

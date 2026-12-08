@@ -92,10 +92,10 @@ Eight rules shape a conversation, independent of any one step's prompt:
   field: the object is the answer. A success cannot ask a question because
   there is no prose to ask with; a question belongs to `Continue`, and a
   failure carries its reason.
-- **The wire answer is one object.** `AgentAnswer` carries the optional
-  `message` and `result` for every intent. A continue or failure ignores a
-  result the model sends, so a partial draft cannot turn a question into a
-  rejected turn; only a success validates and requires the result.
+- **Each intent is its own output tool.** `Continue`, `Success` and `Failure`
+  are registered as separate output tools, so a success has no `message` field
+  to fill and a continue has no `result` field. The schema enforces the shape;
+  a validator is not needed to reject a mixed one.
 - **The turn bound belongs to the session.** One budget is shared by every
   step in the session tree; entering a step does not reset it. The framework
   default is a runaway guard, not a task allotment, and a step cannot shorten
@@ -177,15 +177,12 @@ user simulation are all conversations. Nothing else imports a provider SDK.
   switch alone is not enough for a dynamic gateway model id: PydanticAI has no
   profile for it, so no effort is sent and the provider returns no reasoning.
 
-- The answer travels as a forced `answer` tool call (`ToolOutput(..., strict=True)`).
-  `response_format` is not used: the endpoints behind this model accept it and
-  ignore it; a tool's schema is enforced on the same route. The wire schema is
-  one flat object — `intent`, `message`, optional `result` — because a union
-  output type makes PydanticAI nest the answer under `response` while the prompt
-  speaks of a top-level `intent`; `as_turn` builds the three turn shapes
-  (`continue`, `success`, `failure`) from the flat answer. A `success` carries
-  both the words the user reads (`message`) and the typed `result`, so a
-  conversational step cannot finish silently.
+- The answer travels as three forced output tools — `continue`, `success`,
+  `failure` — registered with `ToolOutput(..., strict=True)`. `response_format`
+  is not used: the endpoints behind this model accept it and ignore it; a
+  tool's schema is enforced on the same route. Each shape is its own model, so
+  a success has no message field and a continue has no result field; Pydantic
+  validates the chosen shape, and no prompt sentence describes it.
 - The transcript is PydanticAI's message list — thinking, tool calls, tool
   returns, retry prompts and the final answer. `transcript.render` projects it
   into the audit and user views; `render_session_tree` renders each session in
@@ -264,12 +261,11 @@ The prompt and history belong to the step:
 - The checklist is declared on the step (`conversation_validation_rules`,
   defaulting to `DEFAULT_RULES`). It is rendered as `## Conversation checklist`
   and is the list the judge applies.
-- `AgentAnswer` is the flat wire model; `AgentResponse` is the internal
-  discriminated union (`continue`, `success`, `failure`) that `as_turn` builds
-  from it. The answer travels as a forced `answer` tool call, so the schema —
-  not a prompt sentence — owns the protocol. No authored prompt says "return
-  JSON", "put the text in message", or "never reply with plain text". A
-  structurally rejected answer is retried with the validator's own complaint; a
+- `AgentResponse` is the discriminated union of the three turn shapes; each is
+  registered as its own output tool (`continue`, `success`, `failure`), so the
+  schema — not a prompt sentence — owns the protocol. No authored prompt says
+  "return JSON", "put the text in message", or "never reply with plain text".
+  A structurally rejected answer is retried with the validator's own complaint; a
   transport failure is resent; a blank or thinking-only response is resampled
   invisibly. A semantic rule failure is not a retry: see
   [rules and authority](reference/rules-and-authority.md).

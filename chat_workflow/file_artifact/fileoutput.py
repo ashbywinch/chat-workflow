@@ -9,7 +9,6 @@ from pydantic_ai.messages import BinaryImage
 
 from ..exceptions import ValidationError
 from ..file_editor import EditorTools, FileEditorTools, StrReplaceEditor
-from ..models import AgentAnswer, FinalAnswer
 from .fileartifact import FileArtifact
 from .filecontent import FileContent
 
@@ -48,7 +47,7 @@ class FileOutput:
     def output_type(self) -> type:
         """The model output this file step captures."""
         if self.transport == "structured":
-            return AgentAnswer[FileContent]
+            return FileContent
         if self.mode == "binary":
             return BinaryImage
         return str
@@ -56,7 +55,7 @@ class FileOutput:
     @property
     def final_output_type(self) -> type:
         if self.transport == "structured":
-            return FinalAnswer[FileContent]
+            return FileContent
         return self.output_type
 
     def result(self, content: str | bytes) -> FileArtifact:

@@ -23,7 +23,7 @@ from pydantic_ai.messages import (
     ToolReturnPart,
 )
 
-from chat_workflow import Conversation, FinalAnswer, MaxRetriesExceededError, Success
+from chat_workflow import Conversation, MaxRetriesExceededError, Success
 from chat_workflow.models import AgentIntent
 from tests.conftest import make_conversation, make_valid_criteria
 from workflows.evaluation_criteria import EvaluationCriteria
@@ -389,7 +389,7 @@ class TestTheLastTurn(unittest.TestCase):
         with: the same answer that was accepted mid-conversation is rejected."""
         conversation = make_conversation(
             [{"intent": "continue", "message": "One more question?"}, VALID],
-            final_output_type=FinalAnswer[EvaluationCriteria],
+            final_output_type=EvaluationCriteria,
         )
 
         turn = conversation.send("hello", final_turn=True)
@@ -397,33 +397,6 @@ class TestTheLastTurn(unittest.TestCase):
         self.assertEqual(turn.output.intent, AgentIntent.SUCCESS)
         self.assertEqual(len(conversation.script.calls), 2)
 
-    def test_a_final_success_without_a_result_names_the_final_turn(self):
-        """The error says what to do on the last turn, not only that a result
-        is missing."""
-        from pydantic import ValidationError
-
-        with self.assertRaises(ValidationError) as context:
-            FinalAnswer[EvaluationCriteria](intent=AgentIntent.SUCCESS)
-
-        message = str(context.exception)
-        self.assertIn("This is the final turn", message)
-        self.assertIn("apply the user's last correction", message)
-        self.assertIn("return failure", message)
-
-    def test_a_final_success_cannot_carry_a_message(self):
-        from pydantic import ValidationError
-
-        with self.assertRaises(ValidationError) as context:
-            FinalAnswer[EvaluationCriteria](
-                intent=AgentIntent.SUCCESS,
-                message="Does that look right?",
-                result=make_valid_criteria(),
-            )
-
-        self.assertIn(
-            "A success carries its result and no message",
-            str(context.exception),
-        )
 
 
 class TestTheUserView(unittest.TestCase):

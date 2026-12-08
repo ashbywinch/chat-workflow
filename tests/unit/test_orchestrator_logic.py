@@ -9,7 +9,6 @@ from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.usage import RunUsage
 
 from chat_workflow import (
-    AgentAnswer,
     AgentIntent,
     Continue,
     Failure,
@@ -409,7 +408,7 @@ class TestChatDecoratorTypeVarResolution(unittest.TestCase):
         self.assertEqual(len(session.workflows), 1)
         response_model = session.workflows[0].response_model
         self.assertIsNotNone(response_model, "response_model should be set")
-        self.assertEqual(response_model, AgentAnswer[EvaluationCriteria])
+        self.assertEqual(response_model, EvaluationCriteria)
 
 
 class TestAutoParamInjection(unittest.TestCase):

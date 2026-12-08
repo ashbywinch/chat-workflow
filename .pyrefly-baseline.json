@@ -1,6 +1,18 @@
 {
  "errors": [
   {
+   "line": 229,
+   "column": 32,
+   "stop_line": 245,
+   "stop_column": 10,
+   "path": "chat_workflow/conversation/conversation.py",
+   "code": -2,
+   "name": "bad-assignment",
+   "description": "`Agent[object, Continue | Failure | Success[Unknown]]` is not assignable to `Agent[Any, T]`",
+   "concise_description": "`Agent[object, Continue | Failure | Success[Unknown]]` is not assignable to `Agent[Any, T]`",
+   "severity": "error"
+  },
+  {
    "line": 52,
    "column": 9,
    "stop_line": 52,
@@ -73,9 +85,9 @@
    "severity": "error"
   },
   {
-   "line": 43,
+   "line": 42,
    "column": 9,
-   "stop_line": 43,
+   "stop_line": 42,
    "stop_column": 16,
    "path": "tests/evals/test_real_api.py",
    "code": -2,
@@ -85,9 +97,9 @@
    "severity": "error"
   },
   {
-   "line": 46,
+   "line": 45,
    "column": 9,
-   "stop_line": 46,
+   "stop_line": 45,
    "stop_column": 15,
    "path": "tests/evals/test_real_api.py",
    "code": -2,
@@ -289,9 +301,9 @@
    "severity": "error"
   },
   {
-   "line": 53,
+   "line": 51,
    "column": 9,
-   "stop_line": 53,
+   "stop_line": 51,
    "stop_column": 14,
    "path": "tests/unit/test_models.py",
    "code": -2,
@@ -301,9 +313,9 @@
    "severity": "error"
   },
   {
-   "line": 298,
+   "line": 248,
    "column": 9,
-   "stop_line": 298,
+   "stop_line": 248,
    "stop_column": 14,
    "path": "tests/unit/test_models.py",
    "code": -2,

@@ -13,9 +13,7 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 from chat_workflow import (
-    AgentAnswer,
     Conversation,
-    FinalAnswer,
     TurnResult,
     WorkflowStepConfig,
     WorkflowStepFailedError,
@@ -106,7 +104,7 @@ def make_workflow_step_config(
     """Create a standard WorkflowStepConfig for testing."""
     kwargs = dict(
         prompt="Test prompt",
-        response_model=response_model_override or AgentAnswer[EvaluationCriteria],
+        response_model=response_model_override or EvaluationCriteria,
         max_turns=max_turns,
         on_continue=lambda action: TurnResult[EvaluationCriteria].continuing(action.text),
         on_success=_success,
@@ -117,23 +115,26 @@ def make_workflow_step_config(
 
 
 def text_response(payload: Any) -> ModelResponse:
-    """A model response that calls the ``answer`` tool with *payload*.
+    """A model response that calls the output tool for *payload*'s intent.
 
     The answer travels as a tool call: the endpoints behind this model enforce
-    a tool's schema and ignore ``response_format``. The schema wraps the
-    intents' union in an object under ``response``, so the arguments do too.
+    a tool's schema and ignore ``response_format``. Each intent is its own
+    output tool, so the success tool's arguments have no message field to fill.
     """
+    if isinstance(payload, str):
+        return ModelResponse(parts=[ToolCallPart("continue", payload)])
     response = payload
-    if isinstance(response, dict) and response.get("intent") == "success":
-        # A success carries its result and no message. Scripted tests focus on
-        # the result, so the helper drops any prose a test wrote by habit.
+    intent = response.get("intent", "continue") if isinstance(response, dict) else "continue"
+    if intent == "success":
         response.pop("message", None)
-    if isinstance(response, dict) and response.get("intent") == "continue" and "question" not in response:
+        response.pop("question", None)
+    if intent == "continue" and "question" not in response:
         # Older scripted payloads put the question in `message`; the wire
         # shape now carries it in `question`.
         response["question"] = response.get("message", "")
         response["message"] = ""
-    return ModelResponse(parts=[ToolCallPart("answer", payload)])
+    name = intent if intent in ("continue", "success", "failure") else "continue"
+    return ModelResponse(parts=[ToolCallPart(name, response)])
 
 
 class ScriptedModel:
@@ -174,8 +175,8 @@ def make_conversation(
     conversation = Conversation(
         model="scripted-model",
         prompt="Test instructions",
-        output_type=output_type or AgentAnswer[EvaluationCriteria],
-        final_output_type=final_output_type or FinalAnswer[EvaluationCriteria],
+        output_type=output_type or EvaluationCriteria,
+        final_output_type=final_output_type or EvaluationCriteria,
         model_client=FunctionModel(script),
         **overrides,
     )

@@ -178,7 +178,7 @@ class TestCallTrace(unittest.TestCase):
             ModelResponse(
                 parts=[
                     ToolCallPart(
-                        "answer",
+                        "success",
                         {"intent": "success", "result": {"text": "Hi there!"}},
                     )
                 ]
@@ -188,7 +188,7 @@ class TestCallTrace(unittest.TestCase):
             ModelResponse(
                 parts=[
                     ToolCallPart(
-                        "answer",
+                        "continue",
                         {"intent": "continue", "message": "What do you make?"},
                     )
                 ]

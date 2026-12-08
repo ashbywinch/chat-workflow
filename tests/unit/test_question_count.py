@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from pydantic_ai import ModelRetry
 
-from chat_workflow.models import AgentAnswer, AgentIntent
+from chat_workflow.models import AgentIntent, Continue, Success
 from chat_workflow.question_count import QuestionCount, QuestionCountSettings
 
 
@@ -61,7 +61,7 @@ class TestQuestionCount(unittest.TestCase):
         self.assertIsNone(asyncio.run(_validator(RuntimeError("down")).count("Who?")))
 
     def test_a_continue_with_two_asks_raises_model_retry(self):
-        answer = AgentAnswer[int](
+        answer = Continue(
             intent=AgentIntent.CONTINUE,
             message="Does that sound right?",
             question="Where does it come from?",
@@ -76,7 +76,7 @@ class TestQuestionCount(unittest.TestCase):
             QuestionCountSettings(model="openrouter/google/gemini-3.5-flash-lite"),
             client=client,
         )
-        answer = AgentAnswer[int](
+        answer = Continue(
             intent=AgentIntent.CONTINUE,
             message="Does that sound right?",
             question="Where does it come from?",
@@ -90,7 +90,7 @@ class TestQuestionCount(unittest.TestCase):
         self.assertIn("Where does it come from?", sent)
 
     def test_one_ask_passes(self):
-        answer = AgentAnswer[int](
+        answer = Continue(
             intent=AgentIntent.CONTINUE,
             message="The agenda is one material.",
             question="Where does it come from?",
@@ -99,7 +99,7 @@ class TestQuestionCount(unittest.TestCase):
         self.assertIs(asyncio.run(_validator("1").validate(answer)), answer)
 
     def test_a_success_is_not_checked(self):
-        answer = AgentAnswer[int](intent=AgentIntent.SUCCESS, result=1)
+        answer = Success[int](intent=AgentIntent.SUCCESS, result=1)
 
         self.assertIs(asyncio.run(_validator("2").validate(answer)), answer)
 

@@ -8,7 +8,6 @@ from pydantic_ai.messages import ModelRequest, UserPromptPart
 from pydantic_ai.usage import RunUsage
 
 from chat_workflow import (
-    AgentAnswer,
     AgentIntent,
     Confirmation,
     FrameworkMessage,
@@ -226,7 +225,7 @@ class TestTheTurnLoop(unittest.TestCase):
         )
         workflow = WorkflowStep(
             config=make_workflow_step_config(
-                response_model_override=AgentAnswer[_Artifact],
+                response_model_override=_Artifact,
                 conversation=conversation,
                 on_success=lambda response: TurnResult[_Artifact].success(response.result),
                 confirmation=ConfirmationContext(

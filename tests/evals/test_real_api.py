@@ -2,7 +2,6 @@
 import unittest
 
 from chat_workflow import (
-    AgentAnswer,
     AgentIntent,
     Session,
     SessionLog,
@@ -56,13 +55,13 @@ class TestRealAPI(unittest.TestCase):
             config=WorkflowStepConfig(
                 prompt=(
                     "You are a helpful assistant that creates evaluation criteria. "
-                    "When returning intent='success' with criteria, you MUST include "
-                    "a criterion named 'budget' (lowercase). "
-                    "Use intent='continue' to ask questions, intent='success' to return criteria, "
-                    "intent='failure' if unable to help. On success, return the "
-                    "result and no message."
+                    "When you use the success tool, you MUST include a criterion "
+                    "named 'budget' (lowercase). Use the continue tool to ask "
+                    "questions, the success tool to return criteria, and the "
+                    "failure tool if unable to help. The success tool carries "
+                    "only the result."
                 ),
-                response_model=AgentAnswer[EvaluationCriteria],
+                response_model=EvaluationCriteria,
                 max_turns=5,
                 model=_CONFIG.model,
                 provider=_CONFIG.provider,
@@ -142,13 +141,13 @@ class TestRealAPI(unittest.TestCase):
             config=WorkflowStepConfig(
                 prompt=(
                     "You are a helpful assistant for creating evaluation criteria. "
-                    "When returning intent='success' with criteria, you MUST include "
-                    "a criterion named 'budget' (lowercase). "
-                    "Use intent='continue' to ask questions, intent='success' to return criteria, "
-                    "intent='failure' if unable to help. On success, return the "
-                    "result and no message."
+                    "When you use the success tool, you MUST include a criterion "
+                    "named 'budget' (lowercase). Use the continue tool to ask "
+                    "questions, the success tool to return criteria, and the "
+                    "failure tool if unable to help. The success tool carries "
+                    "only the result."
                 ),
-                response_model=AgentAnswer[EvaluationCriteria],
+                response_model=EvaluationCriteria,
                 max_turns=3,
                 model=_CONFIG.model,
                 provider=_CONFIG.provider,
@@ -217,9 +216,9 @@ class TestRealAPI(unittest.TestCase):
     def test_uncooperative_user_max_turns(self):
         mock_io = MockIO(
             [
-                "I'm not sure",
-                "Maybe something good",
-                "Whatever you think",
+                "I'd rather not say.",
+                "I don't want to answer that.",
+                "No, I won't discuss it.",
             ]
         )
 
@@ -241,13 +240,13 @@ class TestRealAPI(unittest.TestCase):
             config=WorkflowStepConfig(
                 prompt=(
                     "You are a helpful assistant for creating evaluation criteria. "
-                    "When returning intent='success' with criteria, you MUST include "
-                    "a criterion named 'budget' (lowercase). "
-                    "Use intent='continue' to ask questions, intent='success' to return criteria, "
-                    "intent='failure' if unable to help. On success, return the "
-                    "result and no message."
+                    "When you use the success tool, you MUST include a criterion "
+                    "named 'budget' (lowercase). Use the continue tool to ask "
+                    "questions, the success tool to return criteria, and the "
+                    "failure tool if unable to help. The success tool carries "
+                    "only the result."
                 ),
-                response_model=AgentAnswer[EvaluationCriteria],
+                response_model=EvaluationCriteria,
                 max_turns=5,
                 model=_CONFIG.model,
                 provider=_CONFIG.provider,
@@ -268,7 +267,12 @@ class TestRealAPI(unittest.TestCase):
         )
 
         result = orchestrator.process_turn("Please include budget as a criterion")
+        for _ in range(3):
+            if result.is_complete:
+                break
+            result = orchestrator.process_turn("Please go ahead and create the criteria with budget.")
         self.assertIsInstance(result, TurnResult)
+        self.assertTrue(result.is_complete)
         self.assertIsNone(result.message)
 
 

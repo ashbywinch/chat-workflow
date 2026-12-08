@@ -7,9 +7,18 @@ from typing import Any, NamedTuple
 
 from pydantic_ai.messages import TextPart, ToolCallPart
 
-from ..models import AgentAnswer, AgentIntent
+from ..models import AgentIntent
 
 __all__ = ["AnswerEnvelope"]
+
+# The output tools a step's conversation uses. A part may also carry
+# ``tool_kind="output"``; older message histories predate that marker.
+OUTPUT_TOOL_NAMES = frozenset({"continue", "success", "failure"})
+
+
+def is_output_part(part: Any) -> bool:
+    """True for a call or return belonging to one of the output tools."""
+    return getattr(part, "tool_kind", None) == "output" or getattr(part, "tool_name", None) in OUTPUT_TOOL_NAMES
 
 
 class AnswerEnvelope(NamedTuple):
@@ -33,8 +42,11 @@ class AnswerEnvelope(NamedTuple):
         body = args.get("response", args)
         if not isinstance(body, dict):
             return None
+        intent = body.get("intent")
+        if intent is None and part.tool_name in ("continue", "success", "failure"):
+            intent = part.tool_name
         return cls(
-            intent=body.get("intent"),
+            intent=intent,
             message=body.get("message"),
             question=body.get("question"),
         )
@@ -89,7 +101,7 @@ class AnswerEnvelope(NamedTuple):
     def closes_conversation(cls, part: Any) -> bool:
         """Whether the part is a step's final answer: the answer call or its raw JSON."""
         if isinstance(part, ToolCallPart):
-            if part.tool_name != AgentAnswer.TOOL_NAME:
+            if not is_output_part(part):
                 return False
             envelope = cls.from_tool_call(part)
             return envelope is not None and envelope.is_final

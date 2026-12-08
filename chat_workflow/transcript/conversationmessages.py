@@ -15,9 +15,9 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
-from ..models import AgentAnswer, FrameworkMessage
+from ..models import FrameworkMessage
 from ..session_log import TranscriptSegment
-from .answerenvelope import AnswerEnvelope
+from .answerenvelope import AnswerEnvelope, is_output_part
 from .parttext import part_text
 from .prompts import INTERNAL_PROMPTS
 
@@ -92,7 +92,7 @@ def _visible_response_parts(message: ModelResponse) -> list[Any]:
         if isinstance(part, TextPart):
             if part.content.strip():
                 parts.append(part)
-        elif isinstance(part, ToolCallPart) and part.tool_name == AgentAnswer.TOOL_NAME:
+        elif isinstance(part, ToolCallPart) and is_output_part(part):
             envelope = AnswerEnvelope.from_tool_call(part)
             text = envelope.question_text if envelope is not None else None
             if text:

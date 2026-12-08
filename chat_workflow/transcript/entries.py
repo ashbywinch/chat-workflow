@@ -18,8 +18,8 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
-from ..models import AgentAnswer, FrameworkMessage
-from .answerenvelope import AnswerEnvelope
+from ..models import FrameworkMessage
+from .answerenvelope import AnswerEnvelope, is_output_part
 from .parttext import part_text
 from .prompts import CORRECTION_PROMPTS
 from .transcriptentry import TranscriptEntry
@@ -75,7 +75,7 @@ def _has_correction_prompt(message: ModelRequest) -> bool:
         isinstance(part, RetryFeedbackPart)
         or (
             isinstance(part, ToolReturnPart)
-            and part.tool_name == AgentAnswer.TOOL_NAME
+            and is_output_part(part)
             and getattr(part, "outcome", "success") == "retried"
         )
         or (isinstance(part, UserPromptPart) and part_text(part.content).strip() in CORRECTION_PROMPTS)
@@ -113,7 +113,7 @@ def _request_entries(message: ModelRequest) -> Iterable[TranscriptEntry]:
             yield TranscriptEntry(kind="validation", text=part_text(part.content))
         elif isinstance(part, ToolReturnPart):
             outcome = getattr(part, "outcome", "success")
-            if part.tool_name == AgentAnswer.TOOL_NAME and outcome != "retried":
+            if is_output_part(part) and outcome != "retried":
                 # the accepted answer, already shown as its call; a retried
                 # answer's tool result is the rejection the model answered
                 continue
@@ -134,7 +134,7 @@ def _response_entries(message: ModelResponse, *, is_answer: bool) -> Iterable[Tr
         elif isinstance(part, ThinkingPart):
             yield TranscriptEntry(kind="thinking", text=part.content)
         elif isinstance(part, ToolCallPart):
-            if part.tool_name == AgentAnswer.TOOL_NAME:
+            if is_output_part(part):
                 envelope = AnswerEnvelope.from_tool_call(part)
                 spoken = envelope.spoken if envelope is not None else None
                 # A continue answer is the assistant's question and is shown;

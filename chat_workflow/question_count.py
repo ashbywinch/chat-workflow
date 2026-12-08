@@ -18,7 +18,7 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 from pydantic_ai import ModelRetry
 
-from .models import AgentAnswer, AgentIntent
+from .models import Continue
 from .providercatalog import ProviderCatalog, ProviderType
 
 __all__ = ["QuestionCount", "QuestionCountSettings"]
@@ -54,9 +54,9 @@ def _messages(prompt: str, text: str) -> list[ChatCompletionMessageParam]:
 class QuestionCount:
     """Count the asks in a continue and retry when there is more than one.
 
-    It is an output validator on :class:`AgentAnswer`: only a ``continue`` is
-    checked; a success or failure has no question. The classifier is a separate
-    model call, so it never writes or rewrites the turn.
+    It is an output validator on :class:`Continue`: only a continue is checked;
+    a success or failure has no question. The classifier is a separate model
+    call, so it never writes or rewrites the turn.
 
     A classifier failure fails open. The main model's turn is otherwise valid,
     and a classifier outage must not end the user's conversation.
@@ -145,7 +145,7 @@ Return only the integer count."""
 
     async def validate(self, output: Any) -> Any:
         """Raise ``ModelRetry`` when a continue asks for more than one thing."""
-        if not isinstance(output, AgentAnswer) or output.intent is not AgentIntent.CONTINUE:
+        if not isinstance(output, Continue):
             return output
         text = "\n\n".join(part for part in (output.message, output.question) if part)
         count = await self.count(text)
