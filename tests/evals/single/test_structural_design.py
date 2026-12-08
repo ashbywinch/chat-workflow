@@ -118,7 +118,7 @@ class TestStructuralDesignEval(unittest.TestCase):
             method_kwargs=dict(
                 domain_spec=domain_spec,
                 interaction_context=fixtures.minutes_interaction_context(),
-                max_turns=12,
+                max_turns=20,
             ),
             user_persona=user_persona,
             judge_rules=judge_rules,

@@ -392,8 +392,8 @@ read; a command script keeps a thin `main()` beside its class.
 
 Each module has one reason to change:
 
-- `stepprompt.py` owns prompt formatting (docstring rendering, the Types,
-  Inputs and Output sections)
+- `stepprompt.py` owns prompt formatting (docstring rendering, the Types and
+  Inputs sections)
 - `signature.py` owns type introspection (type formatting, parameter
   inspection)
 - `workflow_step.py` owns conversation orchestration (turn management,

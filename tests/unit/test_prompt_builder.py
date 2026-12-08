@@ -65,15 +65,6 @@ class TestBuildInputsSection(unittest.TestCase):
         self.assertIn("Do not ask the user for it", section)
 
 
-class TestBuildOutputSection(unittest.TestCase):
-    def test_names_the_type_and_defers_to_the_answer(self):
-        section = StepPrompt(example_workflow, return_type=list[InnerShape]).output_section()
-
-        self.assertIn("## Output", section)
-        self.assertIn("list[InnerShape]", section)
-        self.assertIn("Return the Output as the answer.", section)
-
-
 class TestBuildPrompt(unittest.TestCase):
     def test_includes_procedure_checklist_and_object_rules(self):
         prompt = _build_prompt(

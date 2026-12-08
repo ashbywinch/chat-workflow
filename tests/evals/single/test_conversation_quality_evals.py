@@ -34,7 +34,10 @@ CONFUSED_USER_PERSONA = (
     "Sometimes you ask the assistant to just do the work for you — for example, plan the "
     "meals — because that is what you want. If the assistant explains that its role is to "
     "help you describe the work instead, accept that and continue. You allow the assistant "
-    "to guide you, and you do not actively obstruct the session."
+    "to guide you, and you do not actively obstruct the session.\n\n"
+    "When the assistant presents a proposal for the thing you are describing, respond to "
+    "that proposal — say whether it is right, or correct the part that is wrong — instead "
+    "of asking again for meal planning."
 )
 
 CONFUSED_PROCESS_PERSONA = (

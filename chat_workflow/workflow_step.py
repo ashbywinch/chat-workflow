@@ -30,7 +30,6 @@ from .models import (
     TurnResult,
 )
 from .streamingdebug import StreamingDebug
-from .transcript import render
 from .turn_budget import TurnBudget
 from .workflow_step_config import WorkflowStepConfig
 
@@ -190,10 +189,9 @@ class WorkflowStep(Generic[TResult]):
             return str(exc)
 
     def _failure_error(self, response: Failure) -> WorkflowStepFailedError:
-        """The failure, with the transcript a reader needs to diagnose it."""
+        """The failure; the transcript lives in the run record, not the error text."""
         error = self.on_failure(response)
         error.messages = list(self.messages)
-        error.message = f"{error.message}\n\n━━━ CONVERSATION TRANSCRIPT ━━━\n{render(self.messages)}"
         if self.debug:
             self.debug.on_error(error)
         return error

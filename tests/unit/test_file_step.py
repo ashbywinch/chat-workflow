@@ -324,7 +324,7 @@ class TestFileStep(unittest.TestCase):
             # The model needs the file location; it must not be a parameter it
             # is asked to fill.
             self.assertIn(str(path), prompt)
-            inputs = prompt.split("## Inputs", 1)[1].split("## Output", 1)[0]
+            inputs = prompt.split("## Inputs", 1)[1].split("## File output", 1)[0]
             self.assertNotIn(str(path), inputs)
 
 

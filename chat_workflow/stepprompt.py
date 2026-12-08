@@ -38,11 +38,9 @@ class StepPrompt:
         *,
         # lucidlint: ignore record-shape the call-time kwargs are arbitrary per workflow function
         runtime_kwargs: dict[str, Any] | None = None,
-        return_type: Any = None,
     ) -> None:
         self.func: Callable[..., Any] = func
         self.runtime_kwargs: dict[str, Any] = runtime_kwargs or {}
-        self.return_type: Any = return_type
         self.signature: Signature = Signature(func)
         self.parameters: list[str] = list(inspect.signature(func).parameters)
 
@@ -59,8 +57,13 @@ class StepPrompt:
             return ""
         blocks = ["## Types"]
         for model in models:
-            schema = json.dumps(model.model_json_schema(), indent=2)
-            blocks.append(f"### {model.__name__}\n```json\n{schema}\n```")
+            schema_data = self._without_titles(model.model_json_schema())
+            schema = json.dumps(schema_data, indent=2)
+            heading = f"### {model.__name__}"
+            label = schema_data.get("description")
+            if label:
+                heading += f' — user label: "{label}"'
+            blocks.append(f"{heading}\n```json\n{schema}\n```")
         return "\n\n".join(blocks)
 
     def inputs_section(self) -> str:
@@ -75,7 +78,7 @@ class StepPrompt:
             lines.append(f"- {name}: {type_ref} — {'provided' if provided else 'not provided'}")
             description = self.signature.description(name)
             if description:
-                lines.append(f"  {description}")
+                lines.append(f'  User label: "{description}"')
             if provided:
                 rendered = json.dumps(self._jsonable(value), indent=2)
                 lines.append(f"\n```json\n{rendered}\n```\n")
@@ -87,12 +90,6 @@ class StepPrompt:
         if len(lines) == 1:
             return ""
         return "\n".join(lines)
-
-    def output_section(self) -> str:
-        """The ``## Output`` section: the return type and the answer line."""
-        if self.return_type is None:
-            return ""
-        return f"## Output\n\n{self.format_type_reference(self.return_type)}\n\nReturn the Output as the answer."
 
     def input_models(self) -> tuple[type[BaseModel], ...]:
         """The Pydantic models behind the user-visible parameters, in order."""
@@ -127,6 +124,19 @@ class StepPrompt:
             return " | ".join(cls.format_type_reference(arg) for arg in typing.get_args(hint))
         collection = cls._collection_reference(origin, hint)
         return collection if collection is not None else cls._named_reference(hint)
+
+    @staticmethod
+    def _without_titles(value: Any) -> Any:
+        """Drop Pydantic's generated field titles; the user label is the name."""
+        if isinstance(value, dict):
+            return {
+                key: StepPrompt._without_titles(item)
+                for key, item in value.items()
+                if key != "title"
+            }
+        if isinstance(value, list):
+            return [StepPrompt._without_titles(item) for item in value]
+        return value
 
     @classmethod
     def _collection_reference(cls, origin: Any, hint: Any) -> str | None:

@@ -27,7 +27,7 @@ Chat Workflow is a Python library that enables LLM workflow authors to generate 
 | `chat_workflow/exceptions/` | Custom exception hierarchy, one file per class |
 | `chat_workflow_cli/cli/` | CLI with automatic workflow discovery |
 | `chat_workflow/session_logging/` | Session logging to disk |
-| `chat_workflow/stepprompt.py` | Prompt formatting: `StepPrompt` with `types_section()`, `inputs_section()`, `output_section()`, `docstring()` |
+| `chat_workflow/stepprompt.py` | Prompt formatting: `StepPrompt` with `types_section()`, `inputs_section()`, `docstring()` |
 | `chat_workflow/signature.py` | Type introspection: `Signature` resolves hints and `Annotated` descriptions |
 | `chat_workflow/__init__.py` | Public API exports |
 | `chat_workflow/annotations/` | One file per annotation class (`Blob`, `Projection`, `Validation`, `UserLabel`, `UserLabels`) |
@@ -194,7 +194,7 @@ This streams all LLM requests/responses to stderr with timing:
 | Task | Primary File | Key Function/Method |
 |------|--------------|---------------------|
 | Add business rule | Example workflow models | `model_validator` methods |
-| Modify generic prompt | `chat_workflow/stepprompt.py` | `StepPrompt.docstring()`, `.types_section()`, `.inputs_section()`, `.output_section()` |
+| Modify generic prompt | `chat_workflow/stepprompt.py` | `StepPrompt.docstring()`, `.types_section()`, `.inputs_section()` |
 | Add/modify type introspection | `chat_workflow/signature.py` | `Signature.hint()`, `.description()`, `.unwrap()` |
 | Add test for new feature | `tests/unit/` | Follow existing test patterns |
 | Add eval for new feature | `tests/evals/` | Follow existing eval patterns |

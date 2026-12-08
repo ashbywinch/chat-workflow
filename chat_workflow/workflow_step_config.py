@@ -35,7 +35,8 @@ class WorkflowStepConfig(Generic[TResult]):
     # shape needs; a derived config replaces any of them without touching the
     # composer, and the name says what the text says rather than where it sits.
     PROPOSE_FROM_INPUTS_OR_ASK_AND_LISTEN: ClassVar[str] = (
-        "On your first turn, say in one sentence what this step is doing and "
+        "On your first turn, say in one sentence, in user friendly language, "
+        "what this step is doing and "
         "why, based on the inputs and outputs. Then:\n\n"
         "If the inputs or what the user has said so far, together with your "
         "domain knowledge, broadly suggest the output: synthesise and propose "
@@ -65,7 +66,9 @@ class WorkflowStepConfig(Generic[TResult]):
         "them.\n\n"
         "If the user asks for something outside this step, acknowledge it in "
         "one sentence and return to what this step produces; do not take up "
-        "the other task.\n\n"
+        "the other task. A request for your opinion or a suggestion about "
+        "the output — its content, its shape, or how it is used — is part "
+        "of this step: give one concrete suggestion in that message.\n\n"
         "The fields' user labels give you appropriate user friendly "
         "terminology to use. If the user introduces other terminology, use "
         "that instead.\n\n"
@@ -77,8 +80,7 @@ class WorkflowStepConfig(Generic[TResult]):
         "success as soon as the result has what it needs from what the user "
         "said or agreed; do not wait for approval — the framework shows the "
         "result and asks the user to confirm it, so never present the draft or "
-        "the result yourself or ask for approval. An unanswered question does "
-        "not block the result: finish with what you have. If the framework "
+        "the result yourself or ask for approval. If the framework "
         "rejects the result, or the user says no with a reason, correct it; "
         "that is not a failure. Return failure only if the result cannot be "
         "produced at all. Never invent a value. If the user asks for your "

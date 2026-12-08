@@ -163,21 +163,16 @@ class TestWorkflowStep(unittest.TestCase):
         self.assertIn("I don't have enough information to help", str(context.exception))
         self.assertEqual(orchestrator.turn_count, 1)
 
-    def test_process_turn_failure_transcript_not_duplicated(self):
-        """On failure, the conversation transcript must appear exactly once."""
+    def test_process_turn_failure_keeps_the_transcript_out_of_the_message(self):
+        """The transcript is in the run record, not repeated in the error text."""
         action = Failure(intent=AgentIntent.FAILURE, message="I don't have enough information")
         orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
         with self.assertRaises(WorkflowStepFailedError) as context:
             orchestrator.process_turn("Something vague")
 
-        error_msg = str(context.exception)
-        transcript_count = error_msg.count("CONVERSATION TRANSCRIPT")
-        self.assertEqual(
-            transcript_count,
-            1,
-            f"Expected exactly 1 CONVERSATION TRANSCRIPT, found {transcript_count}",
-        )
+        self.assertNotIn("CONVERSATION TRANSCRIPT", str(context.exception))
+        self.assertEqual(context.exception.messages, orchestrator.messages)
 
     def test_process_turn_empty_input(self):
         action = Continue(intent=AgentIntent.CONTINUE, question="First question")
@@ -508,7 +503,7 @@ class TestAutoParamInjection(unittest.TestCase):
 
         prompt = session.workflows[0]._conversation._prompt
         self.assertIn(
-            "On your first turn, say in one sentence what this step is doing and why",
+            "On your first turn, say in one sentence, in user friendly language, what this step is doing and why",
             prompt,
         )
         self.assertIn("broadly suggest the output", prompt)

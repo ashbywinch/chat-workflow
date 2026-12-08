@@ -5,6 +5,7 @@ survive the audit view, that the user view contains only what a person saw,
 and that the stored form round-trips byte-for-byte.
 """
 
+import json
 import unittest
 from typing import override
 
@@ -24,6 +25,7 @@ from chat_workflow.models import Confirmation, Yes
 from chat_workflow.session import Session, UserIO
 from chat_workflow.session_log import SessionLog
 from chat_workflow.transcript import TranscriptView, dump, entries, load, render, render_session_tree
+from chat_workflow.transcript.recordview import render_record
 from tests.conftest import make_valid_criteria
 
 
@@ -313,6 +315,29 @@ class TestSessionTree(unittest.TestCase):
         self.assertIn('"phase": "child"', text)
         self.assertLess(text.index("parent answer"), text.index("child question"))
         self.assertLess(text.index('"phase": "parent"'), text.index('"phase": "child"'))
+
+
+class TestRecordView(unittest.TestCase):
+    """The stored record renders either view from its one message list."""
+
+    def test_the_record_renders_delivered_and_audit(self):
+        messages = [
+            ModelRequest(parts=[UserPromptPart("hello")]),
+            ModelResponse(parts=[ThinkingPart("private reasoning"), TextPart("hi")]),
+        ]
+        record = {
+            "sessions": [
+                {"messages": json.loads(dump(messages)), "segments": [], "result": None}
+            ]
+        }
+
+        delivered = render_record(record, TranscriptView.DELIVERED)
+        audit = render_record(record, TranscriptView.AUDIT)
+
+        self.assertIn("hello", delivered)
+        self.assertIn("hi", delivered)
+        self.assertNotIn("private reasoning", delivered)
+        self.assertIn("private reasoning", audit)
 
 
 if __name__ == "__main__":

@@ -399,7 +399,7 @@ Before changing anything, read the record and name the diagnosis:
 
 1. The failing turn.
 2. The instruction the model followed, and the one it ignored.
-3. The prompt section each came from — the Types, Inputs or Output section,
+3. The prompt section each came from — the Types or Inputs section,
    the default step prompt text, the finish text, or the step docstring.
 4. The layer: output contract or error, prompt or context, or turn budget.
 

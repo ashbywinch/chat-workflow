@@ -249,12 +249,11 @@ meeting spawned inside it are the same class:
 The prompt and history belong to the step:
 
 - `prompt` = the step's prompt: the `## Types` for its input types, its
-  `## Inputs` (each input's type, presence and value), its `## Output` (the
-  return type), its docstring (procedure), the default step prompt text, the
-  `## Conversation checklist`, the result model's class-level rules, and the
-  finish text. The input and output schemas are Pydantic's; the output schema
-  is carried by the answer tool, so the prompt names the output type rather
-  than repeating it. The default step prompt and finish texts live on
+  `## Inputs` (each input's type, presence and value), its docstring
+  (procedure), the default step prompt text, the `## Conversation checklist`,
+  the result model's class-level rules, and the finish text. The input and
+  output schemas are Pydantic's; the output schema is carried by the answer
+  tool, so the prompt never names the output type. The default step prompt and finish texts live on
   `WorkflowStepConfig`, so a derived config can replace them. There is no
   session instructions section.
 - A step's request history is its own turns — the messages it appended since it

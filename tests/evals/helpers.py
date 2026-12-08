@@ -25,6 +25,7 @@ from chat_workflow.conversation_rules import NO_REPETITION
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import (
     TranscriptView,
+    dump,
     entries,
     render_call_trace,
     render_session_tree,
@@ -284,12 +285,6 @@ class JudgeResult(BaseModel):
     )
 
 
-def _format_verdict_failure(verdict: JudgeVerdict) -> str:
-    lines = [f"  [{verdict.rule}] FAIL: {verdict.explanation}"]
-    if verdict.evidence:
-        lines.append(f"    Evidence: {verdict.evidence}")
-    return "\n".join(lines)
-
 
 DEFAULT_JUDGE_RULES: dict[str, str] = {
     NO_REPETITION[0]: NO_REPETITION[1],
@@ -421,8 +416,8 @@ class RunRecord:
 
     test: str
     status: str
-    transcript: str
     events: list[dict[str, Any]]
+    sessions: list[dict[str, Any]] | None = None
     result: Any = None
     judge: dict[str, Any] | None = None
     error: str | None = None
@@ -445,7 +440,7 @@ class RunRecord:
             "provider": self.provider,
             "tokens": self.tokens,
             "duration_s": self.duration_s,
-            "transcript": self.transcript,
+            "sessions": self.sessions,
             "prompts": self.prompts,
             "files": self.files,
         }
@@ -518,6 +513,24 @@ def _session_events(session: Session) -> list[dict[str, Any]]:
     return events
 
 
+def _session_transcripts(session: Session) -> list[dict[str, Any]]:
+    """The one transcript, per session, in the stored message form."""
+    sessions: list[dict[str, Any]] = []
+    for item in session.walk():
+        sessions.append(
+            {
+                "title": item.title or item.id,
+                "messages": json.loads(dump(item.state.messages)),
+                "segments": [
+                    {"start": segment.start, "end": segment.end, "chat": segment.chat, "call": segment.call}
+                    for segment in item.state.segments
+                ],
+                "result": _jsonable(item.state.final_result),
+            }
+        )
+    return sessions
+
+
 @contextmanager
 def capture_on_failure(
     session: Session,
@@ -552,8 +565,8 @@ def capture_on_failure(
         record = RunRecord(
             test=label,
             status="judge_failed" if judge_result is not None else "error",
-            transcript=transcript,
             events=(_session_events(session)),
+            sessions=_session_transcripts(session),
             result=_jsonable(result),
             judge=judge_result.model_dump(mode="json") if judge_result else None,
             error=f"{type(exc).__name__}: {exc}",
@@ -596,7 +609,14 @@ def capture_on_failure(
                 cause = cause.__cause__
             msg = str(cause) if str(cause) else type(cause).__name__
 
-        raise AssertionError(f"{msg}\n[Transcript: {tx_path}]\n[Record: {record_path}]\n[Details: {tb_path}]") from exc
+        raise AssertionError(
+            f"{msg}\n[Transcript: {record_path}]\n"
+            f"[View: python -m chat_workflow.transcript {record_path} --view delivered]"
+            "  # what the judge saw\n"
+            f"[View: python -m chat_workflow.transcript {record_path} --view audit]"
+            "  # thinking and rejected attempts\n"
+            f"[Details: {tb_path}]"
+        ) from exc
 
 
 def run_multi_turn_eval(
@@ -761,9 +781,6 @@ def run_multi_turn_eval(
             judge_result=judge_result,
             started_at=started_at,
         ):
-            raise AssertionError(
-                f"[judge failed] {len(failures)}/{len(judge_rules)} rules failed:\n"
-                + "\n".join(_format_verdict_failure(v) for v in failures)
-            )
+            raise AssertionError(f"[judge failed] {len(failures)}/{len(judge_rules)} rules failed")
 
     return result

@@ -33,11 +33,10 @@ def build_prompt(
     ``step_config`` so a derived config can replace any of them without
     touching this composer.
     """
-    prompt = StepPrompt(raw_func, runtime_kwargs=kwargs, return_type=return_type)
+    prompt = StepPrompt(raw_func, runtime_kwargs=kwargs)
     sections: list[str] = []
     _append_section(sections, prompt.types_section())
     _append_section(sections, prompt.inputs_section())
-    _append_section(sections, prompt.output_section())
 
     docstring = StepDocstring(raw_func, kwargs).render().strip()
     if docstring:

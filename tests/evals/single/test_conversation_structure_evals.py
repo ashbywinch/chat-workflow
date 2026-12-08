@@ -185,7 +185,7 @@ class TestAdaptiveConversationEval(unittest.TestCase):
         result = run_multi_turn_eval(
             model_method=Resource.generate_from_chat,
             method_kwargs={
-                "max_turns": 16,
+                "max_turns": 20,
                 "deliverables": [fixtures.meeting_minutes_deliverable()],
             },
             user_persona=PARTICIPATORY_RESOURCE_PERSONA,

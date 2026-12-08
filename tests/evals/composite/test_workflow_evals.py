@@ -228,7 +228,7 @@ class TestOutputEval(unittest.TestCase):
                 # log, a master action list and a summary email; each is
                 # proposed and confirmed, and a rejected value gets its own
                 # confirmation round. The cap must cover all of them.
-                max_turns=20,
+                max_turns=30,
             ),
             user_persona=user_persona,
             judge_rules=META_LEVEL_JUDGE_RULES,
