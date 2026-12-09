@@ -4,6 +4,7 @@ from .agentintent import AgentIntent
 from .agentresponse import AgentResponse
 from .confirmation import Confirmation
 from .continueturn import Continue
+from .conversationcriterion import ConversationCriterion
 from .failure import Failure
 from .finalresponse import FinalResponse
 from .frameworkmessage import FrameworkMessage
@@ -18,6 +19,7 @@ __all__ = [
     "AgentResponse",
     "Confirmation",
     "Continue",
+    "ConversationCriterion",
     "Failure",
     "FinalResponse",
     "FrameworkMessage",

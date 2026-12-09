@@ -23,10 +23,37 @@ class OtherShape(BaseModel):
     value: str = Field(..., description="The value")
 
 
+class JudgedInner(LLMValidated):
+    """A nested judged model."""
+
+    _validation_rules = ["The inner rule holds."]
+
+    name: Annotated[str, Validation("The name rule holds.")] = Field(..., description="name")
+
+
+class JudgedOuter(LLMValidated):
+    """A judged model with a nested judged model."""
+
+    _validation_rules = ["The outer rule holds."]
+
+    inner: list[JudgedInner]
+
+
+def judged_workflow() -> JudgedOuter:
+    """Return the judged outer."""
+    ...
+
+
 def example_workflow(
     inner: Annotated[InnerShape, "The inner shape"],
 ):
     """Do the example task."""
+
+
+def undocumented_workflow(
+    inner: Annotated[InnerShape, "The inner shape"],
+):
+    ...
 
 
 class TestBuildTypesSection(unittest.TestCase):
@@ -105,9 +132,21 @@ class TestBuildPrompt(unittest.TestCase):
         self.assertNotIn("## Conversation checklist", prompt)
         self.assertNotIn("## Task", prompt)
 
-    def test_the_default_step_prompt_covers_propose_and_explore(self):
+    def test_a_docstring_replaces_the_default_step_prompt(self):
         prompt = _build_prompt(
             example_workflow,
+            {"inner": InnerShape(name="x")},
+            return_type=InnerShape,
+            conversation_rules={"No repetition": "Do not repeat."},
+            chat=True,
+        )
+
+        self.assertIn("Do the example task.", prompt)
+        self.assertNotIn("broadly suggest the output", prompt)
+
+    def test_the_default_step_prompt_covers_propose_and_explore(self):
+        prompt = _build_prompt(
+            undocumented_workflow,
             {"inner": InnerShape(name="x")},
             return_type=InnerShape,
             conversation_rules={"No repetition": "Do not repeat."},
@@ -117,11 +156,11 @@ class TestBuildPrompt(unittest.TestCase):
         self.assertIn("broadly suggest the output", prompt)
         self.assertIn("active listening", prompt)
         self.assertIn("warm, friendly", prompt)
-        self.assertIn("single question per turn", prompt)
+        self.assertIn("Ask at most one thing per turn", prompt)
 
     def test_a_step_without_a_user_gets_the_no_user_text(self):
         prompt = _build_prompt(
-            example_workflow,
+            undocumented_workflow,
             {"inner": InnerShape(name="x")},
             return_type=InnerShape,
             conversation_rules={"No repetition": "Do not repeat."},
@@ -131,9 +170,22 @@ class TestBuildPrompt(unittest.TestCase):
         self.assertIn("No user is available. Produce the result", prompt)
         self.assertNotIn("broadly suggest the output", prompt)
 
-    def test_a_step_with_a_user_gets_the_finish_text(self):
+    def test_a_chat_off_step_keeps_the_docstring_and_the_no_user_text(self):
         prompt = _build_prompt(
             example_workflow,
+            {"inner": InnerShape(name="x")},
+            return_type=InnerShape,
+            conversation_rules={"No repetition": "Do not repeat."},
+            chat=False,
+        )
+
+        self.assertIn("Do the example task.", prompt)
+        self.assertIn("No user is available. Produce the result", prompt)
+        self.assertNotIn("broadly suggest the output", prompt)
+
+    def test_a_step_with_a_user_gets_the_finish_text(self):
+        prompt = _build_prompt(
+            undocumented_workflow,
             {"inner": InnerShape(name="x")},
             return_type=InnerShape,
             conversation_rules={"No repetition": "Do not repeat."},
@@ -177,6 +229,25 @@ class TestNoProtocolText(unittest.TestCase):
 
 
 class TestValidationSchema(unittest.TestCase):
+    def test_nested_model_rules_reach_the_prompt(self):
+        prompt = _build_prompt(
+            judged_workflow,
+            {},
+            return_type=JudgedOuter,
+            conversation_rules={},
+            chat=True,
+        )
+
+        self.assertIn("The outer rule holds.", prompt)
+        self.assertIn("[inner] The inner rule holds.", prompt)
+        # The field rule is already in the schema Pydantic serialises.
+        self.assertNotIn("The name rule holds.", prompt)
+        schema = JudgedOuter.model_json_schema()
+        self.assertIn(
+            "The name rule holds.",
+            schema["$defs"]["JudgedInner"]["properties"]["name"]["description"],
+        )
+
     def test_validation_rule_reaches_json_schema(self):
         class Validated(LLMValidated):
             x: Annotated[str, Validation("must be nonempty")] = Field(..., description="x")

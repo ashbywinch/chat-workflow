@@ -286,7 +286,7 @@ class JudgeResult(BaseModel):
 
 
 DEFAULT_JUDGE_RULES: dict[str, str] = {
-    NO_REPETITION[0]: NO_REPETITION[1],
+    NO_REPETITION.label: NO_REPETITION.description,
     "Uses expertise": (
         "The agent made informed proposals based on what the user said, rather "
         "than asking the user to describe every field from scratch. It's fine to "
@@ -613,6 +613,7 @@ def capture_on_failure(
             "  # what the judge saw\n"
             f"[View: python -m chat_workflow.transcript {record_path} --view audit]"
             "  # thinking and rejected attempts\n"
+            "[How to read: delivered is what the user saw; audit is the record — quote the thinking.]\n"
             f"[Details: {tb_path}]"
         ) from exc
 

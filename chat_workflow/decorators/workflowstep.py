@@ -7,6 +7,7 @@ from functools import wraps
 from typing import Any
 
 from ..conversation_rules import DEFAULT_RULES as _DEFAULT_CONVERSATION_RULES
+from ..models import ConversationCriterion
 from ..workflow_step_config import WorkflowStepConfig
 from .stepcall import StepCall
 from .stepdefinition import StepDefinition
@@ -19,8 +20,7 @@ __all__ = ["workflow_step"]
 def workflow_step(
     func: Callable[..., Any] | None = None,
     *,
-    # lucidlint: ignore record-shape the pairs come from the shared rule catalogue
-    conversation_validation_rules: list[tuple[str, str]] | None = None,
+    conversation_validation_rules: list[ConversationCriterion] | None = None,
     chat: bool = True,
     chat_on_retry: bool = False,
     result_validator: Callable[[Any, dict[str, Any]], str | None] | None = None,
@@ -54,9 +54,10 @@ def workflow_step(
     if chat_on_retry and not chat:
         raise TypeError("chat_on_retry requires a chat-on step: a chat-off step has no user to ask.")
     author_rules = conversation_validation_rules or []
-    merged_rules: dict[str, str] = dict(_DEFAULT_CONVERSATION_RULES)
-    for label, description in author_rules:
-        merged_rules[label] = description
+    merged_rules: dict[str, str] = {rule.label: rule.description for rule in _DEFAULT_CONVERSATION_RULES}
+    for rule in author_rules:
+        merged_rules[rule.label] = rule.description
+    # The judge's criteria; the step renders the same text so the agent knows the standard.
 
     def _decorator(f: Callable[..., Any]) -> Callable[..., Any]:
         @wraps(f)

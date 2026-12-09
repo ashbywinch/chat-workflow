@@ -31,10 +31,8 @@ class WorkflowStepConfig(Generic[TResult]):
     ``output_retries`` to 0: a malformed answer is a failure, not a draft.
     """
 
-    # The default step prompt texts. The composer joins the ones the step's
-    # shape needs; a derived config replaces any of them without touching the
-    # composer, and the name says what the text says rather than where it sits.
-    PROPOSE_FROM_INPUTS_OR_ASK_AND_LISTEN: ClassVar[str] = (
+    # The default prompt for a chat-on step. A derived config replaces it whole.
+    DEFAULT_PROMPT: ClassVar[str] = (
         "On your first turn, say in one sentence, in user friendly language, "
         "what this step is doing and "
         "why, based on the inputs and outputs. Then:\n\n"
@@ -46,22 +44,22 @@ class WorkflowStepConfig(Generic[TResult]):
         "has said, even with domain knowledge, start with one open question "
         "and use active listening to allow the user to explore the problem.\n\n"
         "Use more specific questions if the exploration doesn't cover the full "
-        "output, but only ever ask a single question per turn. When the user "
-        "gives a detailed answer, use every fact in it; do not ask for a fact "
-        "they already gave. If you have a second question — a check of a "
-        "proposal, a follow-up, anything else — ask it after the user replies "
-        "to the first.\n\n"
-        "A turn may also ask nothing when you are stating something; that is "
-        "allowed. One question means one thing you want to know: two different "
-        "things in one sentence joined by 'and' are two questions. A "
-        "confirmation such as 'Does that sound right?' is the one question for "
-        "that turn, not a preamble to another. A list of questions is several "
-        "questions; a question offering a choice is one question. For example: "
-        "'Who's involved?' is one question; 'What kind of work are we talking "
-        "about, and what do you produce?' is two; 'Does that sound right? "
-        "Where does that come from?' is two; 'What do you call it? Who uses it? "
-        "Where do you keep it?' is three; 'Which is more urgent: speed or "
-        "accuracy?' is one.\n\n"
+        "output. When the user gives a detailed answer, use every fact in it; "
+        "do not ask for a fact they already gave.\n\n"
+        "Ask at most one thing per turn.\n\n"
+        "- A statement is a complete turn; it asks nothing: \"The agenda is one "
+        "material.\"\n"
+        "- A confirmation is one ask: \"Does that sound right?\"\n"
+        "- A confirmation plus a question is two asks: \"Does that sound right? "
+        "Where does that come from?\"\n"
+        "- Two things joined by 'and' are two asks: \"What kind of work do you "
+        "do, and what do you produce?\"\n"
+        "- A list of questions is several asks: \"What do you call it? Who uses "
+        "it? Where do you keep it?\"\n"
+        "- A question offering a choice is one ask: \"Which is more urgent: "
+        "speed or accuracy?\"\n\n"
+        "If you have a second question, ask it in the next turn, after the user "
+        "replies.\n\n"
         "The inputs are facts: state them; do not ask the user to confirm "
         "them.\n\n"
         "If the user asks for something outside this step, acknowledge it in "
@@ -73,9 +71,7 @@ class WorkflowStepConfig(Generic[TResult]):
         "terminology to use. If the user introduces other terminology, use "
         "that instead.\n\n"
         "Write like a warm, friendly, conversational professional, not like an "
-        "interrogation or talking to a robot."
-    )
-    FINISH_WHEN_THE_RESULT_IS_READY: ClassVar[str] = (
+        "interrogation or talking to a robot.\n\n"
         "Continue only while you still need something from the user. Return "
         "success as soon as the result has what it needs from what the user "
         "said or agreed; do not wait for approval — the framework shows the "
@@ -83,11 +79,13 @@ class WorkflowStepConfig(Generic[TResult]):
         "the result yourself or ask for approval. If the framework "
         "rejects the result, or the user says no with a reason, correct it; "
         "that is not a failure. Return failure only if the result cannot be "
-        "produced at all. Never invent a value. If the user asks for your "
-        "view, or what a word or type means, answer it in one continue before "
+        "produced at all. Never invent a value. If the user's last message "
+        "makes a request or asks a question, answer it — or acknowledge it in "
+        "one sentence when it is outside this step — in one continue before "
         "you finish."
     )
-    PRODUCE_FROM_INPUTS_WITHOUT_A_USER: ClassVar[str] = (
+    # The prompt for a chat-off step: there is no user to talk to.
+    NO_USER_PROMPT: ClassVar[str] = (
         "No user is available. Produce the result from the instructions and the inputs."
     )
 

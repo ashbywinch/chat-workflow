@@ -87,6 +87,7 @@ class StepDefinition:
 
     def prompt(self) -> str:
         """Build the step's prompt from the step, its rules and the default texts."""
+        # The same criteria, rendered for the agent to see — disclosure, not instructions.
         return build_prompt(
             self.raw_function,
             self.call.kwargs,

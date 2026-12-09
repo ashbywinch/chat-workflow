@@ -115,14 +115,15 @@ Put each thing where it belongs:
 |---|---|
 | This step's procedure — what to ask, in what order, when to stop | Your step docstring |
 | The object's quality — fields, constraints, `_validation_rules` | The Pydantic model |
-| The conversation checklist — what a good conversation looks like | `conversation_validation_rules` on the step |
+| The conversation checklist — what a good conversation looks like | `conversation_validation_rules` on the step, a list of `ConversationCriterion` |
 | The response protocol — intent, message, result | `AgentResponse` and the `answer` tool; never a prompt |
 
 Your docstring is the procedure, not the protocol and not the checklist. It does
 not restate a checklist rule, and it never says "return JSON", "put the text in
 `message`", or "never reply with plain text". The checklist is rendered into the
 prompt as `## Conversation checklist` and is the same list the judge applies;
-write falsifiable behaviours, not a paraphrase of the docstring.
+write falsifiable behaviours, not a paraphrase of the docstring. It states the
+standard, not instructions: how to meet it is the docstring's job.
 
 `Session.state.messages` is the session's log. A step's history is its own
 turns; its prompt is not history. To run a meeting inside a conversation, spawn

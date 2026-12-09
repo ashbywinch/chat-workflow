@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Any
+from typing import Annotated, Any, get_args, get_origin
 
 from ..file_artifact import FileOutput
 from ..stepdocstring import StepDocstring
@@ -27,11 +27,9 @@ def build_prompt(
 ) -> str:
     """Build the step's prompt from the step, its rules and the default texts.
 
-    The step supplies its procedure (the docstring), its parameters and the
-    result model's class-level rules. The framework supplies the default step
-    prompt text, the conversation checklist and the finish text; those live on
-    ``step_config`` so a derived config can replace any of them without
-    touching this composer.
+    The step supplies its procedure (the docstring) or, when it has none, the
+    default prompt from ``step_config``. A chat-off step also gets the no-user
+    statement, whatever its procedure.
     """
     prompt = StepPrompt(raw_func, runtime_kwargs=kwargs)
     sections: list[str] = []
@@ -41,6 +39,13 @@ def build_prompt(
     docstring = StepDocstring(raw_func, kwargs).render().strip()
     if docstring:
         sections.append(docstring)
+    elif chat:
+        sections.append(step_config.DEFAULT_PROMPT)
+
+    # Chat on/off says whether a user exists, not where the procedure comes
+    # from: a chat-off step gets this statement even when it has a docstring.
+    if not chat:
+        sections.append(step_config.NO_USER_PROMPT)
 
     if file_output is not None:
         instructions = file_output.artifact_type.content_instructions
@@ -51,34 +56,27 @@ def build_prompt(
             + (f"\n{instructions}" if instructions else "")
         )
 
-    if chat:
-        sections.append(step_config.PROPOSE_FROM_INPUTS_OR_ASK_AND_LISTEN)
-        if conversation_rules:
-            sections.append(_checklist_section(conversation_rules))
-    else:
-        sections.append(step_config.PRODUCE_FROM_INPUTS_WITHOUT_A_USER)
+    if chat and conversation_rules:
+        sections.append(_checklist_section(conversation_rules))
 
     validation_section = _validation_rules_section(return_type)
     if validation_section:
         sections.append(validation_section)
 
-    if chat:
-        sections.append(step_config.FINISH_WHEN_THE_RESULT_IS_READY)
-
     return "\n\n".join(sections)
 
 
 def _checklist_section(rules: dict[str, str]) -> str:
-    lines = ["## Conversation checklist", "Apply these to your own behaviour:"]
+    lines = ["## Conversation checklist", "The judge applies each item to the conversation:"]
     for label, description in rules.items():
         lines.append(f"- **{label}**: {description}")
     return "\n".join(lines)
 
 
 def _validation_rules_section(return_type: Any) -> str:
-    """Put the result model's class-level validation rules in the prompt."""
+    """The result model's judged rules, including its nested models' rules."""
     model = inner_model(return_type)
-    rules = getattr(model, "_validation_rules", None)
+    rules = _collect_judged_rules(model)
     if not rules:
         return ""
     heading = getattr(model, "_validation_rules_heading", "Quality rules for the result")
@@ -88,6 +86,51 @@ def _validation_rules_section(return_type: Any) -> str:
     ]
     lines.extend(f"- {rule}" for rule in rules)
     return "\n".join(lines)
+
+
+def _collect_judged_rules(
+    model: Any,
+    path: str = "",
+    seen: set[type] | None = None,
+) -> list[str]:
+    """Class-level judged rules for a model and its nested models.
+
+    Per-field ``Validation`` rules are already in the output tool's schema:
+    the mixin appends them to the field description Pydantic serialises. Only
+    the class-level rules — which a Pydantic schema cannot carry — are added
+    here, and nested models' class rules with them.
+    """
+    if not isinstance(model, type) or not hasattr(model, "model_fields"):
+        return []
+    seen = seen or set()
+    if model in seen:
+        return []
+    seen.add(model)
+
+    prefix = f"{path}." if path else ""
+    model_rules = [
+        f"[{path}] {rule}" if path else rule
+        for rule in getattr(model, "_validation_rules", ())
+    ]
+    nested_rules = [
+        rule
+        for name, field in getattr(model, "model_fields", {}).items()
+        for nested in _nested_models(field.annotation)
+        for rule in _collect_judged_rules(nested, f"{prefix}{name}", seen)
+    ]
+    return [*model_rules, *nested_rules]
+
+
+def _nested_models(annotation: Any) -> list[type]:
+    """The judged models a field's annotation contains, through lists and unions."""
+    if get_origin(annotation) is Annotated:
+        return [model for arg in get_args(annotation) for model in _nested_models(arg)]
+    arguments = get_args(annotation)
+    if arguments:
+        return [model for arg in arguments for model in _nested_models(arg)]
+    if isinstance(annotation, type) and hasattr(annotation, "collect_per_field_rules"):
+        return [annotation]
+    return []
 
 
 def _append_section(sections: list[str], section: str) -> None:

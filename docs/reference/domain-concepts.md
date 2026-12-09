@@ -139,6 +139,21 @@ the checklist verifies. The artifact is what the step returns.
 **In the code:** the decorated method's docstring; the rendered prompt's
 procedure section.
 
+## Conversation Checklist
+
+**What it is:** The criteria the judge applies to the conversation: pass/fail
+conditions, each decidable from the transcript alone.
+
+**Not:** Instructions. What the agent should do is the brief (the step's
+docstring) and the default prompt. The checklist is rendered into the prompt so
+the agent knows the standard it is judged against; being shown a criterion is
+not being instructed.
+
+**In the code:** `ConversationCriterion` in `conversation_rules.py`;
+`ConversationChecklist` holds the object rule that each criterion is a
+condition; the step's `conversation_validation_rules`; the `## Conversation
+checklist` section.
+
 ## Has, Uses, Needs
 
 “Workflow” alone means the whole workflow — its components and their workflow

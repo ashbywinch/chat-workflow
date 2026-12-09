@@ -15,7 +15,7 @@ from workflows.workflow.models import ProcessDefinition
 # what the user said (listing the steps in order), not whether it proposed a
 # product.
 PROCESS_DEFINITION_RULES = {
-    NO_REPETITION[0]: NO_REPETITION[1],
+    NO_REPETITION.label: NO_REPETITION.description,
     "Uses expertise": (
         "The Output contains the steps, participants, and role in "
         "charge, and they are derived from what the user said in the "

@@ -7,7 +7,7 @@ from typing import Annotated
 
 from pydantic import Field
 
-from chat_workflow import workflow_step
+from chat_workflow import ConversationCriterion, workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.rendering import Renderable
 
@@ -74,17 +74,22 @@ class ComponentInteractionContext(Renderable):
 
     @workflow_step(
         conversation_validation_rules=[
-            (
-                "No process interview",
-                "The agent does not interview the user about their existing tools, format or workflow.",
+            ConversationCriterion(
+                label="No process interview",
+                description=(
+                    "The agent does not interview the user about their existing tools, format or "
+                    "workflow."
+                ),
             ),
-            (
-                "Thinking partner, not a form",
-                "It treats the user as a person to think with, not a form to "
-                "fill: it does not interrogate them field by field. A follow-up "
-                "question on the point under discussion is fine; the failure is "
-                "an unrelated open question that ignores the user's last "
-                "message.",
+            ConversationCriterion(
+                label="Thinking partner, not a form",
+                description=(
+                    "It treats the user as a person to think with, not a form to "
+                    "fill: it does not interrogate them field by field. A follow-up "
+                    "question on the point under discussion is fine; the failure is "
+                    "an unrelated open question that ignores the user's last "
+                    "message."
+                ),
             ),
         ]
     )

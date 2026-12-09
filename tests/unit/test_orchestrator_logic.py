@@ -495,19 +495,14 @@ class TestAutoParamInjection(unittest.TestCase):
         self.assertIn("context: str", prompt)
         self.assertNotIn("session", prompt)
 
-    def test_the_opening_leaves_the_first_move_to_the_step(self):
+    def test_a_step_docstring_replaces_the_default_prompt(self):
         session = _CapturingSession(make_valid_criteria())
 
         EvaluationCriteria.generate_from_chat(context="birthday ideas", session=session)
 
         prompt = session.workflows[0]._conversation._prompt
-        self.assertIn(
-            "On your first turn, say in one sentence, in user friendly language, what this step is doing and why",
-            prompt,
-        )
-        self.assertIn("broadly suggest the output", prompt)
-        self.assertIn("active listening", prompt)
-        self.assertIn("single question per turn", prompt)
+        self.assertIn("You are a helpful assistant guiding the user to create evaluation criteria", prompt)
+        self.assertNotIn("broadly suggest the output", prompt)
 
     def test_chat_decorator_preserves_inline_interpolation(self):
         """{initial_object.model_dump()} style interpolation still works."""

@@ -208,6 +208,11 @@ are:
 9. **Scope is the author's intent.** Do not impose a blanket rule about empty
    collections or missing optional facts; the author answers that when it
    matters.
+10. **A rule does not ban a word.** The user's own words are always acceptable:
+    a word the user uses cannot fail the conversation. A jargon rule states the
+    behaviour — use the user's words, explain a term the user has not used, drop
+    a term the user says they do not understand — never a list of forbidden
+    terms.
 
 The author communicates a rule's fit by where it lives: `Field` or validator
 for deterministic, `Validation` for a judged field, `_validation_rules` for a
@@ -408,7 +413,8 @@ the in-place-mutation gap.
 ### L4 — Conversation checklist on the method
 
 The checklist is declared on the workflow step with
-`conversation_validation_rules`, a list of plain criterion strings. The
+`conversation_validation_rules`, a list of `ConversationCriterion` values
+(a label and a pass/fail condition). The
 framework applies its default set to every method; a method's declarations add
 to it. The judge consumes the method's checklist.
 

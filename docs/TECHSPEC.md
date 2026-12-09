@@ -251,20 +251,20 @@ The prompt and history belong to the step:
 
 - `prompt` = the step's prompt: the `## Types` for its input types, its
   `## Inputs` (each input's type, presence and value), its docstring
-  (procedure), the default step prompt text, the `## Conversation checklist`,
-  the result model's class-level rules, and the finish text. The input and
-  output schemas are Pydantic's; the output schema is carried by the answer
-  tool, so the prompt never names the output type. The default step prompt and finish texts live on
-  `WorkflowStepConfig`, so a derived config can replace them. There is no
-  session instructions section.
+  (procedure), the default prompt, the `## Conversation checklist`, and the
+  result model's class-level rules. The input and output schemas are Pydantic's;
+  the output schema is carried by the answer tool, so the prompt never names
+  the output type. The default prompt lives on `WorkflowStepConfig`, so a
+  derived config replaces it whole. There is no session instructions section.
 - A step's request history is its own turns — the messages it appended since it
   started — plus any context supplied when it was constructed. The session
   transcript is the log; an earlier step's turns and prompt are not replayed
   into a later step. A framework correction is a framework turn in the step's
   record.
 - The checklist is declared on the step (`conversation_validation_rules`,
-  defaulting to `DEFAULT_RULES`). It is rendered as `## Conversation checklist`
-  and is the list the judge applies.
+  defaulting to `DEFAULT_RULES`, each a `ConversationCriterion`). It is rendered as `## Conversation checklist`
+  and is the list the judge applies. It states the standard, not instructions:
+  what the agent should do is the docstring and `WorkflowStepConfig`.
 - `AgentResponse` is the discriminated union of the three turn shapes; each is
   registered as its own output tool (`continue`, `success`, `failure`), so the
   schema — not a prompt sentence — owns the protocol. No authored prompt says

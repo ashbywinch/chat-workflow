@@ -71,7 +71,11 @@ Chat Workflow is a Python library that can be used to write workflows. Workflows
 
 Read [domain concepts](docs/reference/domain-concepts.md) before naming
 anything in code, prompts or documentation. Do not use **part**, **stage**,
-**phase** or **playbook** as domain terms.
+**phase** or **playbook** as domain terms. Before editing a prompt or a rule,
+read [brief and conversation checklist](docs/reference/domain-concepts.md#conversation-checklist):
+instructions are the step's docstring and `WorkflowStepConfig`; the checklist
+states the standard the judge applies. A judge rule never bans a specific word:
+the user's own words are always acceptable. See [rules about rules](docs/PRD.md#rules-about-rules).
 
 ### Before Starting Work
 
@@ -161,6 +165,9 @@ grep -A 50 "FAIL\|ERROR" .sisyphus/evidence/run-*.txt
 The same applies to any command producing output: if it's tee'd, read the file. If it's not tee'd, tee it the first time. One run per problem.
 
 ### Debugging Eval Failures
+
+**Load `skill://eval-triage` first.** The delivered view is a rendering; the
+audit view holds the model's `thinking`, and a diagnosis quotes it.
 
 **A failing eval is a defect, not a sample.** Read
 [An eval failure is a defect](docs/testing-standards.md#an-eval-failure-is-a-defect)

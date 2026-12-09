@@ -186,6 +186,10 @@ self.assertTrue(is_good, f"Conversation quality issue:\n{reason}")
 - **DO judge**: conversation transcript — did the agent synthesize, loop, repeat itself, use jargon?
 - **DO NOT judge**: the structured output (Pydantic already validates fields)
 - **DO NOT use keyword matching** for conversation quality — it's too brittle. Use an LLM judge.
+- **Never ban a specific word.** The user's own words are always acceptable; a
+  user who says "workflow" has not failed the conversation. Judge whether the
+  assistant used the user's words and explained a term it introduced — never a
+  vocabulary list.
 
 **Tips for writing judge prompts:**
 - Frame the question as concrete behavioral criteria ("did the agent do X?")
@@ -400,7 +404,7 @@ Before changing anything, read the record and name the diagnosis:
 1. The failing turn.
 2. The instruction the model followed, and the one it ignored.
 3. The prompt section each came from — the Types or Inputs section,
-   the default step prompt text, the finish text, or the step docstring.
+   the default prompt, or the step docstring.
 4. The layer: output contract or error, prompt or context, or turn budget.
 
 This repo's evidence:

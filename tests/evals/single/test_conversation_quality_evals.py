@@ -59,16 +59,11 @@ CONFUSED_PROCESS_PERSONA = (
 # ── Judge Rules ──
 
 CONFUSION_JUDGE_RULES = {
-    "No business jargon": (
-        "PASS if the assistant stayed in the user's world and used language"
-        " the user would naturally use. FAIL if the assistant introduced"
-        " business or technical terms that the user wouldn't understand or"
-        " wouldn't use themselves — like 'output', 'deliverable', 'workflow',"
-        " 'consumer', 'input', 'resource', 'stakeholder'. Matching the user's"
-        " own language is always fine, and the name of the user's own output is"
-        " not jargon. Judge only the assistant's messages to"
-        " the user; the structured result is internal and is not part of the"
-        " conversation. PASS otherwise."
+    "Uses the user's words": (
+        "The assistant uses the user's own words for their work. If it "
+        "introduces a term the user has not used, it explains it in plain words "
+        "in the same turn; if the user says they do not understand a word, it "
+        "drops it. A word the user uses is always acceptable."
     ),
 }
 
