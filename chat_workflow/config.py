@@ -2,10 +2,13 @@
 
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
-from .model_provider import PROVIDERS, ProviderType
+from .exceptions import ConfigFileError, ConfigurationError
+from .providercatalog import PROVIDERS, ProviderType
+from .question_count import QuestionCount, QuestionCountSettings
 
 
 class Config:
@@ -18,9 +21,8 @@ class Config:
 
     _VALID_PROVIDERS = PROVIDERS
 
+    # lucidlint: ignore record-shape config.json is user-authored nested JSON; fields are checked after the merge
     def __init__(self, config_path: Path, overrides: dict[str, Any] | None = None):
-        from .exceptions import ConfigFileError, ConfigurationError
-
         self._config_data: dict[str, Any] = {
             "llm": {
                 "temperature": 0.7,
@@ -59,12 +61,22 @@ class Config:
         if not self._config_data.get("llm", {}).get("model"):
             raise ConfigurationError("Missing required field in config.json: llm.model")
 
+    # lucidlint: ignore record-shape the merge walks arbitrary nested JSON; both sides are user trees
     def _merge_config(self, base: dict[str, Any], overlay: dict[str, Any]):
         for key, value in overlay.items():
-            if key in base and isinstance(base[key], dict) and isinstance(value, dict):
+            if self._both_are_objects(base, overlay, key):
                 self._merge_config(base[key], value)
             else:
                 base[key] = value
+
+    @staticmethod
+    def _both_are_objects(
+        base: dict[str, Any],  # lucidlint: ignore record-shape the merge walks arbitrary nested JSON
+        overlay: dict[str, Any],  # lucidlint: ignore record-shape the merge walks arbitrary nested JSON
+        key: str,
+    ) -> bool:
+        """True when both sides carry a nested object under *key*."""
+        return key in base and isinstance(base[key], dict) and isinstance(overlay[key], dict)
 
     @property
     def provider(self) -> "ProviderType":
@@ -103,7 +115,7 @@ class Config:
         A stated base wins. The ``openai`` provider without one is pinned to
         ``OPENAI_BASE_URL`` — the house gateway — so an ambient base cannot
         route the call to another host. An OpenAI-compatible provider with no
-        stated base uses its published host (see ``model_provider``).
+        stated base uses its published host (see ``providercatalog``).
         """
         stated = self._config_data["llm"].get("api_base")
         if stated:
@@ -118,8 +130,27 @@ class Config:
         return self._config_data["llm"].get("api_key_env")
 
     @property
+    def question_validator(self) -> QuestionCount | None:
+        """The fast model that counts asks in a turn, or None when not configured."""
+        data = self._config_data.get("question_validator")
+        if not data:
+            return None
+        settings = QuestionCountSettings(
+            provider=data.get("provider", "openrouter"),
+            model=data["model"],
+            api_key_env=data.get("api_key_env"),
+            api_base=data.get("api_base"),
+        )
+        if data.get("timeout_seconds") is not None:
+            settings = replace(settings, timeout=data["timeout_seconds"])
+        return QuestionCount(settings)
+
+    # The environment variable that turns on debug output.
+    _DEBUG_ENV = "CHAT_WORKFLOW_DEBUG"
+
+    @property
     def debug(self) -> bool:
-        return os.environ.get("CHAT_WORKFLOW_DEBUG", "").lower() in ("1", "true", "yes")
+        return os.environ.get(self._DEBUG_ENV, "").lower() in ("1", "true", "yes")
 
     def __str__(self) -> str:
         return json.dumps(self._config_data, indent=2)

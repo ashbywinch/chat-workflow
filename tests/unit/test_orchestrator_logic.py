@@ -1,28 +1,112 @@
 #!/usr/bin/env python3
+
 import unittest
-from unittest.mock import Mock, patch
+from typing import override
+from unittest.mock import Mock
+
+from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.usage import RunUsage
 
 from chat_workflow import (
     AgentIntent,
-    AgentResponse,
-    AtomicWorkflow,
-    AtomicWorkflowFailedError,
     Continue,
     Failure,
     InvalidResponseError,
+    ModelTurn,
     Session,
     SessionLog,
     Success,
     TurnLimitExceededError,
+    TurnResult,
+    WorkflowStep,
+    WorkflowStepFailedError,
 )
-from tests.conftest import FakeConfig, make_atomic_workflow_config, make_valid_criteria
+from chat_workflow.session import UserIO
+from tests.conftest import (
+    FakeConfig,
+    ScriptedModel,
+    make_valid_criteria,
+    make_workflow_step_config,
+)
 from workflows.evaluation_criteria import Criterion, EvaluationCriteria
 
 
-class TestAtomicWorkflow(unittest.TestCase):
+class _ScriptedConversation:
+    """A Conversation-protocol fake: it replays outputs and records prompts."""
+
+    def __init__(self, outputs):
+        self._outputs = list(outputs)
+        self.messages = []
+        self.prompts = []
+        self.final_turns = []
+
+    def bind_budget(self, budget):
+        self._budget = budget
+
+    def send(self, prompt=None, *, final_turn=False, chat_off=False):
+        if getattr(self, "_budget", None) is not None:
+            self._budget.take()
+        self.prompts.append(prompt)
+        self.final_turns.append(final_turn)
+        index = min(len(self.prompts) - 1, len(self._outputs) - 1)
+        output = self._outputs[index]
+        if isinstance(output, BaseException):
+            raise output
+        return ModelTurn(output=output, messages=[], usage=RunUsage())
+
+
+class _RecordingIO(UserIO):
+    """A UserIO that records echoes and repeats one answer."""
+
+    def __init__(self, answer: str = "test response"):
+        self.answer = answer
+        self.echoes: list[str] = []
+
+    @override
+    def display(self, message: str) -> None:
+        self.echoes.append(message)
+
+    @override
+    def prompt(self, label: str) -> str:
+        return self.answer
+
+
+class _CapturingSession:
+    """A Session-protocol fake that captures the workflow a decorator builds."""
+
+    def __init__(self, result):
+        self.config = FakeConfig()
+        self.state = SessionLog()
+        self.instructions = None
+        self.io = _RecordingIO()
+        self.workflows = []
+        self._result = result
+
+    @property
+    def device(self):
+        return self.io
+
+    def _run_step(self, *, workflow, chat):
+        self.workflows.append(workflow)
+        return TurnResult[EvaluationCriteria].success(self._result)
+
+
+def _integration_session(responses, io=None) -> Session:
+    """A real Session whose model is a scripted FunctionModel (no network)."""
+    config = FakeConfig()
+    config.model_client = FunctionModel(ScriptedModel(responses))
+    return Session(io=io or _RecordingIO(), state=SessionLog(), config=config)
+
+
+def _success_payload(result) -> dict:
+    return {"intent": "success", "result": result.model_dump()}
+
+
+class TestWorkflowStep(unittest.TestCase):
     def test_orchestrator_initialization(self):
-        orchestrator = AtomicWorkflow(
-            config=make_atomic_workflow_config(
+        orchestrator = WorkflowStep(
+            config=make_workflow_step_config(
                 max_turns=5,
                 model="test-model",
                 initial_messages=[{"role": "user", "content": "Initial context: test"}],
@@ -40,12 +124,12 @@ class TestAtomicWorkflow(unittest.TestCase):
         text = next(part.content for part in initial.parts if isinstance(part, UserPromptPart))
         self.assertIn("Initial context", text)
 
-    @patch.object(AtomicWorkflow, "_call_llm")
-    def test_process_turn_success(self, mock_call_llm):
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config())
-
-        action = Success[EvaluationCriteria](intent=AgentIntent.SUCCESS, result=make_valid_criteria())
-        mock_call_llm.return_value = action
+    def test_process_turn_success(self):
+        action = Success[EvaluationCriteria](
+            intent=AgentIntent.SUCCESS,
+            result=make_valid_criteria(),
+        )
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
         result = orchestrator.process_turn("Let's create criteria")
 
@@ -53,12 +137,9 @@ class TestAtomicWorkflow(unittest.TestCase):
         self.assertEqual(result.result, make_valid_criteria())
         self.assertEqual(orchestrator.turn_count, 1)
 
-    @patch.object(AtomicWorkflow, "_call_llm")
-    def test_process_turn_continue(self, mock_call_llm):
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config())
-
-        action = Continue(intent=AgentIntent.CONTINUE, message="What's your budget range?")
-        mock_call_llm.return_value = action
+    def test_process_turn_continue(self):
+        action = Continue(intent=AgentIntent.CONTINUE, question="What's your budget range?")
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
         result = orchestrator.process_turn("Hello")
 
@@ -67,65 +148,55 @@ class TestAtomicWorkflow(unittest.TestCase):
         self.assertIsNone(result.result)
         self.assertEqual(orchestrator.turn_count, 1)
 
-    @patch.object(AtomicWorkflow, "_call_llm")
-    def test_process_turn_failure_raises_exception(self, mock_call_llm):
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config())
+    def test_process_turn_failure_raises_exception(self):
+        """A failure is final: the step does not get a repair turn."""
+        action = Failure(
+            intent=AgentIntent.FAILURE,
+            message="I don't have enough information to help",
+        )
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
-        action = Failure(intent=AgentIntent.FAILURE, message="I don't have enough information to help")
-        mock_call_llm.return_value = action
-
-        with self.assertRaises(AtomicWorkflowFailedError) as context:
+        with self.assertRaises(WorkflowStepFailedError) as context:
             orchestrator.process_turn("Something vague")
 
-        self.assertIn(
-            "I don't have enough information to help",
-            str(context.exception),
-        )
+        self.assertIn("I don't have enough information to help", str(context.exception))
         self.assertEqual(orchestrator.turn_count, 1)
 
-    @patch.object(AtomicWorkflow, "_call_llm")
-    def test_process_turn_failure_transcript_not_duplicated(self, mock_call_llm):
-        """On failure, the conversation transcript must appear exactly once
-        in the error message — not 0 (missing) or 2+ (duplicated from
-        both error.__str__ and error.message)."""
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config())
-
+    def test_process_turn_failure_keeps_the_transcript_out_of_the_message(self):
+        """The transcript is in the run record, not repeated in the error text."""
         action = Failure(intent=AgentIntent.FAILURE, message="I don't have enough information")
-        mock_call_llm.return_value = action
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
-        with self.assertRaises(AtomicWorkflowFailedError) as context:
+        with self.assertRaises(WorkflowStepFailedError) as context:
             orchestrator.process_turn("Something vague")
 
-        error_msg = str(context.exception)
-        transcript_count = error_msg.count("CONVERSATION TRANSCRIPT")
-        self.assertEqual(
-            transcript_count,
-            1,
-            f"Expected exactly 1 CONVERSATION TRANSCRIPT, found {transcript_count}",
-        )
+        self.assertNotIn("CONVERSATION TRANSCRIPT", str(context.exception))
+        self.assertEqual(context.exception.messages, orchestrator.messages)
 
-    @patch.object(AtomicWorkflow, "_call_llm")
-    def test_process_turn_empty_input(self, mock_call_llm):
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config())
-
-        action = Continue(intent=AgentIntent.CONTINUE, message="First question")
-        mock_call_llm.return_value = action
+    def test_process_turn_empty_input(self):
+        action = Continue(intent=AgentIntent.CONTINUE, question="First question")
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
         result = orchestrator.process_turn("")
 
         self.assertFalse(result.is_complete)
         self.assertEqual(result.message, "First question")
 
-    @patch.object(AtomicWorkflow, "_call_llm")
-    def test_multi_turn_conversation_sequence(self, mock_call_llm):
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config(max_turns=5))
-
+    def test_multi_turn_conversation_sequence(self):
         responses = [
-            Continue(intent=AgentIntent.CONTINUE, message="Question 1"),
-            Continue(intent=AgentIntent.CONTINUE, message="Question 2"),
-            Success[EvaluationCriteria](intent=AgentIntent.SUCCESS, result=make_valid_criteria()),
+            Continue(intent=AgentIntent.CONTINUE, question="Question 1"),
+            Continue(intent=AgentIntent.CONTINUE, question="Question 2"),
+            Success[EvaluationCriteria](
+                intent=AgentIntent.SUCCESS,
+                result=make_valid_criteria(),
+            ),
         ]
-        mock_call_llm.side_effect = responses
+        orchestrator = WorkflowStep(
+            config=make_workflow_step_config(
+                max_turns=5,
+                conversation=_ScriptedConversation(responses),
+            )
+        )
 
         result1 = orchestrator.process_turn("Hello")
         self.assertFalse(result1.is_complete)
@@ -142,11 +213,45 @@ class TestAtomicWorkflow(unittest.TestCase):
         self.assertEqual(result3.result, make_valid_criteria())
         self.assertEqual(orchestrator.turn_count, 3)
 
-    @patch.object(AtomicWorkflow, "_call_llm")
-    def test_orchestrator_raises_on_max_turns(self, mock_call_llm):
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config(max_turns=2))
+    def test_no_max_turns_never_forces_a_final_turn(self):
+        responses = [
+            Continue(intent=AgentIntent.CONTINUE, question="Question 1"),
+            Continue(intent=AgentIntent.CONTINUE, question="Question 2"),
+            Continue(intent=AgentIntent.CONTINUE, question="Question 3"),
+            Success[EvaluationCriteria](
+                intent=AgentIntent.SUCCESS,
+                result=make_valid_criteria(),
+            ),
+        ]
+        conversation = _ScriptedConversation(responses)
+        orchestrator = WorkflowStep(
+            config=make_workflow_step_config(
+                max_turns=None,
+                conversation=conversation,
+            )
+        )
 
-        mock_call_llm.return_value = Continue(intent=AgentIntent.CONTINUE, message="Another question")
+        for answer in ("A1", "A2", "A3"):
+            result = orchestrator.process_turn(answer)
+            self.assertFalse(result.is_complete)
+
+        result = orchestrator.process_turn("A4")
+
+        self.assertTrue(result.is_complete)
+        self.assertEqual(orchestrator.turn_count, 4)
+        self.assertFalse(
+            any(conversation.final_turns),
+            "a step with no turn limit has no final turn to force",
+        )
+
+    def test_orchestrator_raises_on_max_turns(self):
+        action = Continue(intent=AgentIntent.CONTINUE, question="Another question")
+        orchestrator = WorkflowStep(
+            config=make_workflow_step_config(
+                max_turns=2,
+                conversation=_ScriptedConversation([action]),
+            )
+        )
 
         result1 = orchestrator.process_turn("A1")
         self.assertFalse(result1.is_complete)
@@ -161,26 +266,24 @@ class TestAtomicWorkflow(unittest.TestCase):
 
         self.assertIn("Maximum conversation turns (2) reached", str(context.exception))
 
-    @patch.object(AtomicWorkflow, "_call_llm")
-    def test_process_turn_propagates_llm_exceptions(self, mock_call_llm):
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config())
-
-        mock_call_llm.side_effect = ValueError("Validation failed after retries")
+    def test_process_turn_propagates_llm_exceptions(self):
+        orchestrator = WorkflowStep(
+            config=make_workflow_step_config(
+                conversation=_ScriptedConversation([ValueError("Validation failed after retries")])
+            )
+        )
 
         with self.assertRaises(ValueError):
             orchestrator.process_turn("test")
 
         self.assertEqual(orchestrator.turn_count, 1)
 
-    @patch.object(AtomicWorkflow, "_call_llm")
-    def test_invalid_action_raises_exception(self, mock_call_llm):
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config())
-
+    def test_invalid_action_raises_exception(self):
         mock_action = Mock()
         mock_action.intent = "invalid_action"
         mock_action.message = "test"
         mock_action.result = None
-        mock_call_llm.return_value = mock_action
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([mock_action])))
 
         with self.assertRaises(InvalidResponseError) as context:
             orchestrator.process_turn("test")
@@ -189,77 +292,58 @@ class TestAtomicWorkflow(unittest.TestCase):
 
 
 class TestWorkflowIntegration(unittest.TestCase):
-    @patch("chat_workflow.atomic_workflow.AtomicWorkflow._call_llm")
-    def test_leaf_accepts_tools_parameter(self, mock_call_llm):
-        from chat_workflow import SessionLog
+    def test_the_step_frame_records_its_name_inputs_and_output(self):
+        session = _integration_session([_success_payload(make_valid_criteria())], io=_RecordingIO("test response"))
 
-        mock_call_llm.return_value = Success[EvaluationCriteria](
-            intent=AgentIntent.SUCCESS, result=make_valid_criteria()
-        )
+        EvaluationCriteria.generate_from_chat(context="test", session=session)
 
-        mock_io = Mock()
-        mock_io.echo = Mock()
-        mock_io.prompt = Mock(return_value="test response")
+        call = session.state.calls[-1]
+        self.assertEqual(call.step, "EvaluationCriteria.generate_from_chat")
+        self.assertEqual(call.inputs, {"context": "test"})
+        self.assertEqual(call.output, make_valid_criteria())
 
-        state = SessionLog()
-        tools = Session(io=mock_io, state=state, config=FakeConfig())
+    def test_a_caller_can_build_the_session(self):
+        """Caller can pass io+state+config to build the session themselves."""
+        session = _integration_session([_success_payload(make_valid_criteria())], io=_RecordingIO("test response"))
 
-        result = EvaluationCriteria.generate_from_chat(context="test", max_turns=5, session=tools)
-
-        self.assertIsInstance(result, EvaluationCriteria)
-        self.assertEqual(len(result.criteria), 2)
-
-    @patch("chat_workflow.atomic_workflow.AtomicWorkflow._call_llm")
-    def test_leaf_accepts_tools_via_io(self, mock_call_llm):
-        """Caller can pass io+state+config to build session themselves."""
-        from chat_workflow import SessionLog
-
-        mock_call_llm.return_value = Success[EvaluationCriteria](
-            intent=AgentIntent.SUCCESS, result=make_valid_criteria()
-        )
-
-        mock_io = Mock()
-        mock_io.echo = Mock()
-        mock_io.prompt = Mock(return_value="test response")
-
-        tools = Session(
-            io=mock_io,
-            state=SessionLog(),
-            config=FakeConfig(),
-        )
-
-        result = EvaluationCriteria.generate_from_chat(context="test", max_turns=5, session=tools)
+        result = EvaluationCriteria.generate_from_chat(context="test", session=session)
 
         self.assertIsInstance(result, EvaluationCriteria)
 
-    @patch("chat_workflow.atomic_workflow.AtomicWorkflow._call_llm")
-    def test_workflow_passes_tools_to_leaf(self, mock_call_llm):
-        from chat_workflow import SessionLog
+    def test_the_step_passes_tools_to_the_model(self):
+        seen: list[str] = []
+
+        def lookup(q: str) -> str:
+            """Look a thing up."""
+            seen.append(q)
+            return "found"
+
+        session = _integration_session(
+            [
+                ModelResponse(parts=[ToolCallPart("lookup", {"q": "budget"})]),
+                _success_payload(make_valid_criteria()),
+            ],
+            io=_RecordingIO("test response"),
+        )
+
+        result = EvaluationCriteria.generate_from_chat(context="test", session=session, tools=[lookup])
+
+        self.assertIsInstance(result, EvaluationCriteria)
+        self.assertEqual(seen, ["budget"])
+
+    def test_the_reviewed_workflow_runs_against_a_scripted_model(self):
         from workflows.evaluation_criteria import generate_reviewed_criteria
 
-        mock_call_llm.return_value = Success[EvaluationCriteria](
-            intent=AgentIntent.SUCCESS, result=make_valid_criteria()
-        )
-
-        mock_io = Mock()
-        mock_io.echo = Mock()
-        mock_io.prompt = Mock(return_value="looks good")
-
-        state = SessionLog()
-        tools = Session(io=mock_io, state=state, config=FakeConfig())
+        session = _integration_session([_success_payload(make_valid_criteria())], io=_RecordingIO("looks good"))
 
         result = generate_reviewed_criteria(
             context="test context",
-            max_turns=5,
-            session=tools,
+            session=session,
         )
 
         self.assertIsInstance(result, EvaluationCriteria)
 
-    @patch("chat_workflow.atomic_workflow.AtomicWorkflow._call_llm")
-    def test_workflow_refinement_loop(self, mock_call_llm):
-
-        from chat_workflow import SessionLog
+    def test_workflow_refinement_loop(self):
         from workflows.evaluation_criteria import generate_reviewed_criteria
 
         initial_criteria = EvaluationCriteria(
@@ -269,7 +353,6 @@ class TestWorkflowIntegration(unittest.TestCase):
                 Criterion(name="quality", description="Quality", weight=7.0),
             ],
         )
-
         refined_criteria = EvaluationCriteria(
             context="test",
             criteria=[
@@ -277,24 +360,18 @@ class TestWorkflowIntegration(unittest.TestCase):
                 Criterion(name="quality", description="Quality", weight=9.0),
             ],
         )
-
-        mock_call_llm.side_effect = [
-            Success[EvaluationCriteria](intent=AgentIntent.SUCCESS, result=initial_criteria),
-            Success[EvaluationCriteria](intent=AgentIntent.SUCCESS, result=refined_criteria),
-            Success[EvaluationCriteria](intent=AgentIntent.SUCCESS, result=refined_criteria),
-        ]
-
-        mock_io = Mock()
-        mock_io.echo = Mock()
-        mock_io.prompt = Mock(return_value="change quality weight")
-
-        state = SessionLog()
-        tools = Session(io=mock_io, state=state, config=FakeConfig())
+        session = _integration_session(
+            [
+                _success_payload(initial_criteria),
+                _success_payload(refined_criteria),
+                _success_payload(refined_criteria),
+            ],
+            io=_RecordingIO("change quality weight"),
+        )
 
         result = generate_reviewed_criteria(
             context="test context",
-            max_turns=5,
-            session=tools,
+            session=session,
         )
 
         self.assertIsInstance(result, EvaluationCriteria)
@@ -311,64 +388,8 @@ class TestChatDecoratorTypeVarResolution(unittest.TestCase):
     match parameter annotations to return type TypeVars.
     """
 
-    def test_inspect_signature_returns_strings_with_future_annotations(self):
-        """Verify that inspect.signature gives string annotations for functions
-        with 'from __future__ import annotations', proving the bug mechanism."""
-        import inspect
-        import typing
-
-        from workflows.evaluation_criteria.refine import refine
-
-        hints = typing.get_type_hints(refine)
-        return_type = hints.get("return")
-
-        from typing import TypeVar
-
-        self.assertIsInstance(return_type, TypeVar)
-
-        # inspect.signature() returns strings due to from __future__ import annotations
-        sig = inspect.signature(refine)
-        param_annotation = sig.parameters["initial_object"].annotation
-
-        self.assertIsInstance(param_annotation, str)
-        self.assertIn("ModelType", param_annotation)
-        self.assertIn("Annotated", param_annotation)
-
-        # String != TypeVar -> the bug: resolution fails
-        self.assertNotEqual(param_annotation, return_type)
-
-        # typing.get_type_hints() resolves correctly
-        self.assertIn("initial_object", hints)
-        self.assertEqual(hints["initial_object"], return_type)
-
-    def test_get_type_hints_resolves_typevar(self):
-        """typing.get_type_hints() properly resolves parameter annotations
-        even with from __future__ import annotations - the fix must use this."""
-        import typing
-
-        from workflows.evaluation_criteria.refine import refine
-
-        hints = typing.get_type_hints(refine)
-        return_type = hints.get("return")
-
-        # Find params that share the return TypeVar using get_type_hints
-        typevar_params = [name for name, annotation in hints.items() if name != "return" and annotation == return_type]
-
-        self.assertEqual(
-            typevar_params,
-            ["initial_object"],
-            "get_type_hints correctly identifies 'initial_object' as the TypeVar-matching param",
-        )
-
     def test_refine_decorator_resolves_typevar_to_concrete_type(self):
-        """The @chat decorator on refine() must resolve the TypeVar to the
-        concrete type passed via initial_object. This exercises the full
-        resolution logic through the decorator - before the fix, response_model
-        stayed as AgentResponse[ModelType] (unresolved).
-        """
-        from unittest.mock import Mock, patch
-
-        from chat_workflow import AtomicWorkflow
+        """The @chat decorator on refine() resolves the TypeVar to the concrete type."""
         from workflows.evaluation_criteria import Criterion, EvaluationCriteria
         from workflows.evaluation_criteria.refine import refine
 
@@ -379,90 +400,52 @@ class TestChatDecoratorTypeVarResolution(unittest.TestCase):
                 Criterion(name="quality", description="Quality level", weight=7.0),
             ],
         )
+        session = _CapturingSession(criteria)
 
-        # Capture what response_model the decorator passes to the orchestrator
-        captured_response_model = []
+        result = refine(initial_object=criteria, session=session)
 
-        original_init = AtomicWorkflow.__init__
-
-        def tracking_init(self, **kwargs):
-            config = kwargs.get("config")
-            captured_response_model.append(config.response_model if config else None)
-            return original_init(self, **kwargs)
-
-        with (
-            patch.object(AtomicWorkflow, "__init__", tracking_init),
-            patch.object(AtomicWorkflow, "_call_llm") as mock_call_llm,
-        ):
-            mock_call_llm.return_value = Success[EvaluationCriteria](intent=AgentIntent.SUCCESS, result=criteria)
-
-            mock_io = Mock()
-            mock_io.echo = Mock()
-            mock_io.prompt = Mock(return_value="looks good")
-
-            state = SessionLog()
-            tools = Session(io=mock_io, state=state, config=FakeConfig())
-
-            result = refine(initial_object=criteria, max_turns=3, session=tools)
-
-            self.assertIsInstance(result, EvaluationCriteria)
-
-        # The key assertion: response_model must be parameterized with the
-        # concrete type (EvaluationCriteria), not the unresolved TypeVar
-        self.assertEqual(
-            len(captured_response_model),
-            1,
-            "Expected exactly 1 orchestrator to be created",
-        )
-
-        response_model = captured_response_model[0]
+        self.assertIsInstance(result, EvaluationCriteria)
+        self.assertEqual(len(session.workflows), 1)
+        response_model = session.workflows[0].response_model
         self.assertIsNotNone(response_model, "response_model should be set")
-
-        # The decorator resolved the TypeVar: the concrete union, not the
-        # unresolved AgentResponse[ModelType].
-        self.assertEqual(response_model, AgentResponse[EvaluationCriteria])
+        self.assertEqual(response_model, EvaluationCriteria)
 
 
 class TestAutoParamInjection(unittest.TestCase):
-    """Tests for automatic parameter injection via _build_params_section."""
+    """Tests for automatic parameter injection via the Inputs section."""
 
-    def test_build_params_section_basic_params(self):
+    def test_inputs_section_basic_params(self):
         """Params without Annotated metadata show type, name, and value."""
-        from chat_workflow.prompt_builder import _build_params_section
+        from chat_workflow.stepprompt import StepPrompt
 
-        def sample(context: str = "", max_turns: int = 10):
+        def sample(context: str = "", audience: str = "family"):
             pass
 
-        section = _build_params_section(sample, {"context": "party", "max_turns": 5})
+        section = StepPrompt(sample, runtime_kwargs={"context": "party"}).inputs_section()
 
-        self.assertIn("## Parameters", section)
-        self.assertIn("`context` (str)", section)
+        self.assertIn("## Inputs", section)
+        self.assertIn("- context: str — provided", section)
         self.assertIn('"party"', section)
-        self.assertIn("`max_turns` (int)", section)
-        self.assertIn("5", section)
 
-    def test_build_params_section_with_annotated(self):
+    def test_inputs_section_with_annotated(self):
         """Annotated[T, 'desc'] descriptions appear in the output."""
         from typing import Annotated
 
-        from chat_workflow.prompt_builder import _build_params_section
+        from chat_workflow.stepprompt import StepPrompt
 
         def sample(
             context: Annotated[str, "The party theme"] = "",
-            max_turns: Annotated[int, "Turn limit"] = 10,
         ):
             pass
 
-        section = _build_params_section(sample, {"context": "birthday"})
+        section = StepPrompt(sample, runtime_kwargs={"context": "birthday"}).inputs_section()
 
         self.assertIn("The party theme", section)
-        self.assertIn("Turn limit", section)
-        self.assertIn("`context` (str)", section)
-        self.assertIn("`max_turns` (int)", section)
+        self.assertIn("- context: str — provided", section)
 
-    def test_build_params_section_excludes_internal(self):
+    def test_inputs_section_excludes_internal(self):
         """tools, io, state, debug are excluded from the section."""
-        from chat_workflow.prompt_builder import _build_params_section
+        from chat_workflow.stepprompt import StepPrompt
 
         def sample(
             context: str = "",
@@ -472,40 +455,27 @@ class TestAutoParamInjection(unittest.TestCase):
         ):
             pass
 
-        section = _build_params_section(sample, {"context": "test"})
+        section = StepPrompt(sample, runtime_kwargs={"context": "test"}).inputs_section()
 
         self.assertIn("context", section)
         self.assertNotIn("session", section)
         self.assertNotIn("debug", section)
 
-    def test_build_params_section_shows_default_when_no_runtime_value(self):
-        """When a param is not in kwargs, its default is shown instead."""
-        from chat_workflow.prompt_builder import _build_params_section
+    def test_inputs_section_shows_a_default_value(self):
+        """When a param is not in kwargs, its effective default is shown."""
+        from chat_workflow.stepprompt import StepPrompt
 
-        def sample(max_turns: int = 10):
+        def sample(context: str = "default"):
             pass
 
-        section = _build_params_section(sample, {})
+        section = StepPrompt(sample).inputs_section()
 
-        self.assertIn("Default: 10", section)
+        self.assertIn("- context: str — provided", section)
+        self.assertIn('"default"', section)
 
-    def test_chat_decorator_includes_params_section_in_system_prompt(self):
-        """The @chat decorator appends the params section to the system prompt."""
-        from unittest.mock import Mock, patch
-
-        from chat_workflow.atomic_workflow import (
-            AtomicWorkflow,
-        )
+    def test_chat_decorator_includes_inputs_section_in_the_prompt(self):
+        """The @chat decorator appends the Inputs section to the system prompt."""
         from workflows.evaluation_criteria import Criterion, EvaluationCriteria
-
-        captured_system_prompt = []
-
-        original_init = AtomicWorkflow.__init__
-
-        def tracking_init(self, **kwargs):
-            config = kwargs.get("config")
-            captured_system_prompt.append(config.system_prompt if config else "")
-            return original_init(self, **kwargs)
 
         valid_criteria = EvaluationCriteria(
             context="test",
@@ -514,51 +484,30 @@ class TestAutoParamInjection(unittest.TestCase):
                 Criterion(name="quality", description="Quality level", weight=7.0),
             ],
         )
+        session = _CapturingSession(valid_criteria)
 
-        with (
-            patch.object(AtomicWorkflow, "__init__", tracking_init),
-            patch.object(AtomicWorkflow, "_call_llm") as mock_call_llm,
-        ):
-            mock_call_llm.return_value = type(
-                "MockAction",
-                (),
-                {"intent": AgentIntent.SUCCESS, "message": None, "result": valid_criteria},
-            )()
+        result = EvaluationCriteria.generate_from_chat(context="birthday ideas", session=session)
 
-            mock_io = Mock()
-            mock_io.echo = Mock()
-            mock_io.prompt = Mock(return_value="test")
-            state = SessionLog()
-            tools = Session(io=mock_io, state=state, config=FakeConfig())
-
-            result = EvaluationCriteria.generate_from_chat(context="birthday ideas", max_turns=5, session=tools)
-
-            self.assertIsInstance(result, EvaluationCriteria)
-
-        self.assertEqual(len(captured_system_prompt), 1)
-        prompt = captured_system_prompt[0]
-
-        self.assertIn("## Parameters", prompt)
-        self.assertIn("`context` (str)", prompt)
-        self.assertIn("`max_turns` (int)", prompt)
-
+        self.assertIsInstance(result, EvaluationCriteria)
+        self.assertEqual(len(session.workflows), 1)
+        prompt = session.workflows[0]._conversation._prompt
+        self.assertIn("## Inputs", prompt)
+        self.assertIn("context: str", prompt)
         self.assertNotIn("session", prompt)
+
+    def test_a_step_docstring_replaces_the_default_prompt(self):
+        session = _CapturingSession(make_valid_criteria())
+
+        EvaluationCriteria.generate_from_chat(context="birthday ideas", session=session)
+
+        prompt = session.workflows[0]._conversation._prompt
+        self.assertIn("You are a helpful assistant guiding the user to create evaluation criteria", prompt)
+        self.assertNotIn("broadly suggest the output", prompt)
 
     def test_chat_decorator_preserves_inline_interpolation(self):
         """{initial_object.model_dump()} style interpolation still works."""
-        from unittest.mock import Mock, patch
-
-        from chat_workflow import AtomicWorkflow
         from workflows.evaluation_criteria import Criterion, EvaluationCriteria
-
-        captured_system_prompt = []
-
-        original_init = AtomicWorkflow.__init__
-
-        def tracking_init(self, **kwargs):
-            config = kwargs.get("config")
-            captured_system_prompt.append(config.system_prompt if config else "")
-            return original_init(self, **kwargs)
+        from workflows.evaluation_criteria.refine import refine
 
         criteria = EvaluationCriteria(
             context="test",
@@ -567,40 +516,17 @@ class TestAutoParamInjection(unittest.TestCase):
                 Criterion(name="quality", description="Quality", weight=7.0),
             ],
         )
+        session = _CapturingSession(criteria)
 
-        with (
-            patch.object(AtomicWorkflow, "__init__", tracking_init),
-            patch.object(AtomicWorkflow, "_call_llm") as mock_call_llm,
-        ):
-            mock_call_llm.return_value = type(
-                "MockAction",
-                (),
-                {"intent": AgentIntent.SUCCESS, "message": None, "result": criteria},
-            )()
+        result = refine(initial_object=criteria, session=session)
 
-            mock_io = Mock()
-            mock_io.echo = Mock()
-            mock_io.prompt = Mock(return_value="looks good")
-            state = SessionLog()
-            tools = Session(io=mock_io, state=state, config=FakeConfig())
-
-            from workflows.evaluation_criteria.refine import refine
-
-            result = refine(initial_object=criteria, max_turns=3, session=tools)
-
-            self.assertIsInstance(result, EvaluationCriteria)
-
-        self.assertEqual(len(captured_system_prompt), 1)
-        prompt = captured_system_prompt[0]
-
-        # Should contain inline interpolation result (model_dump output)
+        self.assertIsInstance(result, EvaluationCriteria)
+        self.assertEqual(len(session.workflows), 1)
+        prompt = session.workflows[0]._conversation._prompt
         self.assertIn("budget", prompt)
         self.assertIn("quality", prompt)
-
-        # Should ALSO contain the auto-injected params section
-        self.assertIn("## Parameters", prompt)
-        self.assertIn("`initial_object` (~ModelType)", prompt)
-        self.assertIn("`max_turns` (int)", prompt)
+        self.assertIn("## Inputs", prompt)
+        self.assertIn("initial_object: ModelType", prompt)
 
 
 class TestTheStepOnTheTranscript(unittest.TestCase):
@@ -616,7 +542,7 @@ class TestTheStepOnTheTranscript(unittest.TestCase):
                 {"intent": "success", "result": make_valid_criteria().model_dump()},
             ]
         )
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config(conversation=conversation))
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=conversation))
 
         first = orchestrator.process_turn("I need criteria")
         second = orchestrator.process_turn("About fifty pounds")
@@ -629,16 +555,20 @@ class TestTheStepOnTheTranscript(unittest.TestCase):
     def test_the_session_log_receives_the_transcript_and_usage(self):
         from tests.conftest import make_conversation
 
-        conversation = make_conversation([{"intent": "success", "result": make_valid_criteria().model_dump()}])
-        orchestrator = AtomicWorkflow(config=make_atomic_workflow_config(conversation=conversation))
-        mock_io = Mock()
-        mock_io.echo = Mock()
         state = SessionLog()
+        conversation = make_conversation(
+            [{"intent": "success", "result": make_valid_criteria().model_dump()}],
+            transcript=state.messages,
+            start=0,
+        )
+        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=conversation))
+        mock_io = Mock()
+        mock_io.display = Mock()
         session = Session(io=mock_io, state=state, config=FakeConfig())
 
-        session.run(workflow=orchestrator, first_user_input="hello")
+        session._run_step(workflow=orchestrator)
 
-        self.assertEqual(len(state.messages), 3)  # request, answer call, its return
+        self.assertEqual(len(state.messages), 3)  # request, answer call, return
         self.assertEqual(state.usage.requests, 1)
         self.assertEqual(state.turn_count, 1)
 

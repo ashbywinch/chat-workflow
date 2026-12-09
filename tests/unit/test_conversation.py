@@ -13,6 +13,7 @@ from typing import Any
 
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.messages import (
+    ModelRequest,
     ModelResponse,
     RetryFeedbackPart,
     RetryPromptPart,
@@ -22,7 +23,7 @@ from pydantic_ai.messages import (
     ToolReturnPart,
 )
 
-from chat_workflow import Conversation, FinalResponse, MaxRetriesExceededError, Success
+from chat_workflow import Conversation, MaxRetriesExceededError, Success
 from chat_workflow.models import AgentIntent
 from tests.conftest import make_conversation, make_valid_criteria
 from workflows.evaluation_criteria import EvaluationCriteria
@@ -122,9 +123,7 @@ class TestUnusableResponses(unittest.TestCase):
     def test_a_thinking_only_response_is_resent(self):
         from pydantic_ai.messages import ThinkingPart
 
-        conversation = make_conversation(
-            [ModelResponse(parts=[ThinkingPart("I am still weighing this")]), VALID]
-        )
+        conversation = make_conversation([ModelResponse(parts=[ThinkingPart("I am still weighing this")]), VALID])
 
         turn = conversation.send("hello")
 
@@ -133,9 +132,7 @@ class TestUnusableResponses(unittest.TestCase):
         self.assertIn("thinking only", turn.resends[0].cause)
 
     def test_a_token_limit_stop_with_no_output_is_resent(self):
-        conversation = make_conversation(
-            [ModelResponse(parts=[], finish_reason="length"), VALID]
-        )
+        conversation = make_conversation([ModelResponse(parts=[], finish_reason="length"), VALID])
 
         turn = conversation.send("hello")
 
@@ -147,8 +144,11 @@ class TestUnusableResponses(unittest.TestCase):
         correct, so the same request is sampled again — the output retry would
         only ask the model to fix a fragment it never finished."""
         truncated = ModelResponse(
-            parts=[TextPart('{"response": {"intent": "success", "result": {"crit',
-            )],
+            parts=[
+                TextPart(
+                    '{"response": {"intent": "success", "result": {"crit',
+                )
+            ],
             finish_reason="length",
         )
         conversation = make_conversation([truncated, VALID])
@@ -198,9 +198,7 @@ class TestUnusableResponses(unittest.TestCase):
         self.assertEqual(len(conversation.script.calls[0]), 1)
 
     def test_no_resends_can_be_configured(self):
-        conversation = make_conversation(
-            [ModelResponse(parts=[]), VALID], unusable_resends=0, output_retries=0
-        )
+        conversation = make_conversation([ModelResponse(parts=[]), VALID], unusable_resends=0, output_retries=0)
 
         with self.assertRaises(MaxRetriesExceededError):
             conversation.send("hello")
@@ -234,9 +232,7 @@ class TestRejectedOutput(unittest.TestCase):
         self.assertIn("criteria", rendered)
 
     def test_the_output_budget_is_bounded(self):
-        conversation = make_conversation(
-            [{"intent": "success", "result": None}], output_retries=1
-        )
+        conversation = make_conversation([{"intent": "success", "result": None}], output_retries=1)
 
         with self.assertRaises(MaxRetriesExceededError) as ctx:
             conversation.send("hello")
@@ -246,9 +242,7 @@ class TestRejectedOutput(unittest.TestCase):
 
     def test_zero_output_retries_fails_the_first_bad_answer(self):
         """A judgement eval treats the output as content: no correction turn."""
-        conversation = make_conversation(
-            [{"intent": "success", "result": None}], output_retries=0
-        )
+        conversation = make_conversation([{"intent": "success", "result": None}], output_retries=0)
 
         with self.assertRaises(MaxRetriesExceededError):
             conversation.send("hello")
@@ -395,7 +389,7 @@ class TestTheLastTurn(unittest.TestCase):
         with: the same answer that was accepted mid-conversation is rejected."""
         conversation = make_conversation(
             [{"intent": "continue", "message": "One more question?"}, VALID],
-            final_output_type=FinalResponse[EvaluationCriteria],
+            final_output_type=EvaluationCriteria,
         )
 
         turn = conversation.send("hello", final_turn=True)
@@ -404,9 +398,10 @@ class TestTheLastTurn(unittest.TestCase):
         self.assertEqual(len(conversation.script.calls), 2)
 
 
+
 class TestTheUserView(unittest.TestCase):
     def test_it_shows_the_question_not_the_answer_envelope(self):
-        from chat_workflow.transcript import render
+        from chat_workflow.transcript import TranscriptView, render
 
         conversation = make_conversation(
             [
@@ -417,7 +412,7 @@ class TestTheUserView(unittest.TestCase):
         conversation.send("I need criteria")
         conversation.send("About fifty pounds")
 
-        text = render(conversation.messages, audience="user")
+        text = render(conversation.messages, view=TranscriptView.DELIVERED)
 
         self.assertIn("What is the budget?", text)
         self.assertNotIn('"intent"', text)
@@ -478,11 +473,94 @@ class TestRequestSettings(unittest.TestCase):
         settings = conversation.model_settings()
 
         self.assertNotIn("temperature", settings)
+        self.assertNotIn("openai_reasoning_effort", settings)
         self.assertEqual(settings["max_retries"], 2)
 
-    def test_the_request_limit_bounds_one_turn(self):
-        conversation = make_conversation([VALID], max_requests=1)
+    def test_thinking_on_the_gateway_asks_for_medium_effort(self):
+        """A gateway route has no profile, so the portable switch needs the effort."""
+        conversation = make_conversation([VALID], thinking=True, provider="openai")
+
+        settings = conversation.model_settings()
+
+        self.assertTrue(settings["thinking"])
+        self.assertEqual(settings["openai_reasoning_effort"], "medium")
+
+    def test_a_non_gateway_provider_leaves_the_effort_to_its_profile(self):
+        conversation = make_conversation([VALID], thinking=True, provider="openrouter")
+
+        settings = conversation.model_settings()
+
+        self.assertTrue(settings["thinking"])
+        self.assertNotIn("openai_reasoning_effort", settings)
+
+
+class TestStepContext(unittest.TestCase):
+    def test_a_step_starts_with_its_own_history(self):
+        """An earlier step's turn is in the log, not in this step's history."""
+        from pydantic_ai.messages import ModelMessage, ModelResponse, TextPart
+
+        from chat_workflow.conversation import Transcript
+
+        transcript: list[ModelMessage] = [ModelResponse(parts=[TextPart("an earlier step")])]
+        history = Transcript([], transcript=transcript, start=len(transcript))
+
+        self.assertEqual(history.messages, [])
+
+        transcript.append(ModelResponse(parts=[TextPart("this step")]))
+
+        self.assertEqual(history.messages, [transcript[-1]])
+
+
+class TestOneTranscript(unittest.TestCase):
+    """A step writes to the session's transcript; there is no second copy."""
+
+    def test_a_step_writes_to_the_session_transcript(self):
+        shared: list[Any] = []
+        conversation = make_conversation([VALID], transcript=shared, start=0)
 
         conversation.send("hello")
 
-        self.assertEqual(len(conversation.script.calls), 1)
+        self.assertIs(conversation.transcript, shared)
+        self.assertGreater(len(shared), 0)
+        self.assertEqual(conversation.messages, shared)
+
+    def test_the_request_history_is_a_projection_plus_the_steps_turns(self):
+        prior = [
+            ModelRequest.user_text_prompt("earlier user"),
+            ModelResponse(parts=[TextPart("earlier assistant")]),
+        ]
+        shared = list(prior)
+        conversation = make_conversation([VALID], messages=prior, transcript=shared, start=len(shared))
+
+        self.assertEqual(conversation.messages, prior)
+
+        conversation.send("hello")
+
+        self.assertGreater(len(shared), len(prior))
+        self.assertEqual(conversation.messages[: len(prior)], prior)
+        self.assertEqual(
+            conversation.messages[len(prior) :],
+            shared[len(prior) :],
+        )
+
+
+class TestMalformedResponse(unittest.TestCase):
+    """A body that is not the promised JSON is a transport failure."""
+
+    def test_a_decode_failure_is_retryable(self):
+        from pydantic_ai.exceptions import ModelAPIError
+
+        from chat_workflow.conversation import _is_malformed_response
+
+        cause = json.JSONDecodeError("Expecting value", "", 0)
+        error = ModelAPIError(model_name="test", message="Failed to decode response as JSON: Expecting value")
+        error.__cause__ = cause
+
+        self.assertTrue(_is_malformed_response(error))
+
+    def test_another_api_error_is_not_retryable(self):
+        from pydantic_ai.exceptions import ModelAPIError
+
+        from chat_workflow.conversation import _is_malformed_response
+
+        self.assertFalse(_is_malformed_response(ModelAPIError(model_name="test", message="authentication failed")))

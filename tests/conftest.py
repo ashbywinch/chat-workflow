@@ -13,11 +13,10 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 from chat_workflow import (
-    AgentResponse,
-    AtomicWorkflowConfig,
-    AtomicWorkflowFailedError,
     Conversation,
     TurnResult,
+    WorkflowStepConfig,
+    WorkflowStepFailedError,
 )
 from workflows.evaluation_criteria import Criterion, EvaluationCriteria
 
@@ -75,6 +74,8 @@ class FakeConfig:
     request_timeout_seconds = 30
     debug = False
     extra_headers: dict[str, str] = {}
+    temperature: float | None = None
+    model_client: Any = None
 
 
 def make_valid_criteria() -> EvaluationCriteria:
@@ -89,40 +90,51 @@ def make_valid_criteria() -> EvaluationCriteria:
 
 
 def _success(action) -> TurnResult:
-    """The success callback: a success turn always carries a result."""
+    """The success callback: a success turn carries its result, not a message."""
     if action.result is None:
-        raise AtomicWorkflowFailedError("SUCCESS intent returned no result")
+        raise WorkflowStepFailedError("SUCCESS intent returned no result")
     return TurnResult[EvaluationCriteria].success(action.result)
 
 
-def make_atomic_workflow_config(
+def make_workflow_step_config(
     response_model_override: type | None = None,
-    max_turns: int = 10,
+    max_turns: int | None = 10,
     **overrides: Any,
-) -> AtomicWorkflowConfig:
-    """Create a standard AtomicWorkflowConfig for testing."""
+) -> WorkflowStepConfig:
+    """Create a standard WorkflowStepConfig for testing."""
     kwargs = dict(
-        system_prompt="Test prompt",
-        response_model=response_model_override or AgentResponse[EvaluationCriteria],
+        prompt="Test prompt",
+        response_model=response_model_override or EvaluationCriteria,
         max_turns=max_turns,
-        on_continue=lambda action: TurnResult[EvaluationCriteria].continuing(action.message or ""),
+        on_continue=lambda action: TurnResult[EvaluationCriteria].continuing(action.text),
         on_success=_success,
-        on_failure=lambda action: AtomicWorkflowFailedError(action.message or "No reason given"),
+        on_failure=lambda action: WorkflowStepFailedError(action.message or "No reason given"),
     )
     kwargs.update(overrides)
-    return AtomicWorkflowConfig(**kwargs)
+    return WorkflowStepConfig(**kwargs)
 
 
 def text_response(payload: Any) -> ModelResponse:
-    """A model response that calls the ``answer`` tool with *payload*.
+    """A model response that calls the output tool for *payload*'s intent.
 
     The answer travels as a tool call: the endpoints behind this model enforce
-    a tool's schema and ignore ``response_format``. The schema wraps the
-    intents' union in an object under ``response``, so the arguments do too.
+    a tool's schema and ignore ``response_format``. Each intent is its own
+    output tool, so the success tool's arguments have no message field to fill.
     """
-    if isinstance(payload, dict) and "response" not in payload:
-        payload = {"response": payload}
-    return ModelResponse(parts=[ToolCallPart("answer", payload)])
+    if isinstance(payload, str):
+        return ModelResponse(parts=[ToolCallPart("continue", payload)])
+    response = payload
+    intent = response.get("intent", "continue") if isinstance(response, dict) else "continue"
+    if intent == "success":
+        response.pop("message", None)
+        response.pop("question", None)
+    if intent == "continue" and "question" not in response:
+        # Older scripted payloads put the question in `message`; the wire
+        # shape now carries it in `question`.
+        response["question"] = response.get("message", "")
+        response["message"] = ""
+    name = intent if intent in ("continue", "success", "failure") else "continue"
+    return ModelResponse(parts=[ToolCallPart(name, response)])
 
 
 class ScriptedModel:
@@ -155,14 +167,16 @@ def make_conversation(
     responses: list[Any],
     *,
     output_type: type | None = None,
+    final_output_type: type | None = None,
     **overrides: Any,
 ) -> Any:
     """A Conversation on a scripted model: no network, no provider."""
     script = ScriptedModel(responses)
     conversation = Conversation(
         model="scripted-model",
-        instructions="Test instructions",
-        output_type=output_type or AgentResponse[EvaluationCriteria],
+        prompt="Test instructions",
+        output_type=output_type or EvaluationCriteria,
+        final_output_type=final_output_type or EvaluationCriteria,
         model_client=FunctionModel(script),
         **overrides,
     )

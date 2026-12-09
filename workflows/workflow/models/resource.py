@@ -1,0 +1,88 @@
+# ruff: noqa: E501 — LLM prompt docstrings contain long example dialogue lines
+from __future__ import annotations
+
+from typing import Annotated, ClassVar
+
+from pydantic import Field
+
+from chat_workflow import workflow_step
+from chat_workflow.annotations import UserLabel
+from chat_workflow.mixins import LLMValidated
+
+from ..conversation_rules import NO_EXECUTOR_MODE
+from .deliverable import Deliverable
+from .process_definition import ProcessDefinition
+
+
+class Resource(LLMValidated):
+    """A document or piece of information the person already has that the work
+    consumes or transforms — the material they hand you, not a person, a
+    meeting, a format, or the thing they make.
+    """
+
+    _validation_rules: ClassVar[list[str]] = [
+        "Where it comes from names a person or group of people, a system, a "
+        "document, or a place; what it looks like is described separately. A "
+        "person or group is a valid origin (for example 'The organizer' with "
+        "'meeting agenda'). If the thing is itself the material (for example "
+        "handwritten notes), what it looks like must describe the same kind of "
+        "material, not a contradictory one such as a database. A list the user "
+        "keeps only in their head ('mental list', 'in my head') is a valid "
+        "form when that is where they keep it.",
+        "A thing must not depend on itself.",
+        "A document or piece of information they already have is an input the "
+        "work consumes or transforms, never the deliverable the work produces, "
+        "the people it is for, or the deliverable's format. If the thing is the "
+        "result the work creates — the plan, the report, the minutes, the "
+        "invoice — it is the deliverable, not an input. A list of steps or a "
+        "method is not something they already have either.",
+    ]
+
+    source: Annotated[
+        str,
+        UserLabel(phrase="where it comes from", aliases="source"),
+    ] = Field(..., description="Where it comes from (a person, system, document, or place)", min_length=1)
+    format: Annotated[
+        str,
+        UserLabel(phrase="what it is", aliases="format"),
+    ] = Field(
+        ...,
+        description=(
+            "The material itself, in the user's words (e.g. 'the agenda', "
+            "'the attendee list', 'handwritten notes', 'a recording'), not "
+            "just a medium like 'a document' and not the action used to "
+            "gather it"
+        ),
+        min_length=1,
+    )
+    dependencies: Annotated[
+        list[str],
+        UserLabel(phrase="what it needs first", aliases="dependencies"),
+    ] = Field(
+        default_factory=list,
+        description="Other things it needs first",
+    )
+
+    @workflow_step(conversation_validation_rules=[NO_EXECUTOR_MODE])
+    @classmethod
+    def generate_from_chat(
+        cls,
+        deliverables: list[Deliverable],
+        analysis: Annotated[
+            ProcessDefinition | None,
+            "What the person has already told you about how their work happens",
+        ] = None,
+    ) -> Annotated[list[Resource], Field(min_length=1)]:
+        """Help the person name the material they already have.
+
+        The conversation has already opened; do not greet again. Say in one
+        sentence what you are doing: finding the material they already have for
+        the thing they make. Suggest one material at a time and let them confirm
+        or correct it before you suggest the next. If they ask what you are
+        doing or push back on a word, answer in one plain sentence and return to
+        the material. If there is no process description, suggest the usual
+        material anyway; never fail for that. Use the schema's fields to shape
+        each suggestion; do not read the field names back. When the list is
+        complete, return it; the framework shows it.
+        """
+        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
