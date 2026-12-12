@@ -31,7 +31,7 @@ from chat_workflow.transcript import (
     render_session_tree,
 )
 from chat_workflow.turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
-from tests.evalstats import record_eval_tokens
+from tests.evalstats import record_eval_judge_tokens, record_eval_tokens
 
 _DEFAULT_TRANSCRIPT_DIR = Path(__file__).parent.parent.parent / "test-results" / "transcripts"
 
@@ -334,7 +334,9 @@ def llm_judge(
         temperature=0.0,
         extra_headers=config.extra_headers,
     )
-    return conversation.ask(f"Rules to evaluate:\n{rules_text}\n\nExecution trace:\n{transcript}")
+    result = conversation.ask(f"Rules to evaluate:\n{rules_text}\n\nExecution trace:\n{transcript}")
+    record_eval_judge_tokens(conversation.last_usage.total_tokens)
+    return result
 
 
 def _jsonable(value: Any) -> Any:
@@ -367,6 +369,13 @@ def format_transcript(
 def _has_conversation(session: Session) -> bool:
     """True when the session contains at least one user or assistant turn."""
     return any(kind in ("user", "assistant") for item in session.walk() for kind, _ in entries(item.state.messages))
+
+
+def record_detached_judge_tokens(session: Session) -> None:
+    """Add the rule judges' usage in this session tree to the eval report."""
+    record_eval_judge_tokens(
+        sum(detached.usage.total_tokens for item in session.walk() for detached in item.state.detached)
+    )
 
 
 def save_success_transcript(
@@ -715,6 +724,7 @@ def run_multi_turn_eval(
             raise
     finally:
         record_eval_tokens(getattr(session.state.usage, "total_tokens", 0))
+        record_detached_judge_tokens(session)
 
     if result is None:
         with capture_on_failure(

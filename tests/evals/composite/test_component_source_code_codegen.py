@@ -26,6 +26,7 @@ from tests.evals.helpers import (
     capture_on_failure,
     make_config,
     make_tools,
+    record_detached_judge_tokens,
     run_multi_turn_eval,
 )
 from tests.evalstats import record_eval_tokens
@@ -133,6 +134,7 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
                 )
             finally:
                 record_eval_tokens(getattr(session.state.usage, "total_tokens", 0))
+                record_detached_judge_tokens(session)
 
         self.assertIsInstance(generated, ComponentSourceCode)
         self.assertGreater(len(generated.code), 0)

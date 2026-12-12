@@ -32,6 +32,7 @@ class TestWorkflowPipelineEval(unittest.TestCase):
             llm_judge,
             make_config,
             make_tools,
+            record_detached_judge_tokens,
             save_success_transcript,
         )
         from tests.evals.personas import MEETING_MINUTES_PERSONA
@@ -89,6 +90,7 @@ class TestWorkflowPipelineEval(unittest.TestCase):
                 )
             finally:
                 record_eval_tokens(getattr(session.state.usage, "total_tokens", 0))
+                record_detached_judge_tokens(session)
 
             # Verify result type
             self.assertIsInstance(result, WorkflowSpec)

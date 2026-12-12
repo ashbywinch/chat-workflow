@@ -54,7 +54,7 @@ def timeout(seconds: int):
             old_handler = signal.signal(signal.SIGALRM, handler)
             signal.alarm(seconds)
             started = time.monotonic()
-            token = begin_eval()
+            tokens = begin_eval()
             skipped = False
 
             try:
@@ -73,7 +73,7 @@ def timeout(seconds: int):
                             duration_s=time.monotonic() - started,
                         )
                 finally:
-                    end_eval(token)
+                    end_eval(tokens)
 
         return wrapper
 

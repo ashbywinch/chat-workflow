@@ -39,7 +39,7 @@ from pydantic_ai.messages import ModelMessage, ModelRequest, SystemPromptPart, U
 from pydantic_ai.models import Model
 from pydantic_ai.output import ToolOutput
 from pydantic_ai.settings import ModelSettings
-from pydantic_ai.usage import UsageLimits
+from pydantic_ai.usage import RunUsage, UsageLimits
 
 from ..exceptions import InvalidResponseError, MaxRetriesExceededError
 from ..models import Continue, Failure, FrameworkMessage, Success
@@ -143,6 +143,9 @@ class Conversation(Generic[T]):
         self._tools: tuple = tuple(self._failed_as_result(tool) for tool in tools)
         self._deps: Any = deps
         self._provider_log: ProviderLog = ProviderLog()
+        # The usage of the last completed turn; ask() exposes it so a caller
+        # that judges outside a session can still account for the call.
+        self._last_usage: RunUsage = RunUsage()
         # The messages of a run that failed; send() records them, so the log
         # keeps the model's reasoning and tool traffic when a run gives up.
         self._failed_messages: list[ModelMessage] = []
@@ -167,6 +170,11 @@ class Conversation(Generic[T]):
     def prompt(self) -> str:
         """The step's system prompt, exactly as sent."""
         return self._prompt
+
+    @property
+    def last_usage(self) -> RunUsage:
+        """The usage of the last completed turn."""
+        return self._last_usage
 
     @messages.setter
     def messages(self, value: Sequence[ModelMessage]) -> None:
@@ -282,6 +290,7 @@ class Conversation(Generic[T]):
             resends=tuple(resender.resends),
         )
         self._history.append(turn.messages)
+        self._last_usage = turn.usage
         return turn
 
     def ask(self, prompt: str | None = None) -> T:

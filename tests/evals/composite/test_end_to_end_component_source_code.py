@@ -22,6 +22,7 @@ from tests.evals.helpers import (
     capture_on_failure,
     make_config,
     make_tools,
+    record_detached_judge_tokens,
     run_multi_turn_eval,
 )
 from tests.evalstats import record_eval_tokens
@@ -91,6 +92,7 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
                     )
                 finally:
                     record_eval_tokens(getattr(design_session.state.usage, "total_tokens", 0))
+                    record_detached_judge_tokens(design_session)
 
             # Verify the Component record
             self.assertIsInstance(component, Component)

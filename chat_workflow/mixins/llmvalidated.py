@@ -269,4 +269,5 @@ class LLMValidated(Renderable):
         if record is not None:
             record.result = verdicts
             record.duration_s = time.monotonic() - started
+            record.usage = conversation.last_usage
         return verdicts

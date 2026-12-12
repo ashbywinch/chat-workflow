@@ -225,8 +225,9 @@ Each worker writes `test-results/eval-report-<pid>.txt`, so parallel workers
 never share a file; `scripts/run_with_timeout.py` merges them for the summary,
 and `scripts/eval_report.py` accepts either one file or the `test-results`
 directory. The `@timeout` decorator writes one line per test with its duration;
-`run_multi_turn_eval` records the session's token usage. A test that creates
-its own model calls outside the harness reports time with zero tokens.
+`run_multi_turn_eval` records the session's agent tokens, the rule judges'
+detached usage, and the eval judge's usage. A test that creates its own model
+calls outside those paths reports time without tokens.
 
 `make evals-parallel` runs the same tests through `unittest-parallel` with one
 fresh process per test (`--level test --disable-process-pooling`). It stays

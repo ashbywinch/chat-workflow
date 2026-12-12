@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic_ai.messages import ModelMessage
+from pydantic_ai.usage import RunUsage
 
 __all__ = ["DetachedConversation"]
 
@@ -26,3 +27,4 @@ class DetachedConversation:
     result: Any = None
     error: str | None = None
     duration_s: float | None = None
+    usage: RunUsage = field(default_factory=RunUsage)
