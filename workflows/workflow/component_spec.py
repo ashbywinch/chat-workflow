@@ -12,7 +12,7 @@ from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
 
-from .conversation_rules import SELF_ONLY_ROLE
+from .conversation_rules import ANALYSIS_IS_ESTABLISHED, SELF_ONLY_ROLE
 
 # Activity nouns the model reaches for when it should name the artifact.
 # A deterministic guard: the LLM judge handles the general case, but these
@@ -355,7 +355,7 @@ class ComponentSpec(LLMValidated):
             )
         return self
 
-    @atomic_workflow_step(conversation_validation_rules=[SELF_ONLY_ROLE])
+    @atomic_workflow_step(conversation_validation_rules=[SELF_ONLY_ROLE, ANALYSIS_IS_ESTABLISHED])
     @classmethod
     def generate_from_chat(
         cls,

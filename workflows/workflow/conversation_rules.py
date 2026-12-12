@@ -10,6 +10,7 @@ from chat_workflow.models import ConversationCriterion
 
 __all__ = [
     "SELF_ONLY_ROLE",
+    "ANALYSIS_IS_ESTABLISHED",
     "CONFIRM_THE_DRAFT",
     "NO_EXECUTOR_MODE",
     "GAP_ONE_POSSIBILITY",
@@ -24,6 +25,16 @@ SELF_ONLY_ROLE = ConversationCriterion(
         "when there is no role name. The marker makes it the user, not a separate person. The "
         "assistant does not propose or keep a bare job title for the user, even if a gap seems to "
         "need one."
+    ),
+)
+
+ANALYSIS_IS_ESTABLISHED = ConversationCriterion(
+    label="Treats the analysis as established",
+    description=(
+        "The analysis — its steps, participants and orchestrating role — is an established "
+        "input from an earlier step. The assistant does not ask the user to confirm it; it uses "
+        "those facts and asks only about the component's artifact, scope, owner, inputs and "
+        "output."
     ),
 )
 
@@ -60,6 +71,7 @@ GAP_ONE_POSSIBILITY = ConversationCriterion(
 # ``conversation_validation_rules`` adds to this floor, in this order.
 DEFAULT_RULES: list[ConversationCriterion] = [
     SELF_ONLY_ROLE,
+    ANALYSIS_IS_ESTABLISHED,
     CONFIRM_THE_DRAFT,
     NO_EXECUTOR_MODE,
     GAP_ONE_POSSIBILITY,
