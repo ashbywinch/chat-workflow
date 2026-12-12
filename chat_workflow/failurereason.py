@@ -26,7 +26,7 @@ class FailureReason(LLMValidated):
     message: str = Field(min_length=1)
 
     @classmethod
-    def validate(cls, output: Any) -> Any:
+    def validate_output(cls, output: Any) -> Any:
         """Judge a failure's reason; retry the output when it is not one."""
         if isinstance(output, Failure):
             try:

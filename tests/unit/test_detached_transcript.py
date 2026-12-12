@@ -6,10 +6,8 @@ steps — but a judge failure must leave the request, its reasoning and the
 failure in the run's record.
 """
 
-import os
 import unittest
 from typing import Any, ClassVar, override
-from unittest.mock import patch
 
 from pydantic_ai.messages import ModelRequest, ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
@@ -20,7 +18,7 @@ from chat_workflow.mixins import LLMValidated
 from chat_workflow.session import Session, UserIO
 from chat_workflow.transcript import TranscriptView, entries, render, render_record, render_session_tree
 from tests.conftest import FakeConfig, ScriptedModel
-from tests.evals.helpers import _session_transcripts
+from tests.evals.helpers import session_transcripts
 
 _RULE = "The name is not empty"
 
@@ -29,6 +27,8 @@ class _Judged(LLMValidated):
     name: str
 
     _validation_rules: ClassVar[list[str]] = [_RULE]
+    # The unit suite disables the judge; this test supplies a scripted one.
+    _skip_llm_validation: ClassVar[bool] = False
 
 
 @atomic_workflow_step
@@ -65,13 +65,6 @@ def _pass() -> dict[str, str]:
 
 class TestJudgeTranscript(unittest.TestCase):
     """A judge run is beside the transcript, and its failure stays readable."""
-
-    @override
-    def setUp(self) -> None:
-        # The unit suite skips the real judge; this file supplies a scripted one.
-        env = patch.dict(os.environ, {"CHAT_WORKFLOW_SKIP_LLM_VALIDATION": "0"})
-        env.start()
-        self.addCleanup(env.stop)
 
     def test_the_judge_run_is_recorded_and_not_replayed(self):
         log = SessionLog()
@@ -172,7 +165,7 @@ class TestJudgeTranscript(unittest.TestCase):
         record.duration_s = 311.0
         session = Session(io=_IO(), state=log)
 
-        sessions = _session_transcripts(session)
+        sessions = session_transcripts(session)
         self.assertEqual(len(sessions), 2)
         self.assertTrue(sessions[1]["detached"])
         self.assertEqual(sessions[1]["title"], "rule judge: _Judged")

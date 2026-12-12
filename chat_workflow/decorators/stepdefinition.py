@@ -196,7 +196,7 @@ class StepDefinition:
             deps=call.deps,
             output_validator=file_step.validator if file_step else None,
             question_validator=getattr(session.config, "question_validator", None),
-            failure_validator=FailureReason.validate,
+            failure_validator=FailureReason.validate_output,
             budget=budget,
             file_mode=(self.file_output is not None and self.file_output.transport != "structured"),
         )

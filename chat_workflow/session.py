@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic_ai.messages import ModelMessage, ModelRequest, ModelResponse, TextPart
 
+from .config import Config
 from .models import Confirmation, TurnResult
 from .session_log import SessionLog
 from .turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
@@ -147,7 +148,7 @@ class Session:
         if self.budget is None:
             self.budget = TurnBudget(DEFAULT_SESSION_MAX_TURNS)
         self.active = True
-        with SessionLog.use(self.state):
+        with Config.use(self.config), SessionLog.use(self.state):
             try:
                 result = step(session=self)
                 self.state.final_result = result

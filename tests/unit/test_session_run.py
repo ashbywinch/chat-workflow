@@ -9,7 +9,7 @@ from typing import Any, cast, override
 
 from pydantic_ai.usage import RunUsage
 
-from chat_workflow import Session, SessionLog
+from chat_workflow import Config, Session, SessionLog
 from chat_workflow.exceptions import MaxRetriesExceededError
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import entries
@@ -87,6 +87,20 @@ class TestRecursiveSession(unittest.TestCase):
 
         self.assertEqual(len(session.state.messages), 1)
         self.assertTrue(any("Hi there!" in echo for echo in io.echoes))
+
+    def test_run_makes_the_session_config_current_for_composite_work(self):
+        """A judged model assembled between steps sees the caller's config."""
+        config = FakeConfig()
+        session = Session(io=_IO(), state=SessionLog(), config=config)
+        seen: list[Any] = []
+
+        def step(*, session: Session) -> str:
+            seen.append(Config.current())
+            return "done"
+
+        session.run(step)
+
+        self.assertEqual(seen, [config])
 
 
 class TestCompletion(unittest.TestCase):

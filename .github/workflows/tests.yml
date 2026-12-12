@@ -103,5 +103,5 @@ jobs:
           name: eval-results
           path: |
             test-results/transcripts/
-            test-results/eval-report.txt
+            test-results/eval-report*.txt
           if-no-files-found: ignore

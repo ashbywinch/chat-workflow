@@ -3,12 +3,10 @@
 # lucidlint: ignore-file fakefs the file artifact is the code under test; it writes a real file
 
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from typing import ClassVar, override
-from unittest.mock import patch
 
 from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.messages import BinaryImage
@@ -50,6 +48,8 @@ class _JudgedNote(TextFileArtifact):
     extension = ".txt"
     media_type = "text/plain"
     _validation_rules: ClassVar[list[str]] = ["The note contains a greeting"]
+    # The unit suite disables the judge; this test supplies its own transport.
+    _skip_llm_validation: ClassVar[bool] = False
     judged: ClassVar[list[tuple[str, list[str]]]] = []
 
     @classmethod
@@ -116,10 +116,7 @@ class TestTextFileArtifact(unittest.TestCase):
     def test_a_file_uses_the_same_rule_judge_as_an_object(self):
         """The judge transport and payload are the object path's, not a copy."""
         _JudgedNote.judged = []
-        with (
-            patch.dict(os.environ, {"CHAT_WORKFLOW_SKIP_LLM_VALIDATION": "0"}),
-            tempfile.TemporaryDirectory() as tmp,
-        ):
+        with tempfile.TemporaryDirectory() as tmp:
             _JudgedNote.write("hello", path=Path(tmp) / "note.txt")
 
         self.assertEqual(len(_JudgedNote.judged), 1)

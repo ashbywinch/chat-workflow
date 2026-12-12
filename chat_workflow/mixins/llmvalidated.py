@@ -41,9 +41,10 @@ class LLMValidated(Renderable):
     _validation_rules: ClassVar[list[str]] = []
     _validation_rules_heading: ClassVar[str] = "Object validation rules"
 
-    # True → validate_llm_rules returns early (no LLM call).
-    # Set to ``False`` on a model class to exercise real LLM validation.
-    _skip_llm_validation: ClassVar[bool] = False
+    # True → validate_llm_rules returns early (no LLM call). False → force the
+    # real judge even when the unit-suite environment disables it. None → use
+    # the environment default.
+    _skip_llm_validation: ClassVar[bool | None] = None
 
     # The digest of the exact content the verdicts judged. Nesting an
     # unchanged instance in an assembly (a design spec, a workflow record)
@@ -156,9 +157,11 @@ class LLMValidated(Renderable):
         Raises :class:`ValidationError` (from ``chat_workflow.exceptions``) on
         any violation.
 
-        Unit tests turn the judge off explicitly with `_skip_llm_validation`
-        or `CHAT_WORKFLOW_SKIP_LLM_VALIDATION=1`. Otherwise an unavailable
-        judge is an error: a model with rules is never silently unvalidated.
+        Unit tests turn the judge off with `_skip_llm_validation = True` or
+        `CHAT_WORKFLOW_SKIP_LLM_VALIDATION=1`; a model class that sets
+        `_skip_llm_validation = False` opts back in even under that environment
+        variable. Otherwise an unavailable judge is an error: a model with rules
+        is never silently unvalidated.
         """
         # Deterministic first: cheap, precise, and no judge tokens wasted on
         # an object that is structurally invalid.
@@ -172,7 +175,9 @@ class LLMValidated(Renderable):
         if self._validated_digest == digest:
             return self
 
-        if self._skip_llm_validation or os.getenv("CHAT_WORKFLOW_SKIP_LLM_VALIDATION") == "1":
+        if self._skip_llm_validation is True:
+            return self
+        if self._skip_llm_validation is None and os.getenv("CHAT_WORKFLOW_SKIP_LLM_VALIDATION") == "1":
             return self
 
         verdicts = self._judge_rules(self._judge_payload(), rules)

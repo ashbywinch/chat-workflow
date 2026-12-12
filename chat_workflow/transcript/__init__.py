@@ -24,7 +24,7 @@ from .conversationmessages import conversation_messages
 from .dump import dump
 from .entries import entries
 from .load import load
-from .recordview import render_record
+from .recordview import StoredDetachedConversation, render_record
 from .render import render
 from .rendercalltrace import render_call_trace
 from .renderdetached import render_detached
@@ -35,6 +35,7 @@ from .transcriptview import TranscriptView
 
 __all__ = [
     "AnswerEnvelope",
+    "StoredDetachedConversation",
     "TranscriptEntry",
     "TranscriptView",
     "conversation_messages",

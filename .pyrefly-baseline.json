@@ -13,30 +13,6 @@
    "severity": "error"
   },
   {
-   "line": 29,
-   "column": 9,
-   "stop_line": 29,
-   "stop_column": 17,
-   "path": "chat_workflow/failurereason.py",
-   "code": -2,
-   "name": "bad-override-param-name",
-   "description": "Class member `FailureReason.validate` overrides parent class `LLMValidated` in an inconsistent manner\n  Got parameter name `output`, expected `value`",
-   "concise_description": "Class member `FailureReason.validate` overrides parent class `LLMValidated` in an inconsistent manner",
-   "severity": "error"
-  },
-  {
-   "line": 29,
-   "column": 9,
-   "stop_line": 29,
-   "stop_column": 17,
-   "path": "chat_workflow/failurereason.py",
-   "code": -2,
-   "name": "missing-override-decorator",
-   "description": "Class member `FailureReason.validate` overrides a member in a parent class but is missing an `@override` decorator",
-   "concise_description": "Class member `FailureReason.validate` overrides a member in a parent class but is missing an `@override` decorator",
-   "severity": "error"
-  },
-  {
    "line": 52,
    "column": 9,
    "stop_line": 52,
@@ -322,30 +298,6 @@
    "name": "bad-override-mutable-attribute",
    "description": "Class member `TaskEntity._validation_rules` overrides parent class `InteractiveEntity` in an inconsistent manner\n  `TaskEntity._validation_rules` has type `str`, which is not consistent with `list[str] | str` in `InteractiveEntity._validation_rules` (the type of read-write attributes cannot be changed)",
    "concise_description": "Class member `TaskEntity._validation_rules` overrides parent class `InteractiveEntity` in an inconsistent manner",
-   "severity": "error"
-  },
-  {
-   "line": 51,
-   "column": 9,
-   "stop_line": 51,
-   "stop_column": 14,
-   "path": "tests/unit/test_models.py",
-   "code": -2,
-   "name": "missing-override-decorator",
-   "description": "Class member `TestEvaluationCriteriaModel.setUp` overrides a member in a parent class but is missing an `@override` decorator",
-   "concise_description": "Class member `TestEvaluationCriteriaModel.setUp` overrides a member in a parent class but is missing an `@override` decorator",
-   "severity": "error"
-  },
-  {
-   "line": 248,
-   "column": 9,
-   "stop_line": 248,
-   "stop_column": 14,
-   "path": "tests/unit/test_models.py",
-   "code": -2,
-   "name": "missing-override-decorator",
-   "description": "Class member `TestTurnResultModel.setUp` overrides a member in a parent class but is missing an `@override` decorator",
-   "concise_description": "Class member `TestTurnResultModel.setUp` overrides a member in a parent class but is missing an `@override` decorator",
    "severity": "error"
   },
   {

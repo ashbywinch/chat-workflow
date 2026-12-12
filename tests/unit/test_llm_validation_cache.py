@@ -5,10 +5,8 @@ instance must not be judged twice, and a copy whose field changed must be
 judged again — trust belongs to the data, not to the object that carried it.
 """
 
-import os
 import unittest
 from typing import ClassVar, Self, override
-from unittest.mock import patch
 
 from pydantic import BaseModel, model_validator
 
@@ -21,6 +19,8 @@ class _Judged(LLMValidated):
     name: str
 
     _validation_rules: ClassVar[list[str]] = [_RULE]
+    # The unit suite disables the judge; this test supplies its own transport.
+    _skip_llm_validation: ClassVar[bool] = False
 
     # The judge is injected by overriding the transport: no network, and the
     # cache is exercised exactly as production would exercise it.
@@ -59,10 +59,6 @@ class TestValidationCache(unittest.TestCase):
     def setUp(self) -> None:
         _Judged.runs = 0
         _Judged.judged = []
-        # The unit suite turns the real judge off; this test supplies its own.
-        env = patch.dict(os.environ, {"CHAT_WORKFLOW_SKIP_LLM_VALIDATION": "0"})
-        env.start()
-        self.addCleanup(env.stop)
 
     def test_nesting_an_unchanged_instance_does_not_judge_it_again(self):
         item = _Judged(name="a")

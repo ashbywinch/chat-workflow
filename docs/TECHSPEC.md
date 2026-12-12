@@ -52,7 +52,9 @@ layering change updates the test in the same commit.
 |---|---|---|
 | `Config` | `chat_workflow/config.py` | Reads `config.json`; resolves provider/model/api key env/api base |
 | `Session` | `chat_workflow/session.py` | One conversation: IO, its own PydanticAI transcript, config, its turn budget, optional parent/children, `active`; `run(step)` runs a step under the budget and active flag; `spawn` creates a clean child that shares the budget |
-| `SessionLog` | `chat_workflow/session_log/` | The run's record: the message list, the `StepCall` tree (every atomic and composite call with its inputs, output and children), and the message slice each atomic call owns. The depth-0 call's output is `final_result` |
+| `SessionLog` | `chat_workflow/session_log/` | The run's record: the message list, the `StepCall` tree (every atomic and composite call with its inputs, output and children), the message slice each atomic call owns, and the detached conversations made beside it. The depth-0 call's output is `final_result` |
+| `DetachedConversation` | `chat_workflow/session_log/detachedconversation.py` | A conversation made beside a session's transcript — the rule judge: its own message list, result, error and duration; audit-only, never replayed into the session's turns |
+| `FailureReason` | `chat_workflow/failurereason.py` | The judged rule for a failure response's message; an unpersuasive reason is a retry |
 | `WorkflowStep` | `chat_workflow/workflow_step.py` | One turn loop over a `Conversation`: intent, the session turn budget, the last-turn shape |
 | `Conversation` | `chat_workflow/conversation/` | The one model call: transcript, answer tool, transport/unusable/output budgets |
 | `CompositeWorkflowStep` | `chat_workflow/decorators/` | Calls atomic and composite children with the same `Session` |

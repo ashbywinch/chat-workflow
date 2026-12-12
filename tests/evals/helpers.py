@@ -23,6 +23,7 @@ from chat_workflow import (
 from chat_workflow.confirmation import ConfirmationContext
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import (
+    StoredDetachedConversation,
     TranscriptView,
     dump,
     entries,
@@ -397,7 +398,7 @@ class RunRecord:
     test: str
     status: str
     events: list[dict[str, Any]]
-    sessions: list[dict[str, Any]] | None = None
+    sessions: list[dict[str, Any] | StoredDetachedConversation] | None = None
     result: Any = None
     judge: dict[str, Any] | None = None
     error: str | None = None
@@ -493,14 +494,14 @@ def _session_events(session: Session) -> list[dict[str, Any]]:
     return events
 
 
-def _session_transcripts(session: Session) -> list[dict[str, Any]]:
+def session_transcripts(session: Session) -> list[dict[str, Any] | StoredDetachedConversation]:
     """The one transcript, per session, in the stored message form.
 
     A detached conversation — the rule judge — is stored after its session as
     its own entry, with the label and failure that make a judge timeout
     diagnosable. It is never merged into the session's messages.
     """
-    sessions: list[dict[str, Any]] = []
+    sessions: list[dict[str, Any] | StoredDetachedConversation] = []
     for item in session.walk():
         sessions.append(
             {
@@ -514,17 +515,16 @@ def _session_transcripts(session: Session) -> list[dict[str, Any]]:
             }
         )
         for detached in item.state.detached:
-            sessions.append(
-                {
-                    "title": detached.label,
-                    "messages": json.loads(dump(detached.messages)),
-                    "segments": [],
-                    "result": _jsonable(detached.result),
-                    "detached": True,
-                    "error": detached.error,
-                    "duration_s": detached.duration_s,
-                }
-            )
+            detached_entry: StoredDetachedConversation = {
+                "title": detached.label,
+                "messages": json.loads(dump(detached.messages)),
+                "segments": [],
+                "result": _jsonable(detached.result),
+                "detached": True,
+                "error": detached.error,
+                "duration_s": detached.duration_s,
+            }
+            sessions.append(detached_entry)
     return sessions
 
 
@@ -549,13 +549,13 @@ def capture_on_failure(
         env_dir = os.environ.get("CHAT_WORKFLOW_TRANSCRIPT_DIR")
         outdir = Path(env_dir) if env_dir else _DEFAULT_TRANSCRIPT_DIR
         outdir.mkdir(parents=True, exist_ok=True)
-        ts = int(time.time())
+        stamp = f"{int(time.time())}-{os.getpid()}"
 
         files: list[str] = []
         for path in _session_files(session):
             if not path.exists():
                 continue
-            target = outdir / f"{label}-{ts}-{path.name}"
+            target = outdir / f"{label}-{stamp}-{path.name}"
             target.write_bytes(path.read_bytes())
             files.append(target.name)
 
@@ -563,7 +563,7 @@ def capture_on_failure(
             test=label,
             status="judge_failed" if judge_result is not None else "error",
             events=(_session_events(session)),
-            sessions=_session_transcripts(session),
+            sessions=session_transcripts(session),
             result=_jsonable(result),
             judge=judge_result.model_dump(mode="json") if judge_result else None,
             error=f"{type(exc).__name__}: {exc}",
@@ -575,15 +575,15 @@ def capture_on_failure(
             files=files,
         )
 
-        tx_path = outdir / f"{label}-{ts}.txt"
+        tx_path = outdir / f"{label}-{stamp}.txt"
         tx_path.write_text(f"=== CONVERSATION TRANSCRIPT ({label}) ===\n" + transcript + "\n=== END TRANSCRIPT ===\n")
-        record_path = outdir / f"{label}-{ts}.json"
+        record_path = outdir / f"{label}-{stamp}.json"
         record_path.write_text(json.dumps(record.to_dict(), indent=2, default=str) + "\n")
 
         import traceback
 
         result_section = f"\n=== RESULT ===\n{result!r}\n" if result is not None else ""
-        tb_path = outdir / f"{label}-{ts}-exception.txt"
+        tb_path = outdir / f"{label}-{stamp}-exception.txt"
         tb_path.write_text(
             f"=== EXCEPTION DETAILS ({label}) ===\n"
             + "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))

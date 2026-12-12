@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import Any, Literal, TypedDict
 
 from ..session_log import DetachedConversation, TranscriptSegment
 from .load import load
@@ -11,7 +11,23 @@ from .render import render
 from .renderdetached import render_detached
 from .transcriptview import TranscriptView
 
-__all__ = ["render_record"]
+__all__ = ["StoredDetachedConversation", "render_record"]
+
+
+class StoredDetachedConversation(TypedDict):
+    """The stored form of a detached conversation in a run record.
+
+    The producer (the eval harness) and the reader (this module) share these
+    keys; there is no second definition to drift.
+    """
+
+    title: str
+    messages: list[dict[str, Any]]
+    segments: list[dict[str, Any]]
+    result: Any
+    detached: Literal[True]
+    error: str | None
+    duration_s: float | None
 
 
 def render_record(

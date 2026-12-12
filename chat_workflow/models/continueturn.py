@@ -19,7 +19,8 @@ class Continue(BaseModel):
 
     intent: Literal[AgentIntent.CONTINUE]
     message: str = Field(
-        default="",
+        ...,
+        min_length=1,
         description="The user-facing text: a statement and at most one question.",
     )
 
