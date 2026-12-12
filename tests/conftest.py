@@ -5,6 +5,8 @@ Common test configuration and fixtures.
 
 import signal
 import sys
+import time
+import unittest
 from functools import wraps
 from pathlib import Path
 from typing import Any
@@ -18,6 +20,7 @@ from chat_workflow import (
     WorkflowStepConfig,
     WorkflowStepFailedError,
 )
+from tests.evalstats import begin_eval, end_eval, write_eval_entry
 from workflows.evaluation_criteria import Criterion, EvaluationCriteria
 
 # Add the project root to Python path
@@ -50,13 +53,27 @@ def timeout(seconds: int):
             # Set the signal handler
             old_handler = signal.signal(signal.SIGALRM, handler)
             signal.alarm(seconds)
+            started = time.monotonic()
+            token = begin_eval()
+            skipped = False
 
             try:
                 return func(*args, **kwargs)
+            except unittest.SkipTest:
+                skipped = True
+                raise
             finally:
                 # Restore original handler and cancel alarm
                 signal.alarm(0)
                 signal.signal(signal.SIGALRM, old_handler)
+                try:
+                    if not skipped:
+                        write_eval_entry(
+                            test_name=f"{func.__module__}.{func.__qualname__}",
+                            duration_s=time.monotonic() - started,
+                        )
+                finally:
+                    end_eval(token)
 
         return wrapper
 
@@ -71,7 +88,9 @@ class FakeConfig:
     api_base = None
     api_key_env = None
     max_retries = 3
+    attempt_timeout_seconds = 20
     request_timeout_seconds = 30
+    first_event_timeout_seconds = 10
     debug = False
     extra_headers: dict[str, str] = {}
     temperature: float | None = None
@@ -128,11 +147,11 @@ def text_response(payload: Any) -> ModelResponse:
     if intent == "success":
         response.pop("message", None)
         response.pop("question", None)
-    if intent == "continue" and "question" not in response:
-        # Older scripted payloads put the question in `message`; the wire
-        # shape now carries it in `question`.
-        response["question"] = response.get("message", "")
-        response["message"] = ""
+    if intent == "continue":
+        # The continue is one user-facing message; an old scripted payload may
+        # have carried the question in its own field.
+        response["message"] = response.get("message") or response.get("question", "")
+        response.pop("question", None)
     name = intent if intent in ("continue", "success", "failure") else "continue"
     return ModelResponse(parts=[ToolCallPart(name, response)])
 

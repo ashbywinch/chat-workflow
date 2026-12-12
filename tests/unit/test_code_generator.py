@@ -12,7 +12,7 @@ from typing import Any
 
 from pydantic import ValidationError as PydanticValidationError
 
-from chat_workflow import InteractiveEntity, ValidationError, workflow_step
+from chat_workflow import InteractiveEntity, ValidationError, atomic_workflow_step
 from tests.sample_code import read_fixture
 
 
@@ -193,7 +193,7 @@ class TestMethodGenerator(unittest.TestCase):
 
     Scenarios tested:
     1. The function is importable and callable
-    2. It returns a string containing @workflow_step and @classmethod
+    2. It returns a string containing @atomic_workflow_step and @classmethod
     3. The generated code includes generate_from_chat method name
     4. The generated code includes context and session parameters, and no
        per-step max_turns
@@ -218,11 +218,11 @@ class TestMethodGenerator(unittest.TestCase):
         self.assertIsInstance(result, str)
 
     def test_generate_workflow_method_contains_workflow_step(self):
-        """Generated code should contain @workflow_step decorator (will FAIL)."""
+        """Generated code should contain @atomic_workflow_step decorator (will FAIL)."""
         from chat_workflow.code_generator import generate_workflow_method
 
         result = generate_workflow_method("TestWorkflow")
-        self.assertIn("@workflow_step", result)
+        self.assertIn("@atomic_workflow_step", result)
 
     def test_generate_workflow_method_contains_classmethod(self):
         """Generated code should contain @classmethod decorator (will FAIL)."""
@@ -475,7 +475,7 @@ class TestClassGenerator(unittest.TestCase):
         entity = namespace["TestEntity"]
         self.assertTrue(issubclass(entity, InteractiveEntity))
         self.assertEqual(entity.model_fields["test"].description, "A test field")
-        self.assertIs(namespace["workflow_step"], workflow_step)
+        self.assertIs(namespace["atomic_workflow_step"], atomic_workflow_step)
 
     def test_generate_class_includes_fields(self):
         """Generated code should include the specified fields with Field descriptors."""
@@ -518,7 +518,7 @@ class TestClassGenerator(unittest.TestCase):
         fields = [FieldSpec(name="name", field_type="str", description="The name")]
         result = generate_class("TestEntity", fields)
         self.assertIn("generate_from_chat", result)
-        self.assertIn("workflow_step", result)
+        self.assertIn("atomic_workflow_step", result)
         self.assertIn("@classmethod", result)
 
 

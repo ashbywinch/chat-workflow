@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 
 from .evalentry import EvalEntry
@@ -21,14 +22,20 @@ class EvalReport:
         self.groups: GroupedEntries = GroupedEntries.from_entries(entries)
 
     @classmethod
-    def from_report_file(cls, report_path: Path) -> EvalReport:
-        """Parse eval-report.txt, keeping the last entry per test (retries)."""
+    def from_report_files(cls, report_paths: Iterable[Path]) -> EvalReport:
+        """Parse every worker's report, keeping the last entry per test (retries)."""
         entries: dict[str, EvalEntry] = {}
-        for line in report_path.read_text().splitlines():
-            entry = EvalEntry.from_line(line)
-            if entry is not None:
-                entries[entry.test_name] = entry
+        for report_path in report_paths:
+            for line in report_path.read_text().splitlines():
+                entry = EvalEntry.from_line(line)
+                if entry is not None:
+                    entries[entry.test_name] = entry
         return cls(list(entries.values()))
+
+    @classmethod
+    def from_report_file(cls, report_path: Path) -> EvalReport:
+        """Parse one report file, keeping the last entry per test (retries)."""
+        return cls.from_report_files([report_path])
 
     def _banner(self, lines: list[str], title: str) -> None:
         """Append a full-width title banner to *lines*."""

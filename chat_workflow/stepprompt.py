@@ -21,7 +21,7 @@ from .signature import Signature
 
 __all__ = ["StepPrompt"]
 
-# Internal params that the @workflow_step decorator consumes and should NOT
+# Internal params that the @atomic_workflow_step decorator consumes and should NOT
 # appear in the auto-generated Inputs section of the system prompt.
 # ``max_turns`` is an orchestration knob, not content; the model cannot use it.
 _INTERNAL_PARAMS: frozenset[str] = frozenset(

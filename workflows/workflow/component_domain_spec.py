@@ -13,7 +13,7 @@ from typing import Annotated, ClassVar
 
 from pydantic import Field, field_validator
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
 
@@ -158,7 +158,7 @@ class ComponentDomainSpec(LLMValidated):
         ),
     )
 
-    @workflow_step(result_validator=_name_must_be_agreed)
+    @atomic_workflow_step(result_validator=_name_must_be_agreed)
     @classmethod
     def generate_from_chat(
         cls,
@@ -184,26 +184,6 @@ class ComponentDomainSpec(LLMValidated):
             "offer its expertise, the tone they want, and their pain points",
         ],
     ) -> ComponentDomainSpec:
-        """Derive the artifact's domain spec from the agreed responsibilities.
-
-        This step defines the one artifact named in `responsibilities.name`. The
-        the other components of the workflow have their own conversations;
-        do not describe them here. The responsibilities, the process, the
-        material, and what the user makes are established. Derive this
-        artifact's own fields, its quality checks, and its expertise from
-        them; do not ask the user to supply them.
-        Keep the name exactly as given: do not reformat, split, or expand it.
-        Where your domain knowledge suggests a quality criterion the user did
-        not name, propose it as one concrete hypothesis and ask them to confirm
-        it. Only a criterion they agree to goes in `what_good_looks_like`; code
-        generation copies that list exactly.
-        Use the interaction context where it bears on the artifact: what the
-        user must prioritise and their pain points shape the fields and what
-        good looks like; where they want the assistant's expertise, the spec
-        must leave room for it.
-        Do not ask the user to confirm it; return the complete spec for this
-        one artifact and the framework shows it.
-        """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 

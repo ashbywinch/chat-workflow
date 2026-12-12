@@ -18,7 +18,7 @@ from chat_workflow import (
     Session,
     SessionLog,
     TextFileArtifact,
-    workflow_step,
+    atomic_workflow_step,
 )
 from chat_workflow.exceptions import TurnLimitExceededError, WorkflowStepFailedError
 from chat_workflow.session import UserIO
@@ -75,7 +75,7 @@ class _ToolReport(TextFileArtifact):
         return None
 
 
-@workflow_step(chat=False)
+@atomic_workflow_step(chat=False)
 def write_report(
     topic: str,
     *,
@@ -86,7 +86,7 @@ def write_report(
     ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 
-@workflow_step(chat=False)
+@atomic_workflow_step(chat=False)
 def write_structured_report(
     topic: str,
     *,
@@ -97,7 +97,7 @@ def write_structured_report(
     ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 
-@workflow_step(chat=False)
+@atomic_workflow_step(chat=False)
 def write_tool_report(
     topic: str,
     *,
@@ -116,7 +116,7 @@ def _mentions_topic(artifact: _Report, inputs: dict[str, object]) -> str | None:
     return f"The report must mention '{topic}'."
 
 
-@workflow_step(chat=False, result_validator=_mentions_topic)
+@atomic_workflow_step(chat=False, result_validator=_mentions_topic)
 def write_topic_report(
     topic: str,
     *,

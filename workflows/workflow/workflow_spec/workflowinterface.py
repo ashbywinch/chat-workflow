@@ -10,7 +10,7 @@ from typing import Annotated, Any, ClassVar, override
 
 from pydantic import Field
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.mixins import LLMValidated
 from chat_workflow.rendering import RenderContext, render_result
 
@@ -74,7 +74,7 @@ class WorkflowInterface(LLMValidated):
         flow = WorkflowDesign(None, self.components, [], []).render_diagram().strip()
         return f"{body}\n\nThe flow:\n{flow}"
 
-    @workflow_step(
+    @atomic_workflow_step(
         chat_on_retry=True,
         result_validator=_interface_covers_the_work,
     )

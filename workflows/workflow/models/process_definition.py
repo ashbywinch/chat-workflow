@@ -6,7 +6,7 @@ from typing import Annotated, ClassVar
 
 from pydantic import Field
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
 
@@ -77,7 +77,7 @@ class ProcessDefinition(LLMValidated):
         min_length=1,
     )
 
-    @workflow_step(
+    @atomic_workflow_step(
         conversation_validation_rules=[
             NO_EXECUTOR_MODE,
             SELF_ONLY_ROLE,

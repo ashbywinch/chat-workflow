@@ -9,7 +9,7 @@ The `chat_workflow/code_generator/` module provides helpers for this process:
 - `verify_code(code)` -- format, then hold standalone generated code to `ruff check`
 - `generate_code()` -- optional pass-through with libcst normalization
 - `generate_field()` -- generates Pydantic field definition strings
-- `generate_workflow_method()` -- generates `@workflow_step` / `@classmethod` boilerplate
+- `generate_workflow_method()` -- generates `@atomic_workflow_step` / `@classmethod` boilerplate
 
 A companion convention ("one class per file") keeps the generated codebase organized: each Pydantic model class lives in its own file named after the class.
 
@@ -50,7 +50,7 @@ The LLM might emit something like this:
 from __future__ import annotations
 from pydantic import BaseModel, Field
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 
 
 class Criterion(BaseModel):
@@ -58,7 +58,7 @@ class Criterion(BaseModel):
     weight: float = Field(default=1.0, ge=0.0, le=10.0)
     description:str=Field(...,description="What this criterion measures")
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def generate_from_chat(cls, context:str, session=None):
         """Generate criterion from chat conversation."""
@@ -73,7 +73,7 @@ This approach is for generating new workflow component classes at runtime. It is
 
 - Writing framework code (that's done by hand, reviewed in PRs).
 - Generating configuration files or data (those use Pydantic models directly).
-- Producing one-off scripts (use the LLM interactively through `@workflow_step`).
+- Producing one-off scripts (use the LLM interactively through `@atomic_workflow_step`).
 
 ---
 
@@ -177,7 +177,7 @@ from typing import Annotated, ClassVar
 from pydantic import BaseModel, Field, model_validator
 from chat_workflow.annotations import Blob, Validation
 from chat_workflow import BlobSyncMixin, LLMValidated
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 
 
 class WorkflowSpec(BlobSyncMixin, LLMValidated):
@@ -201,7 +201,7 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
             raise ValueError("Diagram must declare participants")
         return self
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def generate_from_chat(cls, context: str, session=None):
         """Generate a WorkflowSpec from a process description."""
@@ -280,7 +280,7 @@ Useful when building field definitions programmatically before passing them to t
 
 ### generate_workflow_method()
 
-Generates the boilerplate for an `@workflow_step` classmethod:
+Generates the boilerplate for an `@atomic_workflow_step` classmethod:
 
 ```python
 from chat_workflow.code_generator import generate_workflow_method
@@ -292,7 +292,7 @@ print(method)
 Output:
 
 ```python
-@workflow_step
+@atomic_workflow_step
 @classmethod
 def generate_from_chat(
     cls,
@@ -348,14 +348,14 @@ from chat_workflow.code_generator import verify_code
 llm_output = '''from __future__ import annotations
 from pydantic import BaseModel, Field
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 
 
 class Task(BaseModel):
     title: str = Field(..., description="Task title")
     done: bool = Field(default=False, description="Completion status")
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def generate_from_chat(
         cls,
@@ -384,7 +384,7 @@ output_path.write_text(cleaned_code)
 | `generate_code(source=...)` | `chat_workflow/code_generator/` | Pass-through with libcst normalization |
 | `generate_code(class_name=..., fields=...)` | `chat_workflow/code_generator/` | Generate bare model class from field tuples |
 | `generate_field(name, type_, description)` | `chat_workflow/code_generator/` | Generate Pydantic field definition string |
-| `generate_workflow_method(class_name)` | `chat_workflow/code_generator/` | Generate `@workflow_step` / `@classmethod` boilerplate |
+| `generate_workflow_method(class_name)` | `chat_workflow/code_generator/` | Generate `@atomic_workflow_step` / `@classmethod` boilerplate |
 | `generate_model_validator(rule, field_name)` | `chat_workflow/code_generator/` | Generate `@model_validator` with truthiness check |
 | `import_module(path)` | `chat_workflow/code_generator/` | Dynamic module import |
 | `reload_module(path)` | `chat_workflow/code_generator/` | Reload already-imported module |

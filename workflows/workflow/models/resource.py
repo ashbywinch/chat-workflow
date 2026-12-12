@@ -5,7 +5,7 @@ from typing import Annotated, ClassVar
 
 from pydantic import Field
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
 
@@ -63,7 +63,7 @@ class Resource(LLMValidated):
         description="Other things it needs first",
     )
 
-    @workflow_step(conversation_validation_rules=[NO_EXECUTOR_MODE])
+    @atomic_workflow_step(conversation_validation_rules=[NO_EXECUTOR_MODE])
     @classmethod
     def generate_from_chat(
         cls,

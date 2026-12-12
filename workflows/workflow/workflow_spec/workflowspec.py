@@ -1,4 +1,6 @@
-"""The workflow spec: name, analysis, diagram, inputs, outputs, components.
+"""The design-time specification of a top-level workflow: its components and
+the interface they form, with the material it consumes and the documents it
+produces.
 
 `WorkflowSpec` is the assembled design of one business process, not a runtime
 workflow. It orchestrates the conversations that produce its records and then

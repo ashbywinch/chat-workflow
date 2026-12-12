@@ -13,7 +13,8 @@ class Transcript:
     """The one transcript a conversation reads from or writes to.
 
     A workflow step writes to the session's transcript and reads a visible
-    projection of it; a standalone conversation owns its list. There is no
+    projection of it; a standalone conversation owns its list, which the
+    session's log records when the conversation is the rule judge. There is no
     second transcript.
     """
 

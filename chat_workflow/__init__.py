@@ -2,7 +2,7 @@ from .annotations import Blob, UserLabel, Validation
 from .code_generator import generate_class, verify_code
 from .config import Config
 from .conversation import Conversation, ModelTurn
-from .decorators import composite_workflow_step, workflow_step
+from .decorators import atomic_workflow_step, composite_workflow_step
 from .exceptions import (
     APIKeyError,
     ChatWorkflowError,
@@ -29,7 +29,7 @@ from .models import (
     AgentResponse,
     Confirmation,
     Continue,
-        ConversationCriterion,
+    ConversationCriterion,
     Failure,
     FinalResponse,
     FrameworkMessage,
@@ -92,7 +92,7 @@ __all__ = [
     "ProviderCatalog",
     "ValidationError",
     "Yes",
-    "workflow_step",
+    "atomic_workflow_step",
     "composite_workflow_step",
     "generate_class",
     "verify_code",

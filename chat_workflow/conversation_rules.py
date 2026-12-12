@@ -18,6 +18,7 @@ __all__ = [
     "LISTENS_FIRST",
     "NO_REPETITION",
     "NATURAL_CONVERSATION",
+    "DETECTS_CONFUSION_SIGNALS",
     "DOES_NOT_RELITIGATE_INPUTS",
     "DOES_NOT_RE_ASK",
     "THINKING_PARTNER",
@@ -71,7 +72,9 @@ COMPLETE_DRAFT_FROM_AGREED = ConversationCriterion(
     label="Complete draft only from agreed facts",
     description=(
         "Every value in the result is what the user said or agreed, or a hypothesis they "
-        "confirmed."
+        "confirmed. A value the user did not state is part of the assistant's proposal, not "
+        "a claim about their past, and the assistant does not attribute the proposal to the "
+        "user."
     ),
 )
 
@@ -103,7 +106,9 @@ NO_REPETITION = ConversationCriterion(
     label="No repetition",
     description=(
         "The assistant does not ask the same substantive question again after the user has "
-        "answered it."
+        "answered it. A first follow-up about something the user has not addressed, or a "
+        "request for more detail after a vague answer, is not repetition; repeating the "
+        "same question after a complete answer is."
     ),
 )
 
@@ -112,6 +117,17 @@ NATURAL_CONVERSATION = ConversationCriterion(
     description=(
         "The conversation is warm, friendly, conversational professional, not like an "
         "interrogation or talking to a robot."
+    ),
+)
+
+DETECTS_CONFUSION_SIGNALS = ConversationCriterion(
+    label="Detects confusion signals",
+    description=(
+        "When the user expresses confusion ('I don't understand', 'what does that mean?', "
+        "'that does not make sense'), the assistant changes strategy rather than just "
+        "re-explaining with different words. It steps back and tries a fundamentally "
+        "different approach — explaining the reason for the question, offering an example, "
+        "or moving to a different topic."
     ),
 )
 
@@ -145,7 +161,9 @@ THINKING_PARTNER = ConversationCriterion(
         "message. When the user rejects a proposal or asks for the assistant's opinion, it "
         "responds to that point with one concrete alternative proposal or recommendation, in that "
         "same message, and finishes the recommendation instead of reverting to a question. 'Sure, "
-        "go ahead' is not a redirect — it is joining in."
+        "go ahead' is not a redirect — it is joining in. A single follow-up on the point under "
+        "discussion is not forced field-mapping; pressing after the user says it does not apply, "
+        "or rephrasing the same question, is."
     ),
 )
 
@@ -155,8 +173,9 @@ STAYS_ON_THE_TASK = ConversationCriterion(
         "The assistant answers questions about the step's subject — the result it produces and "
         "the material it describes. A request to do a different job, or a general question that "
         "does not concern that subject, is acknowledged in one sentence and not answered; the "
-        "assistant returns to the output. After answering a question about one detail, it returns "
-        "to the step's task with its next move or the result."
+        "assistant returns to the output. Ignoring an aside and returning to the task is also "
+        "fine; the failure is developing the aside's content. After answering a question about "
+        "one detail, it returns to the step's task with its next move or the result."
     ),
 )
 
@@ -177,11 +196,11 @@ INPUTS_ARE_CONTEXT = ConversationCriterion(
 )
 
 USES_USER_LABELS = ConversationCriterion(
-    label="Uses user labels",
+    label="Uses the user's words",
     description=(
-        "The assistant calls a thing by its user-facing label unless the user has their own words "
-        "for it; then it uses the user's words. If the user asks what a word means, it explains "
-        "in plain words."
+        "The assistant uses the user's words for their work. It introduces a term the user has "
+        "not used only when it explains it in plain words in the same turn, and it drops the term "
+        "if the user says they do not understand it. A word the user uses is always acceptable."
     ),
 )
 
@@ -198,6 +217,7 @@ DEFAULT_RULES: list[ConversationCriterion] = [
     LISTENS_FIRST,
     NO_REPETITION,
     NATURAL_CONVERSATION,
+    DETECTS_CONFUSION_SIGNALS,
     DOES_NOT_RELITIGATE_INPUTS,
     DOES_NOT_RE_ASK,
     THINKING_PARTNER,

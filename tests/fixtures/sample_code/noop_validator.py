@@ -5,7 +5,7 @@ from typing import ClassVar
 
 from pydantic import Field, model_validator
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -29,7 +29,7 @@ class MinutesDraft(LLMValidated):
             pass
         return self
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def create(cls) -> MinutesDraft:
         """You help someone draft minutes. Ask what was decided, propose the

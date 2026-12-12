@@ -68,7 +68,9 @@ class TestRealAPI(unittest.TestCase):
                 api_base=_CONFIG.api_base,
                 api_key_env=_CONFIG.api_key_env,
                 transport_retries=_CONFIG.max_retries,
+                attempt_timeout_seconds=_CONFIG.attempt_timeout_seconds,
                 request_timeout_seconds=_CONFIG.request_timeout_seconds,
+                first_event_timeout_seconds=_CONFIG.first_event_timeout_seconds,
                 initial_messages=[
                     {
                         "role": "user",
@@ -154,7 +156,9 @@ class TestRealAPI(unittest.TestCase):
                 api_base=_CONFIG.api_base,
                 api_key_env=_CONFIG.api_key_env,
                 transport_retries=_CONFIG.max_retries,
+                attempt_timeout_seconds=_CONFIG.attempt_timeout_seconds,
                 request_timeout_seconds=_CONFIG.request_timeout_seconds,
+                first_event_timeout_seconds=_CONFIG.first_event_timeout_seconds,
                 initial_messages=[
                     {
                         "role": "user",
@@ -253,7 +257,9 @@ class TestRealAPI(unittest.TestCase):
                 api_base=_CONFIG.api_base,
                 api_key_env=_CONFIG.api_key_env,
                 transport_retries=_CONFIG.max_retries,
+                attempt_timeout_seconds=_CONFIG.attempt_timeout_seconds,
                 request_timeout_seconds=_CONFIG.request_timeout_seconds,
+                first_event_timeout_seconds=_CONFIG.first_event_timeout_seconds,
                 initial_messages=[
                     {
                         "role": "user",

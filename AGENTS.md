@@ -23,7 +23,7 @@ Chat Workflow is a Python library that can be used to write workflows. Workflows
 **Goal**: Create a new conversation flow for a specific domain.
 
 **Read**: [Workflow Author Guide](docs/workflow-authors/workflow-author-guide.md)
-- Understanding the `@workflow_step` and `@composite_workflow_step` decorators
+- Understanding the `@atomic_workflow_step` and `@composite_workflow_step` decorators
 - Defining Pydantic models with business rules
 - Writing conversation prompts
 - Composing multiple steps into complex workflows
@@ -125,7 +125,7 @@ suite before pushing.
 | File | What |
 |------|------|
 | `workflows/evaluation_criteria/models.py` | Data models & business rules (`EvaluationCriteria`, `Criterion`) |
-| `chat_workflow/workflow_step.py` | `@workflow_step`/`@composite_workflow_step` decorators, `WorkflowStep`, `StreamingDebug` |
+| `chat_workflow/workflow_step.py` | `@atomic_workflow_step`/`@composite_workflow_step` decorators, `WorkflowStep`, `StreamingDebug` |
 | `chat_workflow/conversation/` | `Conversation` — the one model call, transcript and retry budgets |
 | `chat_workflow/session.py` | Recursive `Session`: parent/children, `run`, `spawn` |
 | `chat_workflow/decorators/` | Prompt assembly, the framework aliases, chat/one-turn options |

@@ -50,6 +50,7 @@ dev = [
     "pyrefly>=1.5.0",
     "python-lsp-server>=1.12.0",
     "ruff>=0.11.0",
+    "unittest-parallel>=1.8.6",
 ]
 
 [tool.coverage.run]

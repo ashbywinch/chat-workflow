@@ -8,7 +8,7 @@ from typing import Annotated, ClassVar
 
 from pydantic import Field, field_validator, model_validator
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
 
@@ -355,7 +355,7 @@ class ComponentSpec(LLMValidated):
             )
         return self
 
-    @workflow_step(conversation_validation_rules=[SELF_ONLY_ROLE])
+    @atomic_workflow_step(conversation_validation_rules=[SELF_ONLY_ROLE])
     @classmethod
     def generate_from_chat(
         cls,
@@ -370,32 +370,6 @@ class ComponentSpec(LLMValidated):
             "Components already identified; include them and add any that are missing",
         ] = None,
     ) -> Annotated[list[ComponentSpec], Field(min_length=1)]:
-        """Help the person see their work as components.
-
-        Say in one sentence what you are doing: grouping the steps they
-        described into the things they produce or maintain. Propose the
-        components you see, one at a time, and ask them to confirm or correct
-        each one. Each component is one kind of thing; include the steps that
-        produce or act on it. Name the owner from the person or role whose job
-        includes it: use the orchestrating role only when that role does the
-        work, otherwise use the participant who does. Write the user's own role
-        as "<role> (You)" or "You". Do not ask the user to list the components;
-        propose the set and let them correct it.
-
-        If the work turns one thing into another, name the component after the
-        thing it produces, not the transformation. A step that only drafts,
-        reviews or sends another component's thing belongs to that component.
-        For each component, say what it does end to end and one thing it does
-        not do.
-
-        Each component produces one document or owns one metric. Propose which
-        one from the work; do not ask the user to choose. A component that
-        coordinates work produces the document it coordinates. If the analysis
-        writes the user's role as "I" or "me", use the role the notes or
-        participants describe with the user marker, or "You" if there is no
-        role name. Never return failure because the role is a pronoun or the
-        components are not named directly; proposing the set is your job.
-        """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
 

@@ -147,12 +147,13 @@ class Session:
         if self.budget is None:
             self.budget = TurnBudget(DEFAULT_SESSION_MAX_TURNS)
         self.active = True
-        try:
-            result = step(session=self)
-            self.state.final_result = result
-            return result
-        finally:
-            self.active = False
+        with SessionLog.use(self.state):
+            try:
+                result = step(session=self)
+                self.state.final_result = result
+                return result
+            finally:
+                self.active = False
 
     def _run_step[TResult](
         self,
@@ -172,24 +173,25 @@ class Session:
         # already given it before the greeting and keeps one budget.
         if self.budget is None:
             self.budget = TurnBudget(workflow.max_turns)
-        try:
-            if not chat:
-                # No user turn to add: the step's docstring is the instruction,
-                # and its output schema has no `continue` to ask with. The
-                # workflow's own turn budget owns the turn limit.
-                result = workflow.process_turn()
-            else:
-                first = ""
-                if _last_role(workflow.messages) == "assistant":
-                    # The assistant spoke last (a greeting or a composite echo);
-                    # the next turn belongs to the user.
-                    first = self._io.prompt("\nYou")
-                result = workflow.process_turn(first)
-                while not result.is_complete:
-                    self.display(f"\nAssistant: {result.message or ''}")
-                    result = workflow.process_turn(self._io.prompt("\nYou"))
-        finally:
-            self.state.record_step(workflow, result=result)
+        with SessionLog.use(self.state):
+            try:
+                if not chat:
+                    # No user turn to add: the step's docstring is the instruction,
+                    # and its output schema has no `continue` to ask with. The
+                    # workflow's own turn budget owns the turn limit.
+                    result = workflow.process_turn()
+                else:
+                    first = ""
+                    if _last_role(workflow.messages) == "assistant":
+                        # The assistant spoke last (a greeting or a composite echo);
+                        # the next turn belongs to the user.
+                        first = self._io.prompt("\nYou")
+                    result = workflow.process_turn(first)
+                    while not result.is_complete:
+                        self.display(f"\nAssistant: {result.message or ''}")
+                        result = workflow.process_turn(self._io.prompt("\nYou"))
+            finally:
+                self.state.record_step(workflow, result=result)
 
         assert result is not None
         # A success carries the result, not a message. A caller that supplies

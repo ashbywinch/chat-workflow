@@ -12,7 +12,7 @@ from typing import Annotated
 
 from pydantic import Field, model_validator
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.rendering import Renderable
 
@@ -93,7 +93,7 @@ class ComponentStructure(Renderable):
             raise ValueError("Nested record names must be unique.")
         return self
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def generate_from_chat(
         cls,

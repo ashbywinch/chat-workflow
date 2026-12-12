@@ -17,7 +17,7 @@ Chat Workflow is a Python library that enables LLM workflow authors to generate 
 
 | File | What |
 |------|------|
-| `chat_workflow/decorators/` | `@workflow_step`/`@composite_workflow_step` decorators |
+| `chat_workflow/decorators/` | `@atomic_workflow_step`/`@composite_workflow_step` decorators |
 | `chat_workflow/workflow_step.py` | `WorkflowStep` — drives a single workflow step turn loop |
 | `chat_workflow/session.py` | `Session` — runtime context (IO, state, config) |
 | `chat_workflow/session_log/` | `SessionLog` — accumulated session state, one file per record |
@@ -66,7 +66,7 @@ The framework uses a three-layer architecture for building components, each with
 
 #### Multi-Phase Design
 
-`Component.create()` orchestrates four phases, each a separate `@workflow_step` with its own return type and validation rules:
+`Component.create()` orchestrates four phases, each a separate `@atomic_workflow_step` with its own return type and validation rules:
 
 - **Phase 1: User Context** (`ComponentInteractionContext.generate_from_chat()`) — Gathers the user's priorities, where the assistant should offer its expertise, the tone they want, and their pain points. Returns a `ComponentInteractionContext`; it is input to the design that follows.
 - **Phase 2: Domain Exploration** (`ComponentDomainSpec.generate_from_chat()`) — Understands what the artifact IS and what makes it good in the user's domain, shaped by that context. Returns a `ComponentDomainSpec`.
@@ -83,7 +83,7 @@ The architecture follows these principles. Because we are building a **system th
 
 2. **A good workflow has loosely coupled components with clear interfaces** — Minimize dependencies. Each component's interface (what it expects and produces) is explicit and stable. Changes to internals should not ripple to other components.
 
-3. **All conversations with the user stay in the user's domain** — Workflow discusses the user's process, Component discusses the user's artifact. Never about Python, Pydantic, or code structure. Generated components' ``@workflow_step`` docstrings must frame the task around the user's domain.
+3. **All conversations with the user stay in the user's domain** — Workflow discusses the user's process, Component discusses the user's artifact. Never about Python, Pydantic, or code structure. Generated components' ``@atomic_workflow_step`` docstrings must frame the task around the user's domain.
 
 4. **"What Good Looks Like" becomes validation rules** — Proactively ask the user what makes excellent output. Encode quality criteria as ``Field(constraints=...)`` and ``@model_validator`` rules, never as prompt text.
 
@@ -91,14 +91,14 @@ The architecture follows these principles. Because we are building a **system th
 
 6. **Pydantic is the Gatekeeper** — Catch bad LLM output at construction time. Never write fallback logic, workarounds, or fuzzy matching to handle incorrect output. The correct response to bad LLM output is always: improve the prompt.
 
-**Information flow** — ``WorkflowSpec.create()`` produces ``ComponentSpec`` (name, purpose, scope, inputs, type). ``Component.create()`` takes that spec plus the workflow's ``analysis``, ``inputs`` and ``outputs``, then runs multi-phase design: ``InteractionContext.generate_from_chat()`` → ``DomainSpec.generate_from_chat()`` → ``Structure.generate_from_chat()`` → ``ComponentSourceCode.generate()``. Each phase has its own return type and validation. The generated component is a Pydantic BaseModel with its own ``@workflow_step`` method for creating business artifacts.
+**Information flow** — ``WorkflowSpec.create()`` produces ``ComponentSpec`` (name, purpose, scope, inputs, type). ``Component.create()`` takes that spec plus the workflow's ``analysis``, ``inputs`` and ``outputs``, then runs multi-phase design: ``InteractionContext.generate_from_chat()`` → ``DomainSpec.generate_from_chat()`` → ``Structure.generate_from_chat()`` → ``ComponentSourceCode.generate()``. Each phase has its own return type and validation. The generated component is a Pydantic BaseModel with its own ``@atomic_workflow_step`` method for creating business artifacts.
 
 ### File Responsibilities
 
 #### `chat_workflow/workflow_step.py` — Conversation Logic
 - Core class: `WorkflowStep`
 - Consumes the session-wide turn budget; it has no per-step limit of its own
-- Receives system prompt from `@workflow_step` decorator
+- Receives system prompt from `@atomic_workflow_step` decorator
 - Three outcomes: continue/success/failure
 
 #### `conversation/` — LLM Abstraction
@@ -205,7 +205,7 @@ This streams all LLM requests/responses to stderr with timing:
 ### Quick Start for Common Changes
 
 **Modify conversation flow:**
-1. Edit `@workflow_step`-decorated function docstrings in example workflow files
+1. Edit `@atomic_workflow_step`-decorated function docstrings in example workflow files
 2. Check `WorkflowStep.process_turn()` logic in `workflow_step.py`
 3. Update `tests/unit/test_orchestrator_logic.py`
 

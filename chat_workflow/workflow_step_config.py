@@ -134,7 +134,9 @@ class WorkflowStepConfig(Generic[TResult]):
     transport_retries: int = 2
     unusable_resends: int = 1
     max_tokens: int = 16384
-    request_timeout_seconds: float = 30.0
+    attempt_timeout_seconds: float = Conversation.DEFAULT_ATTEMPT_TIMEOUT_SECONDS
+    request_timeout_seconds: float = Conversation.DEFAULT_REQUEST_TIMEOUT_SECONDS
+    first_event_timeout_seconds: float = Conversation.DEFAULT_FIRST_EVENT_TIMEOUT_SECONDS
     extra_headers: dict[str, str] | None = None
     temperature: float | None = None
     # Whether a rejected result may be repaired in conversation instead of

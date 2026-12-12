@@ -110,7 +110,7 @@ The workflow consists of three main functions:
 
 ### 1. `generate_criteria()` - Initial generation
 ```python
-@workflow_step
+@atomic_workflow_step
 def generate_criteria(
     context: Annotated[
         str, "The topic or domain for which to generate evaluation criteria"
@@ -131,7 +131,7 @@ def generate_criteria(
 
 ### 2. `refine()` - Generic refinement
 ```python
-@workflow_step
+@atomic_workflow_step
 def refine(
     initial_object: Annotated[
         ModelType, "The object to review and potentially modify based on user feedback"
@@ -189,7 +189,7 @@ def generate_reviewed_criteria(
 workflows/evaluation_criteria/evaluation_criteria.py  # validate_business_rules()
 
 # Conversation flow:
-chat_workflow/decorators/         # @workflow_step
+chat_workflow/decorators/         # @atomic_workflow_step
 chat_workflow/workflow_step.py    # process_turn() — the turn loop
 
 # LLM integration:
@@ -291,6 +291,6 @@ This workflow demonstrates several key patterns you can reuse:
 2. **Multi-turn conversation**: Guide users through complex data collection
 3. **Refinement loop**: Allow users to review and adjust generated content
 4. **Generic refinement**: Use `TypeVar` for reusable refinement conversations
-5. **Composite workflow steps**: Chain multiple `@workflow_step` functions with `@composite_workflow_step`
+5. **Composite workflow steps**: Chain multiple `@atomic_workflow_step` functions with `@composite_workflow_step`
 
 To create your own workflow, copy the `evaluation_criteria` directory structure and adapt the models and prompts for your use case.

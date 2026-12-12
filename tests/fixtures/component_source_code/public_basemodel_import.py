@@ -4,7 +4,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, Field
 
-from chat_workflow import LLMValidated, workflow_step
+from chat_workflow import LLMValidated, atomic_workflow_step
 
 
 class Draft(LLMValidated):
@@ -13,7 +13,7 @@ class Draft(LLMValidated):
     _validation_rules: ClassVar[list[str]] = ["A rule"]
     items: list[Item] = Field(default_factory=list, description="The items")
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def create(cls, notes: str) -> Draft:
         ...

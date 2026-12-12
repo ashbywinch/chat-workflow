@@ -6,7 +6,7 @@ from typing import Annotated, Any, ClassVar
 
 from pydantic import Field, model_validator
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.mixins import LLMValidated
 
@@ -150,7 +150,7 @@ class Deliverable(LLMValidated):
             )
         return self
 
-    @workflow_step(
+    @atomic_workflow_step(
         conversation_validation_rules=[NO_EXECUTOR_MODE],
         result_validator=_consumers_are_participants,
     )

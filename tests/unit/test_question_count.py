@@ -63,8 +63,7 @@ class TestQuestionCount(unittest.TestCase):
     def test_a_continue_with_two_asks_raises_model_retry(self):
         answer = Continue(
             intent=AgentIntent.CONTINUE,
-            message="Does that sound right?",
-            question="Where does it come from?",
+            message="The agenda is one material. Where does it come from?",
         )
 
         with self.assertRaises(ModelRetry):
@@ -78,22 +77,20 @@ class TestQuestionCount(unittest.TestCase):
         )
         answer = Continue(
             intent=AgentIntent.CONTINUE,
-            message="Does that sound right?",
-            question="Where does it come from?",
+            message="The agenda is one material. Where does it come from?",
         )
 
         with self.assertRaises(ModelRetry):
             asyncio.run(validator.validate(answer))
 
         sent = client.completions.calls[-1]["messages"][-1]["content"]
-        self.assertIn("Does that sound right?", sent)
+        self.assertIn("The agenda is one material.", sent)
         self.assertIn("Where does it come from?", sent)
 
     def test_one_ask_passes(self):
         answer = Continue(
             intent=AgentIntent.CONTINUE,
-            message="The agenda is one material.",
-            question="Where does it come from?",
+            message="Where does it come from?",
         )
 
         self.assertIs(asyncio.run(_validator("1").validate(answer)), answer)

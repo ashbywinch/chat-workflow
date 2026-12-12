@@ -37,7 +37,7 @@ matters; "step" alone means the unit of work.
 **Broadly known as:** an *activity* or *sub-process* (BPMN), a *step*
 (Temporal, Airflow), a *task* in most workflow engines.
 
-**In the code:** a method decorated with `@workflow_step` or
+**In the code:** a method decorated with `@atomic_workflow_step` or
 `@composite_workflow_step`.
 
 ## WorkflowStep (runtime)
@@ -46,7 +46,7 @@ matters; "step" alone means the unit of work.
 
 **Broadly known as:** In other frameworks this concept appears as a *structured output agent loop*, a *function-calling agent*, a *tool-use loop*, or a *run* (OpenAI SDK). Vercel's AI SDK calls it a multi-step *generation* with `stopWhen`. LangGraph implements it as a *StateGraph* that loops until a condition is met. LlamaIndex has *FunctionAgent* for the same pattern.
 
-**In the code:** `WorkflowStep` (class), `@workflow_step` (decorator), `process_turn()` (method that drives one user → LLM cycle).
+**In the code:** `WorkflowStep` (class), `@atomic_workflow_step` (decorator), `process_turn()` (method that drives one user → LLM cycle).
 
 ## Composite Workflow Step
 
@@ -202,6 +202,17 @@ workflow spec lists the component specs that will define them.
 **Not:** A second message store. The conversation stays in `SessionLog.messages`; `Session` is the context that owns it. A child session is not a different class.
 
 **In the code:** `Session` (class), `SessionLog` (that session's transcript), `Session.spawn()` (a clean child), injected as the `session` parameter in workflow steps.
+
+## Detached conversation
+
+**What it is:** A model conversation made beside a session's transcript, with
+its own message list and no user turn — the rule judge. It is recorded on the
+session's log so an audit can quote the request, the model's reasoning and the
+verdict; it is never replayed into the session's messages or shown in the
+delivered view.
+
+**In the code:** `DetachedConversation`, `SessionLog.detached`,
+`render_detached`.
 
 ## Agent Response
 

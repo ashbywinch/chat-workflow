@@ -7,7 +7,7 @@ from typing import Annotated
 
 from pydantic import Field
 
-from chat_workflow import ConversationCriterion, workflow_step
+from chat_workflow import ConversationCriterion, atomic_workflow_step
 from chat_workflow.annotations import UserLabel
 from chat_workflow.rendering import Renderable
 
@@ -72,7 +72,7 @@ class ComponentInteractionContext(Renderable):
         description=("What is particularly painful or difficult in the user's current process."),
     )
 
-    @workflow_step(
+    @atomic_workflow_step(
         conversation_validation_rules=[
             ConversationCriterion(
                 label="No process interview",
@@ -112,21 +112,4 @@ class ComponentInteractionContext(Renderable):
             "What the user makes — the documents this work produces",
         ],
     ) -> ComponentInteractionContext:
-        """We are designing an AI assistant that will help the user create the
-        artifact described in `requirements`, inside the process described in
-        `analysis`.
-
-        Gather context about the user's needs, to provide a high level frame
-        around the work this assistant will do. The answers shape the design
-        that follows: what the artifact must prioritise, where the assistant
-        should offer its expertise, the tone it should take, and the pain
-        points it should relieve.
-
-        Start with an unstructured conversation about the high level context
-        of their immediate need for help with this task. Don't get derailed
-        into the exact details of their existing process - that's not your
-        job. Let them explain their problem, guiding them back on topic if
-        necessary. Only once they have finished explaining, ask any deeper
-        questions you need to generate the output object.
-        """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

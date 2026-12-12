@@ -2,7 +2,7 @@ from typing import Self
 
 from pydantic import BaseModel, Field
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 
 
 class DummyModel(BaseModel):
@@ -10,7 +10,7 @@ class DummyModel(BaseModel):
 
 
 class TestWorkflow:
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def generate(
         cls,

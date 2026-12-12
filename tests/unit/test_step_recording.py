@@ -20,8 +20,8 @@ from pydantic_ai.models.function import FunctionModel
 from chat_workflow import (
     Session,
     SessionLog,
+    atomic_workflow_step,
     composite_workflow_step,
-    workflow_step,
 )
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import TranscriptView, render_call_trace, render_session_tree
@@ -71,7 +71,7 @@ def _outer(*, session: Session, process_description: str) -> str:
     return result
 
 
-@workflow_step
+@atomic_workflow_step
 def _opening_atomic(*, session: Session, context: str) -> Draft:
     """Produce a draft from the context."""
     ...  # the decorator owns the conversation

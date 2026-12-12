@@ -9,9 +9,11 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from ..config import Config
 from ..confirmation import ConfirmationContext
 from ..conversation import Conversation
 from ..exceptions import WorkflowStepFailedError
+from ..failurereason import FailureReason
 from ..file_artifact import FileArtifact, FileOutput
 from ..models import Success, TurnResult
 from ..streamingdebug import StreamingDebug
@@ -51,7 +53,7 @@ class StepDefinition:
         """Run the step and return its typed result."""
         if self.return_type is None or not self._is_result_model(self.return_type):
             raise TypeError(
-                f"@workflow_step function '{self.call.function.__name__}' return type resolves "
+                f"@atomic_workflow_step function '{self.call.function.__name__}' return type resolves "
                 f"to '{self.return_type}' which is not a Pydantic model or "
                 "a list of one"
             )
@@ -77,7 +79,8 @@ class StepDefinition:
             inputs=self.step_inputs,
             chat=self.policy.chat,
         )
-        result = session._run_step(workflow=workflow, chat=self.policy.chat)
+        with Config.use(session.config):
+            result = session._run_step(workflow=workflow, chat=self.policy.chat)
         state.initial_result = result
 
         if result.result is None:
@@ -173,7 +176,15 @@ class StepDefinition:
             # message is not "no answer" when the file on disk is the result.
             unusable_resends=(0 if self.file_output is not None and self.file_output.transport == "tool" else 1),
             transport_retries=getattr(session.config, "max_retries", 2),
-            timeout_seconds=session.config.request_timeout_seconds,
+            attempt_timeout_seconds=getattr(
+                session.config, "attempt_timeout_seconds", Conversation.DEFAULT_ATTEMPT_TIMEOUT_SECONDS
+            ),
+            request_timeout_seconds=getattr(
+                session.config, "request_timeout_seconds", Conversation.DEFAULT_REQUEST_TIMEOUT_SECONDS
+            ),
+            first_event_timeout_seconds=getattr(
+                session.config, "first_event_timeout_seconds", Conversation.DEFAULT_FIRST_EVENT_TIMEOUT_SECONDS
+            ),
             extra_headers=getattr(session.config, "extra_headers", None),
             temperature=getattr(session.config, "temperature", None),
             # Every step reasons; the conversation supplies the gateway's effort.
@@ -185,6 +196,7 @@ class StepDefinition:
             deps=call.deps,
             output_validator=file_step.validator if file_step else None,
             question_validator=getattr(session.config, "question_validator", None),
+            failure_validator=FailureReason.validate,
             budget=budget,
             file_mode=(self.file_output is not None and self.file_output.transport != "structured"),
         )
@@ -208,7 +220,15 @@ class StepDefinition:
                 api_base=session.config.api_base,
                 api_key_env=session.config.api_key_env,
                 transport_retries=getattr(session.config, "max_retries", 2),
-                request_timeout_seconds=session.config.request_timeout_seconds,
+                attempt_timeout_seconds=getattr(
+                    session.config, "attempt_timeout_seconds", Conversation.DEFAULT_ATTEMPT_TIMEOUT_SECONDS
+                ),
+                request_timeout_seconds=getattr(
+                    session.config, "request_timeout_seconds", Conversation.DEFAULT_REQUEST_TIMEOUT_SECONDS
+                ),
+                first_event_timeout_seconds=getattr(
+                    session.config, "first_event_timeout_seconds", Conversation.DEFAULT_FIRST_EVENT_TIMEOUT_SECONDS
+                ),
                 extra_headers=getattr(session.config, "extra_headers", None),
                 temperature=getattr(session.config, "temperature", None),
                 conversation=conversation,

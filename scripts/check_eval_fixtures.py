@@ -31,10 +31,8 @@ class FixtureCatalogue:
     NAMES = [
         "meeting_minutes_deliverable",
         "meeting_notes_resource",
-        "family_dietary_preferences",
         "weekly_meal_plan_deliverable",
         "weekly_menu_deliverable",
-        "meal_planning_analysis",
         "meeting_analysis",
         "weekly_meal_plan_spec",
         "minutes_draft_spec",

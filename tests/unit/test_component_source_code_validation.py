@@ -3,7 +3,7 @@
 Tests the @model_validator(mode="after") on ComponentSourceCode that checks:
 - Valid Python syntax
 - Exactly one BaseModel subclass
-- @workflow_step decorator present
+- @atomic_workflow_step decorator present
 
 Also tests that new _validation_rules entries are collected.
 """
@@ -79,7 +79,7 @@ class TestComponentSourceCodeProgrammaticValidation(unittest.TestCase):
     """Tests for the programmatic @model_validator on ComponentSourceCode."""
 
     def test_valid_code_passes_validation(self):
-        """Valid code with one BaseModel and @workflow_step should pass."""
+        """Valid code with one BaseModel and @atomic_workflow_step should pass."""
         component = _source(_DeterministicOnly, VALID_COMPONENT_CODE)
         self.assertIn("class MinutesDraft", component.code)
 
@@ -128,7 +128,7 @@ class TestComponentSourceCodeProgrammaticValidation(unittest.TestCase):
         self.assertIn("multiple BaseModel", str(ctx.exception))
 
     def test_no_workflow_step_raises_validation_error(self):
-        """Code without @workflow_step decorator should raise ValidationError."""
+        """Code without @atomic_workflow_step decorator should raise ValidationError."""
         from chat_workflow.exceptions import ValidationError
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
@@ -360,8 +360,8 @@ class TestDeterministicConstraints(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         code = VALID_COMPONENT_CODE.replace(
-            "from chat_workflow import workflow_step",
-            "from chat_workflow.workflow import workflow_step",
+            "from chat_workflow import atomic_workflow_step",
+            "from chat_workflow.workflow import atomic_workflow_step",
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
@@ -375,15 +375,15 @@ class TestDeterministicConstraints(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         code = VALID_COMPONENT_CODE.replace(
-            "from chat_workflow import workflow_step",
-            "from chat_workflow.mixins import workflow_step",
+            "from chat_workflow import atomic_workflow_step",
+            "from chat_workflow.mixins import atomic_workflow_step",
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
             _source(_DeterministicWithImports, code)
 
         self.assertIn("fails when imported", str(ctx.exception))
-        self.assertIn("cannot import name 'workflow_step'", str(ctx.exception))
+        self.assertIn("cannot import name 'atomic_workflow_step'", str(ctx.exception))
 
     def test_a_repeated_validation_reuses_the_cached_import_result(self):
         """The import runs once per distinct module; the digest is the key."""
@@ -401,8 +401,8 @@ class TestDeterministicConstraints(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         code = VALID_COMPONENT_CODE.replace(
-            "from chat_workflow import workflow_step",
-            "from invented_package_xyz import workflow_step",
+            "from chat_workflow import atomic_workflow_step",
+            "from invented_package_xyz import atomic_workflow_step",
         )
 
         with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
@@ -468,7 +468,7 @@ class TestDeterministicConstraints(unittest.TestCase):
             "from pydantic import BaseModel, Field",
             "from pydantic import BaseModel, Field, field_validator",
         ).replace(
-            "    @workflow_step\n",
+            "    @atomic_workflow_step\n",
             read_fixture("component_source_code", "field_validator_taking_self.py.txt"),
             1,
         )
@@ -486,7 +486,7 @@ class TestDeterministicConstraints(unittest.TestCase):
             "from pydantic import BaseModel, Field",
             "from pydantic import BaseModel, Field, model_validator",
         ).replace(
-            "    @workflow_step\n",
+            "    @atomic_workflow_step\n",
             read_fixture("component_source_code", "model_validator_with_field_name.py.txt"),
             1,
         )

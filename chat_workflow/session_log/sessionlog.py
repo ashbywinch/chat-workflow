@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from pydantic_ai.messages import ModelMessage
 from pydantic_ai.usage import RunUsage
 
+from .detachedconversation import DetachedConversation
 from .stepcall import StepCall
 from .transcriptsegment import TranscriptSegment
 
@@ -25,9 +28,17 @@ class SessionLog:
     ``calls`` is the run's call tree: every step, atomic or composite, with its
     inputs, output and the calls it made. ``segments`` marks the message slice
     each atomic call owns, so the user view can be projected per step instead
-    of treating the concatenation as one conversation. ``final_result`` is the
-    depth-0 call's result. ``usage`` is the run's token and request total.
+    of treating the concatenation as one conversation. ``detached`` holds the
+    conversations made beside the transcript — the rule judge — with their own
+    message lists, kept out of ``messages`` so they are never replayed.
+    ``final_result`` is the depth-0 call's result. ``usage`` is the run's token
+    and request total.
     """
+
+    # The log of the step being run. A conversation made without a session
+    # argument — the rule judge — records itself here, so a failure is
+    # diagnosable from the run's record rather than lost with its list.
+    _current: ClassVar[ContextVar[Any]] = ContextVar("chat_workflow_session_log", default=None)
 
     messages: list[ModelMessage] = field(default_factory=list)
     calls: list[StepCall] = field(default_factory=list)
@@ -43,6 +54,34 @@ class SessionLog:
     # name. A later call that returns the same draft closes without asking
     # again: an unchanged draft finishes.
     confirmed: dict[str, str] = field(default_factory=dict)
+    # Conversations made beside this transcript, in the order they ran.
+    detached: list[DetachedConversation] = field(default_factory=list)
+
+    @classmethod
+    def current(cls) -> SessionLog | None:
+        """The log of the step being run, or None outside a step."""
+        return cls._current.get()
+
+    @classmethod
+    @contextmanager
+    def use(cls, log: SessionLog):
+        """Make *log* the record for conversations made beside it in this step."""
+        token = cls._current.set(log)
+        try:
+            yield log
+        finally:
+            cls._current.reset(token)
+
+    def detached_conversation(self, label: str) -> DetachedConversation:
+        """Open a conversation beside this transcript and return its record.
+
+        The caller writes the conversation's own messages into ``record.messages``;
+        the log keeps the record so the audit view and the stored run can render
+        it. It is never appended to :attr:`messages`.
+        """
+        record = DetachedConversation(label=label)
+        self.detached.append(record)
+        return record
 
     def open_call(
         self,

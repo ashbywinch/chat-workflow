@@ -1,15 +1,39 @@
 {
  "errors": [
   {
-   "line": 229,
+   "line": 242,
    "column": 32,
-   "stop_line": 245,
+   "stop_line": 258,
    "stop_column": 10,
    "path": "chat_workflow/conversation/conversation.py",
    "code": -2,
    "name": "bad-assignment",
    "description": "`Agent[object, Continue | Failure | Success[Unknown]]` is not assignable to `Agent[Any, T]`",
    "concise_description": "`Agent[object, Continue | Failure | Success[Unknown]]` is not assignable to `Agent[Any, T]`",
+   "severity": "error"
+  },
+  {
+   "line": 29,
+   "column": 9,
+   "stop_line": 29,
+   "stop_column": 17,
+   "path": "chat_workflow/failurereason.py",
+   "code": -2,
+   "name": "bad-override-param-name",
+   "description": "Class member `FailureReason.validate` overrides parent class `LLMValidated` in an inconsistent manner\n  Got parameter name `output`, expected `value`",
+   "concise_description": "Class member `FailureReason.validate` overrides parent class `LLMValidated` in an inconsistent manner",
+   "severity": "error"
+  },
+  {
+   "line": 29,
+   "column": 9,
+   "stop_line": 29,
+   "stop_column": 17,
+   "path": "chat_workflow/failurereason.py",
+   "code": -2,
+   "name": "missing-override-decorator",
+   "description": "Class member `FailureReason.validate` overrides a member in a parent class but is missing an `@override` decorator",
+   "concise_description": "Class member `FailureReason.validate` overrides a member in a parent class but is missing an `@override` decorator",
    "severity": "error"
   },
   {
@@ -25,9 +49,9 @@
    "severity": "error"
   },
   {
-   "line": 109,
+   "line": 113,
    "column": 24,
-   "stop_line": 109,
+   "stop_line": 113,
    "stop_column": 38,
    "path": "tests/evals/composite/test_end_to_end_component_source_code.py",
    "code": -2,
@@ -37,9 +61,9 @@
    "severity": "warn"
   },
   {
-   "line": 111,
+   "line": 115,
    "column": 23,
-   "stop_line": 111,
+   "stop_line": 115,
    "stop_column": 37,
    "path": "tests/evals/composite/test_end_to_end_component_source_code.py",
    "code": -2,
@@ -49,9 +73,9 @@
    "severity": "warn"
   },
   {
-   "line": 113,
+   "line": 117,
    "column": 17,
-   "stop_line": 113,
+   "stop_line": 117,
    "stop_column": 40,
    "path": "tests/evals/composite/test_end_to_end_component_source_code.py",
    "code": -2,

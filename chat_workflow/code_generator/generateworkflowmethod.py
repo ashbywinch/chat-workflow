@@ -8,7 +8,7 @@ __all__ = ["generate_workflow_method"]
 
 
 def generate_workflow_method(class_name: str) -> str:
-    """Generate an ``@workflow_step`` / ``@classmethod`` decorated method.
+    """Generate an ``@atomic_workflow_step`` / ``@classmethod`` decorated method.
 
     Parameters
     ----------

@@ -1,4 +1,4 @@
-"""The @workflow_step decorator: one function becomes one conversation."""
+"""The @atomic_workflow_step decorator: one function becomes one conversation."""
 
 from __future__ import annotations
 
@@ -13,11 +13,11 @@ from .stepcall import StepCall
 from .stepdefinition import StepDefinition
 from .steppolicy import StepPolicy
 
-__all__ = ["workflow_step"]
+__all__ = ["atomic_workflow_step"]
 
 
 # lucidlint: ignore closures,long-param-list the decorator names each option once
-def workflow_step(
+def atomic_workflow_step(
     func: Callable[..., Any] | None = None,
     *,
     conversation_validation_rules: list[ConversationCriterion] | None = None,

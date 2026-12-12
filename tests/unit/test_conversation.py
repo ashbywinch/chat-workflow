@@ -452,7 +452,9 @@ class TestRequestSettings(unittest.TestCase):
             [VALID],
             transport_retries=5,
             max_tokens=4096,
-            timeout_seconds=90.0,
+            attempt_timeout_seconds=30.0,
+            request_timeout_seconds=90.0,
+            first_event_timeout_seconds=10.0,
             temperature=0.0,
             extra_headers={"cf-aig-skip-cache": "true"},
             thinking=True,
@@ -462,7 +464,9 @@ class TestRequestSettings(unittest.TestCase):
 
         self.assertEqual(settings["max_retries"], 5)
         self.assertEqual(settings["max_tokens"], 4096)
-        self.assertEqual(settings["timeout"], 90.0)
+        self.assertEqual(settings["timeout"], 30.0)
+        self.assertEqual(settings["request_timeout"], 90.0)
+        self.assertEqual(settings["first_event_timeout"], 10.0)
         self.assertEqual(settings["temperature"], 0.0)
         self.assertEqual(settings["extra_headers"], {"cf-aig-skip-cache": "true"})
         self.assertTrue(settings["thinking"])

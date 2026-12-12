@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 
 
 class Invoice(BaseModel):
     """An invoice."""
     amount: float = Field(..., description="Invoice amount")
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def create(cls, context: str):
         ...

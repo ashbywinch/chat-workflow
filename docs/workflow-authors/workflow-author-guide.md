@@ -2,18 +2,18 @@
 
 This guide explains how to build workflows using the chat-workflow library. It covers the decorator API, Pydantic model patterns, and conversation orchestration.
 
-## Decorator API: `@workflow_step` vs `@composite_workflow_step`
+## Decorator API: `@atomic_workflow_step` vs `@composite_workflow_step`
 
 The library provides two decorators for authoring workflow steps:
 
-### `@workflow_step` - Auto-orchestrated leaf functions
+### `@atomic_workflow_step` - Auto-orchestrated leaf functions
 
-Use `@workflow_step` on functions that directly interact with the LLM. The function body is a `pass` stub, and the decorator handles everything.
+Use `@atomic_workflow_step` on functions that directly interact with the LLM. The function body is a `pass` stub, and the decorator handles everything.
 
 ```python
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 
-@workflow_step
+@atomic_workflow_step
 def generate_essay_from_topic(
     topic: Topic
 ) -> Essay:
@@ -34,12 +34,12 @@ def generate_essay_from_topic(
 
 ### `@composite_workflow_step` - Composite functions
 
-Use `@composite_workflow_step` on functions that compose multiple `@workflow_step` steps. It injects a `Session` object so the function can pass `session=session` to child functions.
+Use `@composite_workflow_step` on functions that compose multiple `@atomic_workflow_step` steps. It injects a `Session` object so the function can pass `session=session` to child functions.
 
 ```python
-from chat_workflow import workflow_step, composite_workflow_step, Session
+from chat_workflow import atomic_workflow_step, composite_workflow_step, Session
 
-@workflow_step
+@atomic_workflow_step
 def generate_topic(session: Session) -> Topic:
     """You are a helpful careers advisor. Help the user (a student) think up a good essay topic for an essay that will be part of their application for a course of some kind. You'll need to ask the user questions to determine what course they're applying for and what background they have that might feed into the essay topic"""
 
@@ -64,7 +64,7 @@ from typing import ClassVar
 
 from pydantic import Field
 
-from chat_workflow import LLMValidated, workflow_step
+from chat_workflow import LLMValidated, atomic_workflow_step
 
 
 class MinutesDraft(LLMValidated):
@@ -80,7 +80,7 @@ class MinutesDraft(LLMValidated):
         "Each decision states what was decided and why",
     ]
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def create(cls, meeting_notes: str, attendee_list: str) -> MinutesDraft:
         ...
@@ -167,7 +167,7 @@ When the user describes an output, summarize what they've said and use your doma
 
 ### Business Rules in Models, Not Prompts
 
-Business rules live in your Pydantic models, from where they are automatically added to the system prompt when you write a @workflow_step function that returns a model. You shouldn't need to add business rules to prompts that you write.
+Business rules live in your Pydantic models, from where they are automatically added to the system prompt when you write a @atomic_workflow_step function that returns a model. You shouldn't need to add business rules to prompts that you write.
 
 ### Communicate Rules in JSON Schema
 
@@ -242,18 +242,18 @@ A prompt should tell the LLM how to behave, not what data format to produce. The
 
 #### Compose Workflows from Small, Single-Purpose Functions
 
-Each `@workflow_step` function should do one thing well. Compose them with `@composite_workflow_step` functions.
+Each `@atomic_workflow_step` function should do one thing well. Compose them with `@composite_workflow_step` functions.
 
 ```python
-from chat_workflow import workflow_step, composite_workflow_step, Session
+from chat_workflow import atomic_workflow_step, composite_workflow_step, Session
 
 
-@workflow_step
+@atomic_workflow_step
 def gather_requirements(session: Session) -> Requirements:
     """Help the user articulate their requirements through guided questions."""
     pass
 
-@workflow_step
+@atomic_workflow_step
 def generate_specification(
     requirements: Requirements, session: Session
 ) -> Specification:
@@ -327,10 +327,10 @@ Use `typing.Annotated[T, "description"]` to add descriptions that appear in the 
 ```python
 from typing import Annotated
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 
 
-@workflow_step
+@atomic_workflow_step
 def my_workflow_step(
     context: Annotated[
         str, "The topic or domain for which to generate data"
@@ -371,11 +371,11 @@ from typing import Annotated, TypeVar
 
 from pydantic import BaseModel
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 
 ModelType = TypeVar("ModelType", bound=BaseModel)
 
-@workflow_step
+@atomic_workflow_step
 def refine(
     initial_object: Annotated[ModelType, "The object to review"],
 ) -> ModelType:
@@ -383,11 +383,11 @@ def refine(
     pass
 ```
 
-The `@workflow_step` decorator resolves the `TypeVar` to the concrete type passed as `initial_object` at runtime.
+The `@atomic_workflow_step` decorator resolves the `TypeVar` to the concrete type passed as `initial_object` at runtime.
 
 ## UserIO Base Class
 
-All `@workflow_step` functions require an I/O adapter subclassing `UserIO`:
+All `@atomic_workflow_step` functions require an I/O adapter subclassing `UserIO`:
 
 ```python
 class UserIO:
@@ -429,7 +429,7 @@ Here's a complete example showing all patterns together:
 ```python
 from typing import Annotated, TypeVar
 from pydantic import BaseModel, Field
-from chat_workflow import workflow_step, composite_workflow_step, Session
+from chat_workflow import atomic_workflow_step, composite_workflow_step, Session
 
 # Define a simple model
 class MyData(BaseModel):
@@ -437,8 +437,8 @@ class MyData(BaseModel):
     description: str = Field(..., min_length=10)
     priority: int = Field(..., ge=1, le=5)
 
-# Leaf workflow_step function
-@workflow_step
+# Leaf atomic_workflow_step function
+@atomic_workflow_step
 def generate_data(
     topic: Annotated[str, "Topic for data generation"] = "",
 ) -> MyData:
@@ -451,7 +451,7 @@ def generate_data(
 # Generic refinement function
 ModelType = TypeVar("ModelType", bound=BaseModel)
 
-@workflow_step
+@atomic_workflow_step
 def refine_data(
     initial_data: Annotated[ModelType, "Data to refine"],
 ) -> ModelType:
@@ -639,7 +639,7 @@ See the [contributor guide](../contributors/contributor-guide.md#architecture-pr
 
 ### WorkflowSpec.create()
 
-A `@composite_workflow_step` classmethod that orchestrates multiple `@workflow_step` steps end to end. This is the top-level entry point users call from the CLI.
+A `@composite_workflow_step` classmethod that orchestrates multiple `@atomic_workflow_step` steps end to end. This is the top-level entry point users call from the CLI.
 
 The canonical example is `WorkflowSpec.create()` in `workflows/workflow/workflow_spec/workflowspec.py`. It chains several steps together:
 
@@ -704,7 +704,7 @@ def create(
 
 The interface step is the one place the workflow's design is created. It returns a `WorkflowInterface` — the components, each with its steps — not the whole spec. `WorkflowSpec.assemble()` copies the records it was given and renders the diagram from them. The composite has no prompt, no confirmation and no validation: the interface step's own confirmation is the approval, and `WorkflowSpec`'s rules judge the assembled design.
 
-**When to use this pattern:** When you have a multi-step process where each step is a separate `@workflow_step` call and the steps must run in sequence. The `@composite_workflow_step` decorator injects a shared `Session` so each step gets the same I/O and state. The result is a single CLI command that hides all internal orchestration.
+**When to use this pattern:** When you have a multi-step process where each step is a separate `@atomic_workflow_step` call and the steps must run in sequence. The `@composite_workflow_step` decorator injects a shared `Session` so each step gets the same I/O and state. The result is a single CLI command that hides all internal orchestration.
 
 ### Component.create()
 
@@ -794,16 +794,16 @@ class Component(BaseModel):
         )
 ```
 
-Each phase is a separate `@workflow_step` with its own return type and validation rules:
+Each phase is a separate `@atomic_workflow_step` with its own return type and validation rules:
 
 - **Phase 1** (`ComponentInteractionContext.generate_from_chat()`) — Conversational. Gathers the user's priorities, where the assistant should offer its expertise, the tone they want, and their pain points. Returns a `ComponentInteractionContext`.
 - **Phase 2** (`ComponentDomainSpec.generate_from_chat()`) — Conversational. Probes what the artifact is, what makes it good, and what quality criteria matter, shaped by the context. A domain-knowledge quality criterion is proposed as one hypothesis and included only when the user agrees. Returns a `ComponentDomainSpec` with the domain understanding.
 - **Phase 3** (`ComponentStructure.generate_from_chat()`) — Conversational. Translates domain concepts into Pydantic field definitions and `@model_validator` rules, using the context where it names a preference. A record inside a field is declared in `nested_models` and referenced by name; it is not `list[dict]`. Stays in domain language, never mentions Python types.
 - **Phase 4** (`ComponentSourceCode.generate()`) — Stateless. Takes the complete design spec and produces Python code. No user conversation about code. The generated `_validation_rules` are exactly the agreed `what_good_looks_like` entries; new criteria are agreed in Phase 2.
 
-The pattern separates the LLM conversations (Phases 1-3, each an `@workflow_step`) from the procedural work (verification, file writing, object construction) that happens in the `@composite_workflow_step` wrapper. Each phase has its own return type with its own validation rules, keeping the cognitive load on the LLM manageable per step.
+The pattern separates the LLM conversations (Phases 1-3, each an `@atomic_workflow_step`) from the procedural work (verification, file writing, object construction) that happens in the `@composite_workflow_step` wrapper. Each phase has its own return type with its own validation rules, keeping the cognitive load on the LLM manageable per step.
 
-**When to use this pattern:** When each unit of work produces a file or other side effect on disk. The `@workflow_step` leaves handle the generative parts; the `@composite_workflow_step` parent handles orchestration, I/O, validation, and error recovery. This keeps each LLM conversation focused on one aspect of the design.
+**When to use this pattern:** When each unit of work produces a file or other side effect on disk. The `@atomic_workflow_step` leaves handle the generative parts; the `@composite_workflow_step` parent handles orchestration, I/O, validation, and error recovery. This keeps each LLM conversation focused on one aspect of the design.
 
 ### The interface step and its confirmation
 

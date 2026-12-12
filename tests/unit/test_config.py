@@ -109,7 +109,9 @@ class TestConfig(TestCase):
 
         self.assertEqual(cfg.temperature, 0.7)
         self.assertEqual(cfg.max_retries, 3)
-        self.assertEqual(cfg.request_timeout_seconds, 30)
+        self.assertEqual(cfg.attempt_timeout_seconds, 60)
+        self.assertEqual(cfg.request_timeout_seconds, 120)
+        self.assertEqual(cfg.first_event_timeout_seconds, 15)
         self.assertEqual(cfg.extra_headers, {})
 
     def test_partial_overrides(self):

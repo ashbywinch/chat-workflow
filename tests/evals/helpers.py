@@ -8,7 +8,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, override
+from typing import Any, TypedDict, override
 
 from pydantic import BaseModel, Field
 from pydantic_ai.messages import ModelRequest
@@ -21,7 +21,6 @@ from chat_workflow import (
     SessionLog,
 )
 from chat_workflow.confirmation import ConfirmationContext
-from chat_workflow.conversation_rules import NO_REPETITION
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import (
     TranscriptView,
@@ -31,35 +30,32 @@ from chat_workflow.transcript import (
     render_session_tree,
 )
 from chat_workflow.turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
-
-
-@dataclass
-class EvalStats:
-    """Accumulated timing and token usage for a single eval test.
-
-    Tracks agent (workflow + user bot) and judge LLM calls separately
-    so slow / expensive components are easy to spot.
-    """
-
-    test_name: str = ""
-    duration_s: float = 0.0
-    agent_tokens: int = 0
-    judge_tokens: int = 0
-
-    @property
-    def total_tokens(self) -> int:
-        return self.agent_tokens + self.judge_tokens
-
-    def report(self) -> str:
-        return (
-            f"  [{self.test_name}] {self.duration_s:.0f}s"
-            f"  {self.agent_tokens} agent tok"
-            f"  {self.judge_tokens} judge tok"
-            f"  {self.total_tokens} tot"
-        )
-
+from tests.evalstats import record_eval_tokens
 
 _DEFAULT_TRANSCRIPT_DIR = Path(__file__).parent.parent.parent / "test-results" / "transcripts"
+
+
+class _Timeouts(TypedDict):
+    """The three request deadlines a Conversation carries."""
+
+    attempt_timeout_seconds: float
+    request_timeout_seconds: float
+    first_event_timeout_seconds: float
+
+
+def _timeouts(config: Any) -> _Timeouts:
+    """The configured deadlines, with defaults for a test's fake config."""
+    return _Timeouts(
+        attempt_timeout_seconds=getattr(
+            config, "attempt_timeout_seconds", Conversation.DEFAULT_ATTEMPT_TIMEOUT_SECONDS
+        ),
+        request_timeout_seconds=getattr(
+            config, "request_timeout_seconds", Conversation.DEFAULT_REQUEST_TIMEOUT_SECONDS
+        ),
+        first_event_timeout_seconds=getattr(
+            config, "first_event_timeout_seconds", Conversation.DEFAULT_FIRST_EVENT_TIMEOUT_SECONDS
+        ),
+    )
 
 _PROJECT_ROOT = Path(__file__).parent.parent.parent
 _CONFIG_PATH = _PROJECT_ROOT / "config.json"
@@ -71,7 +67,9 @@ _CONFIG_PATH = _PROJECT_ROOT / "config.json"
 _EVAL_OVERRIDES = {
     "llm": {
         "extra_headers": {"cf-aig-skip-cache": "true"},
+        "attempt_timeout_seconds": 150,
         "request_timeout_seconds": 300,
+        "first_event_timeout_seconds": 15,
     }
 }
 
@@ -187,7 +185,7 @@ class AgentIO(UserIO):
             api_key_env=config.api_key_env,
             output_retries=config.max_retries,
             transport_retries=config.max_retries,
-            timeout_seconds=config.request_timeout_seconds,
+            **_timeouts(config),
             extra_headers=config.extra_headers,
             temperature=0.7,
         )
@@ -230,7 +228,7 @@ class AgentIO(UserIO):
             api_key_env=self.config.api_key_env,
             output_retries=self.config.max_retries,
             transport_retries=self.config.max_retries,
-            timeout_seconds=self.config.request_timeout_seconds,
+            **_timeouts(self.config),
             extra_headers=self.config.extra_headers,
             temperature=0.7,
         )
@@ -285,22 +283,6 @@ class JudgeResult(BaseModel):
 
 
 
-DEFAULT_JUDGE_RULES: dict[str, str] = {
-    NO_REPETITION.label: NO_REPETITION.description,
-    "Uses expertise": (
-        "The agent made informed proposals based on what the user said, rather "
-        "than asking the user to describe every field from scratch. It's fine to "
-        "ask follow-up questions about remaining fields after an initial proposal "
-        "- the problem is when the agent never proposes anything and only asks."
-    ),
-    "Honest about provenance": (
-        "The agent clearly separated their own inferences from confirmed facts — "
-        "they proposed ideas as hypotheses for the user to confirm rather than "
-        "silently putting fabricated values in the final output."
-    ),
-}
-
-
 JUDGE_SYSTEM_PROMPT = (
     "You are a strict but fair evaluator of a workflow execution. "
     "The execution trace shows each step as a frame with Input, Conversation "
@@ -347,7 +329,7 @@ def llm_judge(
         api_key_env=config.api_key_env,
         output_retries=config.max_retries,
         transport_retries=config.max_retries,
-        timeout_seconds=config.request_timeout_seconds,
+        **_timeouts(config),
         temperature=0.0,
         extra_headers=config.extra_headers,
     )
@@ -512,7 +494,12 @@ def _session_events(session: Session) -> list[dict[str, Any]]:
 
 
 def _session_transcripts(session: Session) -> list[dict[str, Any]]:
-    """The one transcript, per session, in the stored message form."""
+    """The one transcript, per session, in the stored message form.
+
+    A detached conversation — the rule judge — is stored after its session as
+    its own entry, with the label and failure that make a judge timeout
+    diagnosable. It is never merged into the session's messages.
+    """
     sessions: list[dict[str, Any]] = []
     for item in session.walk():
         sessions.append(
@@ -526,6 +513,18 @@ def _session_transcripts(session: Session) -> list[dict[str, Any]]:
                 "result": _jsonable(item.state.final_result),
             }
         )
+        for detached in item.state.detached:
+            sessions.append(
+                {
+                    "title": detached.label,
+                    "messages": json.loads(dump(detached.messages)),
+                    "segments": [],
+                    "result": _jsonable(detached.result),
+                    "detached": True,
+                    "error": detached.error,
+                    "duration_s": detached.duration_s,
+                }
+            )
     return sessions
 
 
@@ -622,7 +621,6 @@ def run_multi_turn_eval(
     model_method: Callable[..., Any],
     method_kwargs: dict[str, Any],
     user_persona: str,
-    judge_rules: dict[str, str] | None = None,
     judge: Callable = llm_judge,
     config: Config | None = None,
     test_name: str | None = None,
@@ -630,20 +628,19 @@ def run_multi_turn_eval(
 ) -> Any:
     """Run a multi-turn workflow eval with an LLM user bot and optional LLM judge.
 
-    Hands off to the model method (which is an @workflow_step-decorated
+    Hands off to the model method (which is an @atomic_workflow_step-decorated
     classmethod), then verifies turn efficiency, runs the judge on the
     conversation transcript, and dumps the transcript on failure.
 
     Args:
-        model_method: The @workflow_step or @composite_workflow_step classmethod to test
+        model_method: The @atomic_workflow_step or @composite_workflow_step classmethod to test
         method_kwargs: Keyword args to pass to model_method. The harness creates
             the root session and runs the step under the session budget.
         user_persona: Persona prompt for the AgentIO user bot. Ignored when
             ``session`` is supplied; the session already has its user channel.
-        judge_rules: Dict mapping rule labels to descriptions.
-            Defaults to DEFAULT_JUDGE_RULES.
         judge: The judge function. Callable[[dict[str, str], str, Config], JudgeResult].
-            Defaults to llm_judge. Pass None to skip judging.
+            The rules are the step's own ``__conversation_rules__``. Defaults to
+            llm_judge. Pass None to skip judging.
         config: Config instance. Defaults to make_config().
         session: A consumer session to run in. When omitted, the harness
             creates a root session with an ``AgentIO`` user bot. A supplied
@@ -653,8 +650,10 @@ def run_multi_turn_eval(
     """
     # The transcript and usage belong to the Session; no second token counter.
     config = config or make_config()
-    step_rules = getattr(model_method, "__conversation_rules__", None) or DEFAULT_JUDGE_RULES
-    judge_rules = {**step_rules, **(judge_rules or {})}
+    # The step's own criteria are the judge's rules. An eval does not invent a
+    # second rule set; a missing one is a test bug, not a reason to fall back.
+    judge_rules = getattr(model_method, "__conversation_rules__", None)
+    rule_count = len(judge_rules) if judge_rules else 0
 
     # The harness owns the root session and passes it to the step; a session
     # in method_kwargs belongs to a prebuilt harness, not to this run.
@@ -714,6 +713,8 @@ def run_multi_turn_eval(
             if isinstance(exc, Exception):
                 raise AssertionError(f"[workflow failed] {exc}") from exc
             raise
+    finally:
+        record_eval_tokens(getattr(session.state.usage, "total_tokens", 0))
 
     if result is None:
         with capture_on_failure(
@@ -725,13 +726,7 @@ def run_multi_turn_eval(
 
     recovered = [text for item in session.walk() for kind, text in entries(item.state.messages) if kind == "validation"]
     if recovered:
-        line = f"  [recovered] {test_name or 'conversation'}: {len(recovered)} validation correction(s)"
-        print(line)
-        if os.environ.get("CHAT_WORKFLOW_EVAL_REPORT"):
-            report = Path("test-results/eval-report.txt")
-            report.parent.mkdir(parents=True, exist_ok=True)
-            with report.open("a") as fh:
-                fh.write(line + "\n")
+        print(f"  [recovered] {test_name or 'conversation'}: {len(recovered)} validation correction(s)")
 
     if not _has_conversation(session):
         with capture_on_failure(
@@ -754,9 +749,14 @@ def run_multi_turn_eval(
     failures: list[JudgeVerdict] = []
     judge_result: JudgeResult | None = None
     if judge is not None:
+        if not judge_rules:
+            raise TypeError(
+                f"'{getattr(model_method, '__name__', model_method)}' has no conversation rules; "
+                "the eval judge reads the step's own criteria."
+            )
         judged = judge(judge_rules, judge_transcript, config)
         judge_result = judged
-        if len(judged.verdicts) != len(judge_rules):
+        if len(judged.verdicts) != rule_count:
             with capture_on_failure(
                 record_session,
                 label=test_name or "conversation",
@@ -764,9 +764,7 @@ def run_multi_turn_eval(
                 judge_result=judge_result,
                 started_at=started_at,
             ):
-                raise AssertionError(
-                    f"[judge malformed] expected {len(judge_rules)} verdicts, got {len(judged.verdicts)}"
-                )
+                raise AssertionError(f"[judge malformed] expected {rule_count} verdicts, got {len(judged.verdicts)}")
         failures = [verdict for verdict in judged.verdicts if not verdict.passed]
 
     # Save the human transcript on success too when env var is set
@@ -780,6 +778,6 @@ def run_multi_turn_eval(
             judge_result=judge_result,
             started_at=started_at,
         ):
-            raise AssertionError(f"[judge failed] {len(failures)}/{len(judge_rules)} rules failed")
+            raise AssertionError(f"[judge failed] {len(failures)}/{rule_count} rules failed")
 
     return result

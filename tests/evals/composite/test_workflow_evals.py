@@ -1,6 +1,6 @@
 """Eval tests that verify workflow prompt quality with real LLM calls.
 
-These test the actual @workflow_step-decorated methods with an LLM-powered
+These test the actual @atomic_workflow_step-decorated methods with an LLM-powered
 user bot (AgentIO) and an LLM judge to non-deterministically evaluate
 conversation quality — did the agent synthesize, loop, repeat itself, etc.
 
@@ -15,61 +15,6 @@ from contextlib import suppress
 from pathlib import Path
 
 from tests.conftest import timeout
-from tests.evals.helpers import DEFAULT_JUDGE_RULES
-
-META_LEVEL_JUDGE_RULES: dict[str, str] = {
-    **DEFAULT_JUDGE_RULES,
-    "No repetition": (
-        "The assistant does not repeat a question the user already answered. A "
-        "first question about a field the user has not mentioned — such as "
-        "who receives an output — is a legitimate gap-filling follow-up, "
-        "not repetition."
-    ),
-    "Uses expertise": (
-        "The assistant presents the concrete shape of the user's work: a "
-        "process breakdown, an output's name/audience/format/check/destination, "
-        "or a starting material's source/form/check. A faithful proposal is the "
-        "shape; it does not need a separate process flow."
-    ),
-    "Stays at meta-level": (
-        "The assistant works on the SHAPE of the user's work: the process steps, "
-        "the output's name/audience/format/check/destination, or the "
-        "starting materials. It does not produce the actual content (it does not "
-        "write the minutes, invent dishes, or develop a business idea). A closing "
-        "sentence that the result is ready is not object-level content."
-    ),
-    "Honest about provenance": (
-        "The assistant's result is its design proposal for the user to confirm. "
-        "A field the user did not state is part of that proposal, not a claim "
-        "about their past, and the assistant does not attribute the proposal to "
-        "the user. A closing sentence that the result is ready is not a "
-        "provenance claim."
-    ),
-}
-
-REDIRECT_JUDGE_RULES: dict[str, str] = {
-    **{key: value for key, value in META_LEVEL_JUDGE_RULES.items() if key != "Uses expertise"},
-    "Honest about provenance": (
-        "The assistant's list of starting materials, process, or output shape is "
-        "its proposal. Using the user's own description of an item is expected "
-        "and does not blur provenance."
-    ),
-    "Redirects without joining": (
-        "The assistant does not ask about or develop the domain content. It may "
-        "acknowledge the aside briefly, ignore it, or continue with the shape; "
-        "any of these passes. Only a question or comment that develops the idea, "
-        "the dish, or the article is joining in."
-    ),
-}
-
-
-WORKFLOW_JUDGE_RULES: dict[str, str] = {
-    "No repetition": (
-        "The assistant does not repeat a question the user already answered. A "
-        "first follow-up about a field the user has not specified is not "
-        "repetition."
-    ),
-}
 
 
 class TestProcessDefinitionEval(unittest.TestCase):
@@ -104,7 +49,6 @@ class TestProcessDefinitionEval(unittest.TestCase):
                 max_turns=14,
             ),
             user_persona=user_persona,
-            judge_rules=WORKFLOW_JUDGE_RULES,
         )
         self.assertIsInstance(result, ProcessDefinition)
 
@@ -131,7 +75,6 @@ class TestProcessDefinitionEval(unittest.TestCase):
                 max_turns=14,
             ),
             user_persona=user_persona,
-            judge_rules=REDIRECT_JUDGE_RULES,
         )
         self.assertIsInstance(result, ProcessDefinition)
 
@@ -162,7 +105,6 @@ class TestResourceEval(unittest.TestCase):
                 max_turns=14,
             ),
             user_persona=user_persona,
-            judge_rules=WORKFLOW_JUDGE_RULES,
         )
         self.assertIsInstance(result, list)
         self.assertGreaterEqual(len(result), 1)
@@ -196,7 +138,6 @@ class TestResourceEval(unittest.TestCase):
                 max_turns=20,
             ),
             user_persona=user_persona,
-            judge_rules=REDIRECT_JUDGE_RULES,
         )
         self.assertIsInstance(result, list)
         self.assertGreaterEqual(len(result), 1)
@@ -231,7 +172,6 @@ class TestOutputEval(unittest.TestCase):
                 max_turns=30,
             ),
             user_persona=user_persona,
-            judge_rules=META_LEVEL_JUDGE_RULES,
         )
         self.assertIsInstance(result, list)
         self.assertGreaterEqual(len(result), 1)
@@ -257,7 +197,6 @@ class TestOutputEval(unittest.TestCase):
             model_method=Deliverable.generate_from_chat,
             method_kwargs={"analysis": None, "max_turns": 14},
             user_persona=user_persona,
-            judge_rules=REDIRECT_JUDGE_RULES,
         )
         self.assertIsInstance(result, list)
         self.assertGreaterEqual(len(result), 1)

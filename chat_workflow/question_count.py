@@ -147,8 +147,7 @@ Return only the integer count."""
         """Raise ``ModelRetry`` when a continue asks for more than one thing."""
         if not isinstance(output, Continue):
             return output
-        text = "\n\n".join(part for part in (output.message, output.question) if part)
-        count = await self.count(text)
+        count = await self.count(output.message)
         if count is not None and count > 1:
             raise ModelRetry(
                 f"Your turn asks {count} questions. Ask exactly one thing this turn; "

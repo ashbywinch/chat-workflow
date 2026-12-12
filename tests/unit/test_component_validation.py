@@ -42,8 +42,8 @@ class TestComponentRuleCatalogue(unittest.TestCase):
             "min_length is deterministic, not judged",
         )
         self.assertTrue(
-            any("workflow_step" in r or "docstring" in r for r in rules),
-            "Should validate the @workflow_step method's docstring quality",
+            any("atomic_workflow_step" in r or "docstring" in r for r in rules),
+            "Should validate the @atomic_workflow_step method's docstring quality",
         )
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Test that @workflow_step with Self return type raises TypeError.
+"""Test that @atomic_workflow_step with Self return type raises TypeError.
 
-This test proves that using typing.Self as a return type in a @workflow_step-decorated
+This test proves that using typing.Self as a return type in a @atomic_workflow_step-decorated
 classmethod causes a TypeError: issubclass() arg 1 must be a class.
 
 The bug is at chat_workflow/workflow_step.py:511 where issubclass()
@@ -24,11 +24,11 @@ from tests.sample_code import read_fixture
 
 
 class TestChatDecoratorSelfTypeError(unittest.TestCase):
-    """Prove that Self return type in @workflow_step decorator no longer raises at import time."""
+    """Prove that Self return type in @atomic_workflow_step decorator no longer raises at import time."""
 
     def test_self_return_type_imports_successfully(self):
-        """Importing a module with @workflow_step + Self return type should succeed (no TypeError)."""
-        module_code = read_fixture("workflow_step", "self_return_type.py")
+        """Importing a module with @atomic_workflow_step + Self return type should succeed (no TypeError)."""
+        module_code = read_fixture("atomic_workflow_step", "self_return_type.py")
 
         with tempfile.TemporaryDirectory() as tmpdir:
             module_path = os.path.join(tmpdir, "test_self_module.py")
@@ -64,11 +64,11 @@ class TestChatDecoratorSelfTypeError(unittest.TestCase):
 
 
 class TestChatDecoratorTypeVar(unittest.TestCase):
-    """Test that @workflow_step with TypeVar return type works correctly."""
+    """Test that @atomic_workflow_step with TypeVar return type works correctly."""
 
     def test_typevar_decoration_succeeds(self):
         """TypeVar bound to BaseModel should decorate without error."""
-        module_code = read_fixture("workflow_step", "typevar_return_type.py")
+        module_code = read_fixture("atomic_workflow_step", "typevar_return_type.py")
         with tempfile.TemporaryDirectory() as tmpdir:
             module_path = os.path.join(tmpdir, "test_typevar_success.py")
             with open(module_path, "w") as f:
@@ -94,7 +94,7 @@ class TestChatDecoratorTypeVar(unittest.TestCase):
 
     def test_typevar_import_does_not_raise(self):
         """Module-level decorated function imports without error."""
-        module_code = read_fixture("workflow_step", "typevar_return_type.py")
+        module_code = read_fixture("atomic_workflow_step", "typevar_return_type.py")
         with tempfile.TemporaryDirectory() as tmpdir:
             module_path = os.path.join(tmpdir, "test_typevar_import.py")
             with open(module_path, "w") as f:
@@ -123,7 +123,7 @@ class TestChatDecoratorTypeVar(unittest.TestCase):
 
     def test_typevar_no_params_requires_session(self):
         """Calling without session raises TypeError."""
-        module_code = read_fixture("workflow_step", "typevar_return_type.py")
+        module_code = read_fixture("atomic_workflow_step", "typevar_return_type.py")
         with tempfile.TemporaryDirectory() as tmpdir:
             module_path = os.path.join(tmpdir, "test_typevar_tools.py")
             with open(module_path, "w") as f:

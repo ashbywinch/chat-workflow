@@ -6,7 +6,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field
 
 from chat_workflow.annotations import Validation
-from chat_workflow.decorators import _build_prompt, workflow_step
+from chat_workflow.decorators import _build_prompt, atomic_workflow_step
 from chat_workflow.mixins import LLMValidated
 from chat_workflow.stepprompt import StepPrompt
 
@@ -259,7 +259,7 @@ class TestValidationSchema(unittest.TestCase):
 class TestChatOnRetryOption(unittest.TestCase):
     def test_it_requires_a_chat_step(self):
         with self.assertRaises(TypeError):
-            workflow_step(chat=False, chat_on_retry=True)
+            atomic_workflow_step(chat=False, chat_on_retry=True)
 
 
 if __name__ == "__main__":

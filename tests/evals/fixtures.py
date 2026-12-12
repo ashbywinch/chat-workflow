@@ -66,14 +66,6 @@ def meeting_notes_resource() -> Resource:
     )
 
 
-def family_dietary_preferences() -> Resource:
-    return Resource(
-        source="Family members",
-        format="List of dietary preferences",
-        dependencies=[],
-    )
-
-
 def weekly_meal_plan_deliverable() -> Deliverable:
     """What a family cook produces: a plan for the week's meals."""
     return Deliverable(
@@ -105,14 +97,6 @@ def weekly_menu_deliverable() -> Deliverable:
             "receives a printed copy to answer guest questions."
         ),
         storage_requirements="Kept in the kitchen binder and on the shared drive.",
-    )
-
-
-def meal_planning_analysis() -> ProcessDefinition:
-    return ProcessDefinition(
-        steps=["Plan meals", "Shop", "Cook", "Review"],
-        orchestrating_component="Home Cook (You)",
-        participants=["Home Cook (You)", "Family Members"],
     )
 
 
@@ -270,10 +254,11 @@ def minutes_draft_spec() -> ComponentSpec:
             "the action items assigned — for the meeting attendees."
         ),
         scope_description=(
-            "The formal written record of a meeting: what was discussed, the "
-            "decisions made, and the action items assigned. It does not include "
-            "the meeting agenda, pre-meeting materials, or follow-up "
-            "communications."
+            "The meeting-minutes lifecycle: the formal written record of a "
+            "meeting — what was discussed, the decisions made, and the action "
+            "items assigned — from the raw notes through the final minutes for "
+            "each meeting. It does not include the meeting agenda, pre-meeting "
+            "materials, or follow-up communications."
         ),
         required_inputs=["meeting_notes", "attendee_list"],
         document="meeting minutes",

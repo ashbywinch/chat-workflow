@@ -71,7 +71,7 @@ class TestGenerateClassProducesValidCode(unittest.TestCase):
         result = generate_class("TestEntity", fields)
         with tempfile.TemporaryDirectory() as tmp_dir:
             mod = _write_and_import(result, "test_entity_imports", Path(tmp_dir))
-            for name in ("Field", "model_validator", "InteractiveEntity", "ValidationError", "workflow_step"):
+            for name in ("Field", "model_validator", "InteractiveEntity", "ValidationError", "atomic_workflow_step"):
                 self.assertTrue(hasattr(mod, name), f"module should import {name}")
             self.assertEqual(mod.TestEntity(name="hello").name, "hello")
 

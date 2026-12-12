@@ -167,10 +167,10 @@ class TestAgentResponseShapes(unittest.TestCase):
     """The three shapes are the schema: each carries exactly its own fields."""
 
     def test_conversation_action_continue(self):
-        action = Continue(intent=AgentIntent.CONTINUE, question="What's your budget?")
+        action = Continue(intent=AgentIntent.CONTINUE, message="What's your budget?")
 
         self.assertEqual(action.intent, AgentIntent.CONTINUE)
-        self.assertEqual(action.question, "What's your budget?")
+        self.assertEqual(action.message, "What's your budget?")
 
     def test_conversation_action_success(self):
         criteria = EvaluationCriteria(
@@ -202,7 +202,7 @@ class TestAgentResponseShapes(unittest.TestCase):
         and `extra="forbid"` rejects it if sent.
         """
         branches = {
-            "continue": (Continue, ("message", "question")),
+            "continue": (Continue, ("message",)),
             "success": (Success[EvaluationCriteria], ("result",)),
             "failure": (Failure, ("message",)),
         }
@@ -213,7 +213,7 @@ class TestAgentResponseShapes(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             TypeAdapter(AgentResponse[EvaluationCriteria]).validate_python(
-                {"intent": "continue", "question": "Which?", "result": {"context": "x", "criteria": []}}
+                {"intent": "continue", "message": "Which?", "result": {"context": "x", "criteria": []}}
             )
 
         # A success is the object: it has no prose to ask with.
@@ -234,7 +234,7 @@ class TestAgentResponseShapes(unittest.TestCase):
 
     def test_each_shape_requires_its_own_fields(self):
         with self.assertRaises(ValueError):
-            Continue(intent=AgentIntent.CONTINUE, question="")
+            Continue(intent=AgentIntent.CONTINUE, message="")
         with self.assertRaises(ValueError):
             Success[EvaluationCriteria](
                 intent=AgentIntent.SUCCESS,

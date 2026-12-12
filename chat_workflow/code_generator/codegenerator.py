@@ -43,9 +43,9 @@ class CodeGenerator:
         return cst.Module([class_def]).code
 
     def workflow_method(self) -> str:
-        """An ``@workflow_step`` / ``@classmethod`` method for this class."""
+        """An ``@atomic_workflow_step`` / ``@classmethod`` method for this class."""
         return (
-            "@workflow_step\n"
+            "@atomic_workflow_step\n"
             "@classmethod\n"
             "def generate_from_chat(\n"
             "    cls,\n"
@@ -107,7 +107,7 @@ class CodeGenerator:
 
         self._method_header(
             lines,
-            ["    @workflow_step", "    @classmethod"],
+            ["    @atomic_workflow_step", "    @classmethod"],
             "    def generate_from_chat(",
         )
         lines.append("        cls,")
@@ -129,7 +129,7 @@ class CodeGenerator:
 
     def _chat_names(self, validation_rules: str | None) -> list[str]:
         """The names this class imports from chat_workflow."""
-        names = ["InteractiveEntity", "workflow_step"]
+        names = ["InteractiveEntity", "atomic_workflow_step"]
         if validation_rules or self.fields:
             names.insert(1, "ValidationError")
         return names

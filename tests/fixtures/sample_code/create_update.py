@@ -5,7 +5,7 @@ from typing import ClassVar
 
 from pydantic import Field
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -21,14 +21,14 @@ class MeetingMinutes(LLMValidated):
     )
     decisions: list[str] = Field(..., description="Decisions made", min_length=1)
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def create(cls) -> MeetingMinutes:
         """You help someone draft minutes. Ask what was decided, propose the
         part you inferred and ask for a reaction, then finish on agreement."""
         ...
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def update(cls, minutes: MeetingMinutes) -> MeetingMinutes:
         """You help someone correct existing minutes. Ask what should change,

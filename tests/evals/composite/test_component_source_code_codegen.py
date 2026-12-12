@@ -28,6 +28,7 @@ from tests.evals.helpers import (
     make_tools,
     run_multi_turn_eval,
 )
+from tests.evalstats import record_eval_tokens
 from workflows.workflow.component_domain_spec import ComponentDomainField, ComponentDomainSpec
 from workflows.workflow.component_interaction_context import ComponentInteractionContext
 from workflows.workflow.component_source_code import ComponentSourceCode
@@ -124,11 +125,14 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
         output_path = Path(tmp.name) / "generated.py"
 
         with capture_on_failure(session, label="component_source_code_codegen"):
-            generated: ComponentSourceCode = ComponentSourceCode.generate(
-                design_spec=design_spec,
-                session=session,
-                output_path=output_path,
-            )
+            try:
+                generated: ComponentSourceCode = ComponentSourceCode.generate(
+                    design_spec=design_spec,
+                    session=session,
+                    output_path=output_path,
+                )
+            finally:
+                record_eval_tokens(getattr(session.state.usage, "total_tokens", 0))
 
         self.assertIsInstance(generated, ComponentSourceCode)
         self.assertGreater(len(generated.code), 0)
@@ -154,7 +158,7 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
             loader.exec_module(mod)
 
             # --- Step 4: Find the workflow class and method ---
-            # Look for a BaseModel subclass with an @workflow_step method
+            # Look for a BaseModel subclass with an @atomic_workflow_step method
             # (identified by the _is_workflow_step attribute set by the decorator)
             workflow_method = None
             for attr_name in dir(mod):
@@ -185,7 +189,7 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
             ]
             self.assertIsNotNone(
                 workflow_method,
-                f"No @workflow_step method found. Classes: {classes_found}",
+                f"No @atomic_workflow_step method found. Classes: {classes_found}",
             )
 
             # --- Step 5: Run the generated workflow with a user bot ---
@@ -206,24 +210,6 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
                 "wait for separate follow-ups about each field. Be patient but "
                 "don't repeat yourself."
             )
-
-            judge_rules = {
-                "Completes the conversation": (
-                    "The agent successfully completed the conversation and produced "
-                    "a structured result. It did not get stuck in a loop or fail "
-                    "to produce output."
-                ),
-                "No repetition": (
-                    "The agent does not ask the same question twice after the user "
-                    "answered it. A first follow-up for a detail the user did not "
-                    "give — a campaign goal, a person's full name, a technical "
-                    "detail of a task — is not repetition."
-                ),
-                "Uses domain language": (
-                    "The agent used natural business language (meeting, decisions, "
-                    "action items) rather than technical terms (fields, records, schemas)."
-                ),
-            }
 
             generated_user_bot = AgentIO(persona_prompt=user_persona, config=config)
             generated_session = Session(
@@ -252,7 +238,6 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
                     attendee_list="Sarah (PM), Mike (Design), Lisa (Engineering), Alex",
                 ),
                 user_persona=user_persona,
-                judge_rules=judge_rules,
                 config=config,
                 session=generated_session,
             )

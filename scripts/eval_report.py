@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a human-readable time/cost report from eval-report.txt."""
+"""Generate a human-readable time/cost report from the eval report files."""
 
 from __future__ import annotations
 
@@ -18,18 +18,19 @@ from scripts.eval_reporting import EvalReport  # noqa: E402 — follows the sys.
 def main() -> None:
     """Group the report's tests by category, with subtotals and estimated cost."""
     parser = argparse.ArgumentParser(description="Generate eval time/cost report")
-    parser.add_argument("--report-path", default="test-results/eval-report.txt",
-                        help="Path to eval-report.txt")
+    parser.add_argument("--report-path", default="test-results",
+                        help="Report file, or a directory of per-worker reports")
     parser.add_argument("--output", default="test-results/cost-report.txt",
                         help="Path to write the report")
     args = parser.parse_args()
 
     report_path = Path(args.report_path)
-    if not report_path.exists():
+    report_paths = sorted(report_path.glob("eval-report*.txt")) if report_path.is_dir() else [report_path]
+    if not any(path.exists() for path in report_paths):
         print(f"Report file not found: {report_path}")
         return
 
-    report = EvalReport.from_report_file(report_path)
+    report = EvalReport.from_report_files(path for path in report_paths if path.exists())
     if not report.entries:
         print(f"No eval entries found in {report_path}")
         return

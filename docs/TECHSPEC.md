@@ -193,6 +193,11 @@ user simulation are all conversations. Nothing else imports a provider SDK.
   a tree, and `render_call_trace` walks the `StepCall` tree. Every step is a
   call frame (name, inputs, output); a composite owns the turns in the gaps
   between the calls it made. A projection reads only the session log.
+- A conversation made beside the session — the rule judge — is a
+  `DetachedConversation` on the `SessionLog`: it owns its own PydanticAI
+  message list, keeps its failure and duration, and is rendered only in the
+  audit view. It never joins the session's turns, so the judge's prompt cannot
+  be replayed to the user or graded as a conversation turn.
 - Retry policy, one class per failure: transport failures are the provider
   SDK's resend; a response with no usable content is resampled invisibly; a
   rejected answer is a visible retry carrying the validator's own complaint; a

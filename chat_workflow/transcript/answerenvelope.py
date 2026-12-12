@@ -26,7 +26,6 @@ class AnswerEnvelope(NamedTuple):
 
     intent: str | None = None
     message: str | None = None
-    question: str | None = None
 
     @classmethod
     def from_tool_call(cls, part: ToolCallPart) -> AnswerEnvelope | None:
@@ -47,17 +46,12 @@ class AnswerEnvelope(NamedTuple):
             intent = part.tool_name
         return cls(
             intent=intent,
-            message=body.get("message"),
-            question=body.get("question"),
+            message=body.get("message") or body.get("question"),
         )
 
     @property
     def spoken(self) -> str | None:
-        """The user-facing text of an answer: a continue's statement and question."""
-        if self.is_continue:
-            if self.message and self.question:
-                return f"{self.message}\n\n{self.question}"
-            return self.question or self.message
+        """The user-facing text of an answer."""
         return self.message
 
     @property

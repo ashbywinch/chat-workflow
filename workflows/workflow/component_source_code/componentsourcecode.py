@@ -21,7 +21,7 @@ from typing import Annotated, Any, ClassVar, override
 
 from pydantic import BaseModel
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.conversation_rules import DEFAULT_RULES
 from chat_workflow.exceptions import ValidationError
 from chat_workflow.file_artifact import TextFileArtifact
@@ -422,7 +422,7 @@ def _workflow_kind(node: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[bool, 
             name = target.attr
         else:
             name = None
-        if name == "workflow_step":
+        if name == "atomic_workflow_step":
             is_atomic = True
         if isinstance(decorator, ast.Call):
             for kw in decorator.keywords:
@@ -434,11 +434,11 @@ def _workflow_kind(node: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[bool, 
 def _is_workflow_step(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     """True when the method is decorated with an atomic or composite step."""
     return any(
-        (isinstance(d, ast.Name) and d.id in ("workflow_step", "composite_workflow_step"))
+        (isinstance(d, ast.Name) and d.id in ("atomic_workflow_step", "composite_workflow_step"))
         or (
             isinstance(d, ast.Call)
             and isinstance(d.func, ast.Name)
-            and d.func.id in ("workflow_step", "composite_workflow_step")
+            and d.func.id in ("atomic_workflow_step", "composite_workflow_step")
         )
         for d in node.decorator_list
     )
@@ -744,9 +744,12 @@ class ComponentSourceCode(TextFileArtifact):
         "sub-artifact or utility. The examples are illustrative, not "
         "exhaustive. All fields and helpers must serve the one artifact.",
         "REJECT if the class docstring describes the model's fields, structure, or validation rules.",
-        "A generated step may omit its docstring; the default prompt runs its "
-        "conversation. If it has one, the docstring describes that step's "
-        "conversation procedure only.",
+        "A generated `@atomic_workflow_step` method — not a "
+        "`@composite_workflow_step` — may omit its docstring; the default "
+        "prompt runs its conversation. If the method has one, it describes "
+        "that method's conversation procedure only. The class docstring "
+        "describes the model, not a conversation; a composite step is not "
+        "judged by this rule.",
         "REJECT any generated docstring or prompt that states the response "
         "format — JSON, intent, message, result, or 'never reply with plain "
         "text'. The response schema owns the protocol.",
@@ -765,7 +768,9 @@ class ComponentSourceCode(TextFileArtifact):
             "media_type": self.media_type,
             "description": self.description,
             "content": self.text,
-            "default_conversation_rules": [f"[{name}] {rule}" for name, rule in DEFAULT_RULES],
+            "default_conversation_rules": [
+                f"[{criterion.label}] {criterion.description}" for criterion in DEFAULT_RULES
+            ],
         }
         return json.dumps(payload, indent=2)
 
@@ -891,7 +896,7 @@ class ComponentSourceCode(TextFileArtifact):
         if len(base_model_subclasses) == 0:
             raise ValidationError("Generated code must define at least one BaseModel subclass")
 
-        # Find workflow steps (@workflow_step / @composite_workflow_step).
+        # Find workflow steps (@atomic_workflow_step / @composite_workflow_step).
         # A private step is still a step: its return type is a type the
         # component uses, not a second artifact.
         all_workflow_methods = [
@@ -904,7 +909,7 @@ class ComponentSourceCode(TextFileArtifact):
         if len(workflow_methods) == 0:
             raise ValidationError(
                 "Generated code must have at least one public method decorated with "
-                "@workflow_step or @composite_workflow_step (imported from chat_workflow)"
+                "@atomic_workflow_step or @composite_workflow_step (imported from chat_workflow)"
             )
 
         artifact_class_names = {obj.__name__ if isinstance(obj, type) else obj.name for obj in base_model_subclasses}
@@ -922,7 +927,7 @@ class ComponentSourceCode(TextFileArtifact):
                 "Generated code must define its public workflow step on the "
                 "artifact class ("
                 + ", ".join(sorted(artifact_class_names))
-                + "), as an @workflow_step method. A module-level step "
+                + "), as an @atomic_workflow_step method. A module-level step "
                 "or a step on a helper class is not the component's workflow."
             )
 
@@ -1066,7 +1071,7 @@ class ComponentSourceCode(TextFileArtifact):
             if body and _is_docstring(body[0]):
                 body = body[1:]  # allow a docstring
             if not (len(body) == 1 and _is_ellipsis(body[0])):
-                raise ValidationError(f"@workflow_step method '{node.name}' must have a body of exactly '...'")
+                raise ValidationError(f"@atomic_workflow_step method '{node.name}' must have a body of exactly '...'")
 
         # Check that at least one method returns the class type
         main_cls_name = main_cls.__name__ if isinstance(main_cls, type) else main_cls.name
@@ -1237,7 +1242,7 @@ class ComponentSourceCode(TextFileArtifact):
                 raise ValidationError(
                     "Generated code fails when imported. Import framework types "
                     "from `chat_workflow` — for example "
-                    "`from chat_workflow import workflow_step` — and other "
+                    "`from chat_workflow import atomic_workflow_step` — and other "
                     "packages from their installed names:\n" + import_failure
                 )
 
@@ -1246,7 +1251,7 @@ class ComponentSourceCode(TextFileArtifact):
         """The module text. The artifact is the file; this is its content."""
         return self.text
 
-    @workflow_step(chat=False, result_validator=_rules_match_the_design)
+    @atomic_workflow_step(chat=False, result_validator=_rules_match_the_design)
     @classmethod
     def generate(
         cls,
@@ -1260,7 +1265,7 @@ class ComponentSourceCode(TextFileArtifact):
         output_path: Path,
     ) -> ComponentSourceCode:
         """Generate the module from the design spec: one LLMValidated class
-        for the artifact, and a @workflow_step classmethod for the
+        for the artifact, and a @atomic_workflow_step classmethod for the
         conversation that creates it.
 
         The class docstring is one sentence naming the artifact in the user's
@@ -1284,7 +1289,7 @@ class ComponentSourceCode(TextFileArtifact):
 
             from pydantic import Field
 
-            from chat_workflow import LLMValidated, workflow_step
+            from chat_workflow import LLMValidated, atomic_workflow_step
 
             class MinutesDraft(LLMValidated):
                 \"\"\"Structured meeting minutes.\"\"\"
@@ -1297,7 +1302,7 @@ class ComponentSourceCode(TextFileArtifact):
                     ..., min_length=1, description="When the meeting took place"
                 )
 
-                @workflow_step
+                @atomic_workflow_step
                 @classmethod
                 def create(
                     cls,

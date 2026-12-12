@@ -8,8 +8,10 @@ re-implement:
   every turn, is the record of what the model said and was told: thinking,
   tool calls, tool returns and retry prompts included. A workflow step writes
   to the session's one transcript and reads a visible projection of it; a
-  standalone conversation (the judge, an eval's user simulation) owns its own
-  list. There is no second transcript.
+  standalone conversation (an eval's user simulation) owns its own list. The
+  rule judge writes its own list too, recorded on the session's log as a
+  detached conversation so a failure keeps its request and reasoning without
+  its turns joining the user's conversation. There is no second transcript.
 * **the retry policy, one class per failure.** Transport failures are the
   provider SDK's business and are invisible. A response with no usable content
   is resent without a prompt: the model never learns it happened. A rejected
@@ -74,6 +76,10 @@ class Conversation(Generic[T]):
     # provider default is often small enough to truncate the JSON mid-string,
     # which looks like a syntax error rather than a token limit.
     _DEFAULT_MAX_TOKENS: ClassVar[int] = 16384
+    # Provider SDK: one attempt; whole request (all attempts); first streamed event.
+    DEFAULT_ATTEMPT_TIMEOUT_SECONDS: ClassVar[float] = 60.0
+    DEFAULT_REQUEST_TIMEOUT_SECONDS: ClassVar[float] = 120.0
+    DEFAULT_FIRST_EVENT_TIMEOUT_SECONDS: ClassVar[float] = 15.0
 
     # The prompt a provider needs when the step opens the conversation: a
     # request that ends on the instructions alone is answered with an empty
@@ -97,7 +103,9 @@ class Conversation(Generic[T]):
         transport_retries: int = 2,
         unusable_resends: int = 1,
         max_tokens: int | None = None,
-        timeout_seconds: float = 30.0,
+        attempt_timeout_seconds: float = DEFAULT_ATTEMPT_TIMEOUT_SECONDS,
+        request_timeout_seconds: float = DEFAULT_REQUEST_TIMEOUT_SECONDS,
+        first_event_timeout_seconds: float = DEFAULT_FIRST_EVENT_TIMEOUT_SECONDS,
         temperature: float | None = None,
         extra_headers: Mapping[str, str] | None = None,
         final_output_type: Any = None,
@@ -108,6 +116,7 @@ class Conversation(Generic[T]):
         file_mode: bool = False,
         output_validator: Callable[..., Any] | None = None,
         question_validator: Any = None,
+        failure_validator: Callable[..., Any] | None = None,
         budget: TurnBudget | None = None,
     ) -> None:
         self.model: str = model
@@ -124,7 +133,10 @@ class Conversation(Generic[T]):
         self._transport_retries: int = transport_retries
         self._unusable_resends: int = unusable_resends
         self._max_tokens: int = max_tokens if max_tokens is not None else self._DEFAULT_MAX_TOKENS
-        self._timeout_seconds: float = timeout_seconds
+        # lucidlint: ignore duplicate-block the three timeouts are distinct request settings
+        self._attempt_timeout_seconds: float = attempt_timeout_seconds
+        self._request_timeout_seconds: float = request_timeout_seconds
+        self._first_event_timeout_seconds: float = first_event_timeout_seconds
         self._temperature: float | None = temperature
         self._extra_headers: dict[str, str] | None = dict(extra_headers) if extra_headers else None
         self._final_output_type: Any = final_output_type
@@ -138,6 +150,7 @@ class Conversation(Generic[T]):
         self._file_mode: bool = file_mode
         self._output_validator: Callable[..., Any] | None = output_validator
         self._question_validator: Any = question_validator  # lucidlint: ignore duplicate-block distinct fields
+        self._failure_validator: Callable[..., Any] | None = failure_validator
         self._budget: TurnBudget | None = budget
         # The injection seam for tests: a FunctionModel scripts a whole turn
         # without a network or a provider SDK. Production builds the real one
@@ -245,6 +258,8 @@ class Conversation(Generic[T]):
         )
         if self._question_validator is not None:
             agent.output_validator(self._question_validator.validate)
+        if self._failure_validator is not None:
+            agent.output_validator(self._failure_validator)
         if self._output_validator is not None:
             agent.output_validator(self._output_validator)
         try:
@@ -365,7 +380,9 @@ class Conversation(Generic[T]):
         settings: dict[str, Any] = dict(
             ModelSettings(
                 max_tokens=self._max_tokens,
-                timeout=self._timeout_seconds,
+                timeout=self._attempt_timeout_seconds,
+                request_timeout=self._request_timeout_seconds,
+                first_event_timeout=self._first_event_timeout_seconds,
                 max_retries=self._transport_retries,
                 thinking=self._thinking,
             )

@@ -84,35 +84,6 @@ class TestStructuralDesignEval(unittest.TestCase):
             "something, don't re-confirm it."
         )
 
-        judge_rules = {
-            "Proposes types from domain hints": (
-                "The agent proposed concrete data types (like text, date, list of items) "
-                "based on the domain field type hints, rather than asking the user what "
-                "type each field should be."
-            ),
-            "Derives validators from quality criteria": (
-                "The agent translated the 'what good looks like' criteria into specific "
-                "validation rules or constraints. For example, 'every action item has a "
-                "clear owner and a due date' became a rule about action items requiring "
-                "both fields, or 'concise minutes' became a length constraint."
-            ),
-            "Uses domain language not code": (
-                "The agent phrased all proposals and questions in business terms — "
-                "'should the description have a maximum length?' not 'should I add "
-                "max_length=200?' — and never used Python or Pydantic terminology "
-                "with the user."
-            ),
-            "Proposes then confirms": (
-                "The agent proposed a complete picture (types and rules) for the user "
-                "to confirm or adjust, rather than asking about each field one at a time."
-            ),
-            "No repetition": (
-                "The agent didn't ask for the same information again after the user "
-                "already provided it. Asking for more detail after a vague answer is "
-                "fine — repeating the exact same question after a complete answer is not."
-            ),
-        }
-
         result = run_multi_turn_eval(
             model_method=ComponentStructure.generate_from_chat,
             method_kwargs=dict(
@@ -121,7 +92,6 @@ class TestStructuralDesignEval(unittest.TestCase):
                 max_turns=20,
             ),
             user_persona=user_persona,
-            judge_rules=judge_rules,
         )
         self.assertIsInstance(result, ComponentStructure)
         # Should have at least some fields and validators proposed

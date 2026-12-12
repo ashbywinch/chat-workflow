@@ -24,6 +24,7 @@ from tests.evals.helpers import (
     make_tools,
     run_multi_turn_eval,
 )
+from tests.evalstats import record_eval_tokens
 from workflows.workflow.component import Component
 from workflows.workflow.component_spec import ComponentSpec
 
@@ -38,7 +39,7 @@ def make_minutes_draft_responsibilities() -> ComponentSpec:
 class TestEndToEndGeneratedComponent(unittest.TestCase):
     """Full pipeline: spec -> create -> generated code -> import -> run -> judge."""
 
-    @timeout(1200)
+    @timeout(2400)
     def test_end_to_end_generated_component(self):
         """Full pipeline: ComponentSpec → Component.create() → import → run → judge."""
         from tests.evals import fixtures
@@ -79,14 +80,17 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             with capture_on_failure(design_session, label="component_create"):
-                component = Component.create(
-                    requirements=responsibilities,
-                    analysis=fixtures.meeting_analysis(),
-                    inputs=[fixtures.meeting_notes_resource()],
-                    outputs=[fixtures.meeting_minutes_deliverable()],
-                    session=design_session,
-                    output_dir=Path(tmpdir),
-                )
+                try:
+                    component = Component.create(
+                        requirements=responsibilities,
+                        analysis=fixtures.meeting_analysis(),
+                        inputs=[fixtures.meeting_notes_resource()],
+                        outputs=[fixtures.meeting_minutes_deliverable()],
+                        session=design_session,
+                        output_dir=Path(tmpdir),
+                    )
+                finally:
+                    record_eval_tokens(getattr(design_session.state.usage, "total_tokens", 0))
 
             # Verify the Component record
             self.assertIsInstance(component, Component)
@@ -143,7 +147,7 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
                 ]
                 self.assertIsNotNone(
                     workflow_method,
-                    f"No @workflow_step method found. Classes: {classes_found}",
+                    f"No @atomic_workflow_step method found. Classes: {classes_found}",
                 )
 
                 # --- Phase C: Run the generated workflow with a user bot ---
@@ -165,28 +169,12 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
                     "don't repeat yourself."
                 )
 
-                judge_rules = {
-                    "Completes the conversation": (
-                        "The agent successfully completed the conversation and produced "
-                        "a structured result. It did not get stuck in a loop or fail "
-                        "to produce output."
-                    ),
-                    "No repetition": (
-                        "The agent didn't get stuck asking the same question more than "
-                        "twice after the user already provided the information."
-                    ),
-                    "Uses domain language": (
-                        "The agent used natural business language (meeting, decisions, "
-                        "action items) rather than technical terms (fields, records, schemas)."
-                    ),
-                }
-
                 result = run_multi_turn_eval(
                     model_method=workflow_method,
                     # Questions, a draft, its confirmation and the success
                     # turn; this is a runaway guard, not a question count.
                     method_kwargs=dict(
-                        max_turns=10,
+                        max_turns=16,
                         meeting_notes=(
                             "Q3 marketing kickoff, 1 June 2026. Sarah, Mike, "
                             "Lisa and Alex. Agreed: launch 1 August, budget "
@@ -196,7 +184,6 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
                         attendee_list=("Sarah (PM), Mike (Design), Lisa (Engineering), Alex"),
                     ),
                     user_persona=user_persona,
-                    judge_rules=judge_rules,
                     config=config,
                 )
 

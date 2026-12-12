@@ -2,13 +2,18 @@
 
 import json
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from .exceptions import ConfigFileError, ConfigurationError
 from .providercatalog import PROVIDERS, ProviderType
 from .question_count import QuestionCount, QuestionCountSettings
+
+# The config of the step being run. A judged response reads it so the caller's
+# model, timeouts and gateway headers apply to the judge too.
 
 
 class Config:
@@ -20,6 +25,22 @@ class Config:
     """
 
     _VALID_PROVIDERS = PROVIDERS
+    _current_config: ClassVar[ContextVar[Any]] = ContextVar("chat_workflow_config", default=None)
+
+    @classmethod
+    def current(cls) -> Any:
+        """The config of the running step, or None outside a step."""
+        return cls._current_config.get()
+
+    @classmethod
+    @contextmanager
+    def use(cls, config: "Config"):
+        """Make *config* the config of every judged response in this step."""
+        token = cls._current_config.set(config)
+        try:
+            yield config
+        finally:
+            cls._current_config.reset(token)
 
     # lucidlint: ignore record-shape config.json is user-authored nested JSON; fields are checked after the merge
     def __init__(self, config_path: Path, overrides: dict[str, Any] | None = None):
@@ -27,7 +48,9 @@ class Config:
             "llm": {
                 "temperature": 0.7,
                 "max_retries": 3,
-                "request_timeout_seconds": 30,
+                "attempt_timeout_seconds": 60,
+                "request_timeout_seconds": 120,
+                "first_event_timeout_seconds": 15,
             }
         }
 
@@ -95,8 +118,16 @@ class Config:
         return self._config_data["llm"]["max_retries"]
 
     @property
+    def attempt_timeout_seconds(self) -> float:
+        return self._config_data["llm"]["attempt_timeout_seconds"]
+
+    @property
     def request_timeout_seconds(self) -> float:
         return self._config_data["llm"]["request_timeout_seconds"]
+
+    @property
+    def first_event_timeout_seconds(self) -> float:
+        return self._config_data["llm"]["first_event_timeout_seconds"]
 
     @property
     def extra_headers(self) -> dict[str, str]:

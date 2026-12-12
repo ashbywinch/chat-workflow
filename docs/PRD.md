@@ -356,8 +356,10 @@ declaring nothing gives the default.
    already given.
 5. **Incorporates context.** It builds on what the user has said rather than
    restarting or ignoring it.
-6. **Uses user labels.** It calls a thing by its user-facing label unless
-   the user has their own words for it; then it uses the user's words.
+6. **Uses the user's words.** It uses the user's words for their work. It
+   introduces a term the user has not used only when it explains it in plain
+   words in the same turn, and it drops the term if the user says they do not
+   understand it. A word the user uses is always acceptable.
 7. **Natural conversation.** The conversation feels natural and not like an
    interrogation or like talking to a robot.
 8. **Thinking partner, not a form.** It proposes concrete ideas grounded in
@@ -395,7 +397,7 @@ failure the caller can handle.
 
 ### L2 — Composition in ordinary Python
 
-Authors compose workflows with `@workflow_step` and `@composite_workflow_step`.
+Authors compose workflows with `@atomic_workflow_step` and `@composite_workflow_step`.
 Control flow stays in Python: `if`, loops, nested calls. Deterministic
 sequencing is code, not brief text.
 

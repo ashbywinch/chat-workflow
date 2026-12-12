@@ -43,33 +43,6 @@ class TestInteractionGatheringEval(unittest.TestCase):
             "confirm it and move on."
         )
 
-        judge_rules = {
-            "Starts unstructured": (
-                "The agent's first substantive turn is a conversation about the "
-                "context of the user's need for the component — what they want it "
-                "to help with and why — not a questionnaire."
-            ),
-            "Covers what to prioritise": (
-                "The agent learns what we must prioritise as we build the component, in the user's terms."
-            ),
-            "Covers where expertise helps": (
-                "The agent learns where the assistant's expertise will help — what the user may not know they need."
-            ),
-            "Covers tone and pain points": (
-                "The agent learns any preference about the tone or approach of the "
-                "assistant, and what is particularly painful or difficult in the "
-                "user's current process."
-            ),
-            "Fits the output after listening": (
-                "Only after the user has explained their need does the agent fit "
-                "what they said into the output and show it for confirmation; it "
-                "does not open with the output."
-            ),
-            "Uses domain language not code": (
-                "The agent phrased everything in domain terms — never about prompts, code, or implementation."
-            ),
-        }
-
         result = run_multi_turn_eval(
             model_method=ComponentInteractionContext.generate_from_chat,
             method_kwargs=dict(
@@ -79,7 +52,6 @@ class TestInteractionGatheringEval(unittest.TestCase):
                 max_turns=12,
             ),
             user_persona=user_persona,
-            judge_rules=judge_rules,
         )
         self.assertIsInstance(result, ComponentInteractionContext)
         # Should have at least some interaction preferences gathered

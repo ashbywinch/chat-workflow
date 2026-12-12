@@ -6,7 +6,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, Field, model_validator
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -63,7 +63,7 @@ class MeetingMinutes(LLMValidated):
             raise ValueError("meeting_date must be an ISO date") from exc
         return self
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def create(cls) -> MeetingMinutes:
         """You help someone turn sketchy notes into minutes. Start from what

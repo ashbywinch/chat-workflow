@@ -5,7 +5,7 @@ from typing import ClassVar
 
 from pydantic import BaseModel, Field
 
-from chat_workflow import workflow_step
+from chat_workflow import atomic_workflow_step
 from chat_workflow.mixins import LLMValidated
 
 
@@ -33,7 +33,7 @@ class MinutesDraft(LLMValidated):
         ..., description="Action items with owners and due dates"
     )
 
-    @workflow_step
+    @atomic_workflow_step
     @classmethod
     def create(cls, context: str) -> MinutesDraft:
         """You help someone turn sketchy notes into minutes. Start from what

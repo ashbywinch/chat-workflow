@@ -138,7 +138,7 @@ class TestWorkflowStep(unittest.TestCase):
         self.assertEqual(orchestrator.turn_count, 1)
 
     def test_process_turn_continue(self):
-        action = Continue(intent=AgentIntent.CONTINUE, question="What's your budget range?")
+        action = Continue(intent=AgentIntent.CONTINUE, message="What's your budget range?")
         orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
         result = orchestrator.process_turn("Hello")
@@ -174,7 +174,7 @@ class TestWorkflowStep(unittest.TestCase):
         self.assertEqual(context.exception.messages, orchestrator.messages)
 
     def test_process_turn_empty_input(self):
-        action = Continue(intent=AgentIntent.CONTINUE, question="First question")
+        action = Continue(intent=AgentIntent.CONTINUE, message="First question")
         orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
 
         result = orchestrator.process_turn("")
@@ -184,8 +184,8 @@ class TestWorkflowStep(unittest.TestCase):
 
     def test_multi_turn_conversation_sequence(self):
         responses = [
-            Continue(intent=AgentIntent.CONTINUE, question="Question 1"),
-            Continue(intent=AgentIntent.CONTINUE, question="Question 2"),
+            Continue(intent=AgentIntent.CONTINUE, message="Question 1"),
+            Continue(intent=AgentIntent.CONTINUE, message="Question 2"),
             Success[EvaluationCriteria](
                 intent=AgentIntent.SUCCESS,
                 result=make_valid_criteria(),
@@ -215,9 +215,9 @@ class TestWorkflowStep(unittest.TestCase):
 
     def test_no_max_turns_never_forces_a_final_turn(self):
         responses = [
-            Continue(intent=AgentIntent.CONTINUE, question="Question 1"),
-            Continue(intent=AgentIntent.CONTINUE, question="Question 2"),
-            Continue(intent=AgentIntent.CONTINUE, question="Question 3"),
+            Continue(intent=AgentIntent.CONTINUE, message="Question 1"),
+            Continue(intent=AgentIntent.CONTINUE, message="Question 2"),
+            Continue(intent=AgentIntent.CONTINUE, message="Question 3"),
             Success[EvaluationCriteria](
                 intent=AgentIntent.SUCCESS,
                 result=make_valid_criteria(),
@@ -245,7 +245,7 @@ class TestWorkflowStep(unittest.TestCase):
         )
 
     def test_orchestrator_raises_on_max_turns(self):
-        action = Continue(intent=AgentIntent.CONTINUE, question="Another question")
+        action = Continue(intent=AgentIntent.CONTINUE, message="Another question")
         orchestrator = WorkflowStep(
             config=make_workflow_step_config(
                 max_turns=2,

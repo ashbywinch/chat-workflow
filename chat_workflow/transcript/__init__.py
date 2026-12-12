@@ -13,6 +13,8 @@ replies, with no rejected attempts, retry prompts, thinking or tool traffic.
 ``TranscriptView.AUDIT`` is the whole record for debugging: every attempt,
 including the rejected outputs and the retry prompt that answered them.
 Nothing is inferred from message text, and no second history exists.
+``render_detached`` adds a conversation made beside the session — the rule
+judge — from its own list; it is audit evidence, never a user turn.
 """
 
 from __future__ import annotations
@@ -22,8 +24,10 @@ from .conversationmessages import conversation_messages
 from .dump import dump
 from .entries import entries
 from .load import load
+from .recordview import render_record
 from .render import render
 from .rendercalltrace import render_call_trace
+from .renderdetached import render_detached
 from .rendersessiontree import render_session_tree
 from .trace import Trace as Trace
 from .transcriptentry import TranscriptEntry
@@ -39,5 +43,7 @@ __all__ = [
     "load",
     "render",
     "render_call_trace",
+    "render_detached",
+    "render_record",
     "render_session_tree",
 ]

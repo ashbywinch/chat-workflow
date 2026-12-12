@@ -35,6 +35,7 @@ class TestWorkflowPipelineEval(unittest.TestCase):
             save_success_transcript,
         )
         from tests.evals.personas import MEETING_MINUTES_PERSONA
+        from tests.evalstats import record_eval_tokens
         from workflows.workflow import WorkflowSpec
         from workflows.workflow.component_spec import (
             ComponentSpec,
@@ -78,11 +79,16 @@ class TestWorkflowPipelineEval(unittest.TestCase):
             tempfile.TemporaryDirectory() as tmpdir,
             capture_on_failure(session, label="workflow_pipeline"),
         ):
-            result = WorkflowSpec.create(
-                process_description=("Writing up my sketchy meeting notes into a proper set of minutes with actions"),
-                session=session,
-                output_dir=Path(tmpdir),
-            )
+            try:
+                result = WorkflowSpec.create(
+                    process_description=(
+                        "Writing up my sketchy meeting notes into a proper set of minutes with actions"
+                    ),
+                    session=session,
+                    output_dir=Path(tmpdir),
+                )
+            finally:
+                record_eval_tokens(getattr(session.state.usage, "total_tokens", 0))
 
             # Verify result type
             self.assertIsInstance(result, WorkflowSpec)

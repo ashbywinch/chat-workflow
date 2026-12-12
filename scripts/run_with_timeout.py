@@ -3,11 +3,15 @@
 
 import argparse
 import os
-import re
 import subprocess
 import sys
 import threading
 from pathlib import Path
+
+# Running a script puts its own directory on sys.path, not the repository root.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from scripts.eval_reporting import EvalEntry  # noqa: E402 — follows the sys.path insert above
 
 
 def parse_args() -> argparse.Namespace:
@@ -87,27 +91,23 @@ def main() -> int:
         )
         timed_out = True
 
-    # Print eval summary if a report file exists
-    report_path = Path("test-results") / "eval-report.txt"
-    if report_path.exists():
-        entries = []
-        total_tok = 0
-        total_s = 0.0
-        for line in report_path.read_text().strip("\n").split("\n"):
-            m = re.match(
-                r"\s+\[(?P<name>.+?)\]\s+(?P<seconds>[\d.]+)s\s+(?P<tokens>\d+)\s+tok",
-                line,
-            )
-            if m:
-                entries.append(m.group("name"))
-                total_s += float(m.group("seconds"))
-                total_tok += int(m.group("tokens"))
-        if entries:
-            tag = "⏰ PARTIAL (timed out)" if timed_out else "✓"
-            print(
-                f"\n{tag}  {len(entries)} tests  {total_s:.0f}s  {total_tok:,} tok",
-                flush=True,
-            )
+    # Print the eval summary from every worker's report file. Parallel workers
+    # append to their own file, so no two processes share a writer; a repeated
+    # test keeps its last line rather than being counted twice.
+    entries: dict[str, EvalEntry] = {}
+    for report_path in sorted((Path("test-results")).glob("eval-report*.txt")):
+        for line in report_path.read_text().splitlines():
+            entry = EvalEntry.from_line(line)
+            if entry is not None:
+                entries[entry.test_name] = entry
+    if entries:
+        total_s = sum(entry.duration_s for entry in entries.values())
+        total_tok = sum(entry.total_tok for entry in entries.values())
+        tag = "⏰ PARTIAL (timed out)" if timed_out else "✓"
+        print(
+            f"\n{tag}  {len(entries)} tests  {total_s:.0f}s  {total_tok:,} tok",
+            flush=True,
+        )
 
     return 124 if timed_out else (process.returncode or 0)
 

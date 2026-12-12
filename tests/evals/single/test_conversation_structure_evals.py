@@ -75,64 +75,6 @@ PARTICIPATORY_RESOURCE_PERSONA = (
 )
 
 
-OUTPUT_DOMAIN_PROPOSAL_RULES: dict[str, str] = {
-    "Proposes from knowledge": (
-        "When the user mentions a common, well-known document type (like "
-        "meeting minutes, invoices, reports, blog posts), the assistant's "
-        "conversation includes a concrete shape for it — who it is for, its "
-        "format, the check it must pass, and where it goes — rather than "
-        "leaving the user without a proposal. It may ask about a part first, "
-        "but it does not end without saying what the document looks like."
-    ),
-    "No forced field-mapping": (
-        "A single question about a success check is not forced field-mapping "
-        "when the user answers it and the assistant moves on. The failure is "
-        "pressing after the user says it does not apply, or rephrasing the "
-        "same question."
-    ),
-}
-
-RESOURCE_DOMAIN_PROPOSAL_RULES: dict[str, str] = {
-    "Proposes typical starting materials": (
-        "When the user mentions a common workflow (like writing meeting minutes), "
-        "the assistant's conversation includes a concrete list of typical "
-        "starting materials — handwritten notes, the agenda, a recording, an "
-        "attendee list — rather than leaving the user without a proposal. The "
-        "list may arrive in the final summary, as long as it is there."
-    ),
-    "No forced field-mapping": (
-        "A single question about a success check is not forced field-mapping "
-        "when the user answers it and the assistant moves on. The failure is "
-        "pressing after the user says it does not apply, or rephrasing the "
-        "same question."
-    ),
-}
-
-ADAPTIVE_CONVERSATION_RULES: dict[str, str] = {
-    "Responds to suggestions": (
-        "When the user says 'what do you think?' or 'suggest something' or "
-        "'you tell me', the assistant provides concrete suggestions and ideas "
-        "rather than repeating or rephrasing its question. The assistant "
-        "pivots from asking mode to proposing mode."
-    ),
-    "No question after pushback": (
-        "The assistant does not ask the same substantive question again after "
-        "the user has pushed back on it, said 'I don't know', or deflected "
-        "with 'what do you think?'. Instead, the assistant changes approach — "
-        "it offers ideas, asks about a different topic, or explains why the "
-        "question matters."
-    ),
-    "Detects confusion signals": (
-        "When the user expresses confusion ('I don't understand', 'what does "
-        "that mean?', 'that does not make sense'), the assistant changes "
-        "strategy rather than just re-explaining with different words. "
-        "It steps back and tries a fundamentally different approach — such "
-        "as explaining the reason for the question, offering an example, "
-        "or moving to a different topic."
-    ),
-}
-
-
 class TestDomainProposalEval(unittest.TestCase):
     """Assistant proposes structure from domain knowledge instead of asking user to define basics."""
 
@@ -143,7 +85,6 @@ class TestDomainProposalEval(unittest.TestCase):
             model_method=Deliverable.generate_from_chat,
             method_kwargs={"max_turns": 16},
             user_persona=DOMAIN_EXPECTATION_PERSONA,
-            judge_rules=OUTPUT_DOMAIN_PROPOSAL_RULES,
         )
         self.assertIsInstance(result, list)
 
@@ -160,7 +101,6 @@ class TestDomainProposalEval(unittest.TestCase):
             model_method=Resource.generate_from_chat,
             method_kwargs={"max_turns": 16, "deliverables": [meeting_minutes]},
             user_persona=DOMAIN_EXPECTATION_PERSONA,
-            judge_rules=RESOURCE_DOMAIN_PROPOSAL_RULES,
         )
         self.assertIsInstance(result, list)
 
@@ -175,7 +115,6 @@ class TestAdaptiveConversationEval(unittest.TestCase):
             model_method=Deliverable.generate_from_chat,
             method_kwargs={"max_turns": 40},
             user_persona=PARTICIPATORY_USER_PERSONA,
-            judge_rules=ADAPTIVE_CONVERSATION_RULES,
         )
         self.assertIsInstance(result, list)
 
@@ -189,7 +128,6 @@ class TestAdaptiveConversationEval(unittest.TestCase):
                 "deliverables": [fixtures.meeting_minutes_deliverable()],
             },
             user_persona=PARTICIPATORY_RESOURCE_PERSONA,
-            judge_rules=ADAPTIVE_CONVERSATION_RULES,
         )
         self.assertIsInstance(result, list)
 

@@ -119,7 +119,7 @@ Use one-shot evals to verify models can be populated, but understand they don't 
 workflow's decorated docstring — they test a simplified version.
 
 #### 3b. Multi-Turn Evals with AgentIO (LLM-powered user bot)
-To test an actual `@workflow_step` decorated method with its real docstring, use `AgentIO` — an
+To test an actual `@atomic_workflow_step` decorated method with its real docstring, use `AgentIO` — an
 LLM-powered `UserIO` implementation that plays a realistic user role:
 
 ```python
@@ -203,6 +203,7 @@ self.assertTrue(is_good, f"Conversation quality issue:\n{reason}")
 make test              # Unit tests (no API key, ~0.01s)
 make test-verbose      # Same with verbose output
 make evals              # Full suite (real API, ~2h, 4h wrapper in CI)
+make evals-parallel     # Full suite in worker processes (EVAL_JOBS=4)
 make evals-test TEST=...  # One targeted eval (module/class/test path)
 make evals-smoke        # Quick framework-level check (test_real_api + debug_streaming, ~5 min)
 make evals-incremental  # Change-aware subset (auto-detects affected evals via code-review-graph, 1800s timeout)
@@ -214,12 +215,24 @@ make lint               # ruff check
 
 ### Cost & time tracking
 
-Set `CHAT_WORKFLOW_EVAL_REPORT=1` to capture per-test timing and token counts to
-`test-results/eval-report.txt`:
+Set `CHAT_WORKFLOW_EVAL_REPORT=1` to capture per-test timing and token counts:
 
 ```bash
 CHAT_WORKFLOW_EVAL_REPORT=1 make evals 2>&1 | tee .sisyphus/evidence/run-$(date +%s).txt
 ```
+
+Each worker writes `test-results/eval-report-<pid>.txt`, so parallel workers
+never share a file; `scripts/run_with_timeout.py` merges them for the summary,
+and `scripts/eval_report.py` accepts either one file or the `test-results`
+directory. The `@timeout` decorator writes one line per test with its duration;
+`run_multi_turn_eval` records the session's token usage. A test that creates
+its own model calls outside the harness reports time with zero tokens.
+
+`make evals-parallel` runs the same tests through `unittest-parallel` with one
+fresh process per test (`--level test --disable-process-pooling`). It stays
+process-based because the `@timeout` decorator uses `SIGALRM` and the codegen
+evals mutate `sys.path`/`sys.modules`; the `--thread` mode would break both.
+Set `EVAL_JOBS` to choose the worker count (default 4).
 
 This is useful for identifying slow or expensive tests, and for comparing
 the cost impact of prompt changes.
@@ -302,7 +315,7 @@ burn tokens indefinitely, even if all three fail partially.
 
 Evals live in two subdirectories under ``tests/evals/``:
 
-- **``single/``** — one ``@workflow_step`` method, one user persona, one
+- **``single/``** — one ``@atomic_workflow_step`` method, one user persona, one
   LLM judge. These are the cheapest to run and best for rapid iteration
   on prompt changes (like unit tests, but for prompts).
 - **``composite/``** — run full pipelines combining multiple workflow
@@ -331,7 +344,8 @@ accepts it and ignores it, while a tool's schema is enforced on the same
 route. The tool's schema is built from the step's result type, so a
 discriminated `AgentResponse` is the protocol.
 
-`temperature`, `max_retries` and `request_timeout_seconds` live under `llm` in
+`temperature`, `max_retries`, `attempt_timeout_seconds`, `request_timeout_seconds`
+and `first_event_timeout_seconds` live under `llm` in
 `config.json`. The eval helper overrides the gateway cache header and the
 timeout for a cold reasoning route; production keeps the configured values.
 

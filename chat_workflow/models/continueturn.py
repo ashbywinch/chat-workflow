@@ -20,25 +20,16 @@ class Continue(BaseModel):
     intent: Literal[AgentIntent.CONTINUE]
     message: str = Field(
         default="",
-        description="The statement for the user. Do not ask a question here.",
-    )
-    question: str | None = Field(
-        default=None,
-        description=(
-            "Exactly one question for the user, if you ask one. Leave it empty "
-            "when this turn only answers."
-        ),
+        description="The user-facing text: a statement and at most one question.",
     )
 
     @model_validator(mode="after")
     def _carries_words(self):
-        if not self.message and not self.question:
-            raise ValueError("A continue must carry a message or a question.")
+        if not self.message:
+            raise ValueError("A continue must carry a message.")
         return self
 
     @property
     def text(self) -> str:
-        """The user-facing text: the statement, then the one question."""
-        if self.message and self.question:
-            return f"{self.message}\n\n{self.question}"
-        return self.message or self.question or ""
+        """The user-facing text."""
+        return self.message

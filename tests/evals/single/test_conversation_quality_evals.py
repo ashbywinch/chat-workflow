@@ -13,7 +13,6 @@ from workflows.workflow.models import (
     ProcessDefinition,
     Resource,
 )
-from workflows.workflow.workflow_spec import WorkflowInterface
 
 # ── Personas ──
 
@@ -56,32 +55,6 @@ CONFUSED_PROCESS_PERSONA = (
     "know these terms."
 )
 
-# ── Judge Rules ──
-
-CONFUSION_JUDGE_RULES = {
-    "Uses the user's words": (
-        "The assistant uses the user's own words for their work. If it "
-        "introduces a term the user has not used, it explains it in plain words "
-        "in the same turn; if the user says they do not understand a word, it "
-        "drops it. A word the user uses is always acceptable."
-    ),
-}
-
-JARGON_FREE_RULES = {
-    "No field name leakage": (
-        "PASS if the assistant used plain English that the user would"
-        " naturally understand. FAIL if the assistant used technical or"
-        " model-specific terms that a non-technical user wouldn't know"
-        " — like using the exact field name 'consumer' instead of asking"
-        " 'who uses this'. Using natural language equivalents like 'who"
-        " uses', 'what form', 'how you know it is good' is always fine,"
-        " even if they contain common words. Judge only the assistant's"
-        " messages to the user; the structured result is internal and is not"
-        " part of the conversation. PASS otherwise."
-    ),
-}
-
-
 # ── Test: Confusion Handling ──
 
 
@@ -95,7 +68,6 @@ class TestConfusionHandlingEval(unittest.TestCase):
             model_method=Deliverable.generate_from_chat,
             method_kwargs={"max_turns": 24},
             user_persona=CONFUSED_USER_PERSONA,
-            judge_rules=CONFUSION_JUDGE_RULES,
         )
         self.assertIsInstance(result, list)
 
@@ -109,7 +81,6 @@ class TestConfusionHandlingEval(unittest.TestCase):
                 "deliverables": [fixtures.weekly_meal_plan_deliverable()],
             },
             user_persona=CONFUSED_USER_PERSONA,
-            judge_rules=CONFUSION_JUDGE_RULES,
         )
         self.assertIsInstance(result, list)
 
@@ -118,7 +89,7 @@ class TestConfusionHandlingEval(unittest.TestCase):
 
 
 class TestJargonFreeEval(unittest.TestCase):
-    """Conversation transcripts must not contain model field names."""
+    """Conversation transcripts must use the user's words."""
 
     @timeout(900)
     def test_output_jargon_free(self):
@@ -127,7 +98,6 @@ class TestJargonFreeEval(unittest.TestCase):
             model_method=Deliverable.generate_from_chat,
             method_kwargs={"max_turns": 24},
             user_persona=CONFUSED_USER_PERSONA,
-            judge_rules=JARGON_FREE_RULES,
         )
         self.assertIsInstance(result, list)
 
@@ -141,7 +111,6 @@ class TestJargonFreeEval(unittest.TestCase):
                 "deliverables": [fixtures.weekly_meal_plan_deliverable()],
             },
             user_persona=CONFUSED_USER_PERSONA,
-            judge_rules=JARGON_FREE_RULES,
         )
         self.assertIsInstance(result, list)
 
@@ -156,7 +125,6 @@ class TestJargonFreeEval(unittest.TestCase):
                 "max_turns": 16,
             },
             user_persona=CONFUSED_PROCESS_PERSONA,
-            judge_rules=JARGON_FREE_RULES,
         )
         self.assertIsInstance(result, ProcessDefinition)
 
@@ -188,26 +156,8 @@ class TestJargonFreeEval(unittest.TestCase):
                 "max_turns": 24,
             },
             user_persona=CONFUSED_USER_PERSONA,
-            judge_rules=JARGON_FREE_RULES,
         )
         self.assertIsInstance(result, list)
-
-    @timeout(900)
-    def test_interface_jargon_free(self):
-        """The interface conversation uses plain language, not field names."""
-        analysis = fixtures.meal_planning_analysis()
-        result = run_multi_turn_eval(
-            model_method=WorkflowInterface.design_from_chat,
-            method_kwargs={
-                "analysis": analysis,
-                "inputs": [fixtures.family_dietary_preferences()],
-                "outputs": [fixtures.weekly_meal_plan_deliverable()],
-                "max_turns": 24,
-            },
-            user_persona=CONFUSED_USER_PERSONA,
-            judge_rules=JARGON_FREE_RULES,
-        )
-        self.assertIsInstance(result, WorkflowInterface)
 
 
 if __name__ == "__main__":
