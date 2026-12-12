@@ -57,7 +57,7 @@ class TestStructuralDesignEval(unittest.TestCase):
                 ),
             ],
             what_good_looks_like=[
-                "Someone who missed the meeting can understand what happened without asking",
+                "Every decision in key_decisions explains why it was made, not just what was decided.",
                 "A decision is written with enough context to be understood without the discussion.",
                 "The minutes are concise — no rambling or unnecessary detail",
             ],

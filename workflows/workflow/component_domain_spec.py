@@ -148,16 +148,6 @@ class ComponentDomainSpec(LLMValidated):
             raise ValueError(error)
         return cleaned
 
-    conversation_design_pattern: str | None = Field(
-        default=None,
-        description=(
-            'Optional conversation pattern: "exploration-then-structure" for an '
-            "entry-point workflow (explore, then propose structure) or "
-            '"efficient-fill" for a sub-conversation (no greeting; propose and '
-            "confirm efficiently). None means the default pattern."
-        ),
-    )
-
     @atomic_workflow_step(result_validator=_name_must_be_agreed)
     @classmethod
     def generate_from_chat(

@@ -22,7 +22,8 @@ class ConversationChecklist(LLMValidated):
 
     _skip_llm_validation: ClassVar[bool] = True
     _validation_rules: ClassVar[list[str]] = [
-        "Each rule in `rules` states a condition that can be evaluated purely from the transcript."
+        "Each rule in `rules` states a condition that can be evaluated from the "
+        "conversation trace — the turns and the step's inputs — not an instruction."
     ]
 
     rules: list[ConversationCriterion] = Field(default_factory=list)

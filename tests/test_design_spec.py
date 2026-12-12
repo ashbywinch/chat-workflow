@@ -25,7 +25,7 @@ class TestComponentDesignSpec(unittest.TestCase):
                 ),
             ],
             what_good_looks_like=[
-                "Attendees can immediately understand decisions made",
+                "Every decision in key_decisions explains why it was made, not just what was decided.",
             ],
             expert_role="Meeting Coordinator",
         )

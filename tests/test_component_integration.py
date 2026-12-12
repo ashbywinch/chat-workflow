@@ -159,8 +159,8 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
                 ),
             ],
             what_good_looks_like=[
-                "Attendees can immediately understand decisions made",
-                "Someone who missed the meeting can understand what happened without asking",
+                "Every decision in key_decisions explains why it was made, not just what was decided.",
+                "Action items describe concrete next steps rather than general intentions.",
             ],
             expert_role="Meeting Minutes Administrator",
         )
@@ -186,7 +186,9 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
             model_validators=[
                 ValidationRule(
                     rule="description must not exceed 3 sentences",
-                    domain_origin=("Attendees can immediately understand decisions made"),
+                    domain_origin=(
+                        "Every decision in key_decisions explains why it was made, not just what was decided."
+                    ),
                 ),
             ],
         )

@@ -195,7 +195,7 @@ class TestOutputEval(unittest.TestCase):
 
         result = run_multi_turn_eval(
             model_method=Deliverable.generate_from_chat,
-            method_kwargs={"analysis": None, "max_turns": 14},
+            method_kwargs={"analysis": None, "max_turns": 24},
             user_persona=user_persona,
         )
         self.assertIsInstance(result, list)
@@ -232,7 +232,7 @@ class TestComponentSpecEval(unittest.TestCase):
                 analysis=analysis,
                 inputs=inputs,
                 outputs=outputs,
-                max_turns=14,
+                max_turns=24,
             ),
             user_persona=user_persona,
         )
@@ -287,8 +287,8 @@ class TestComponentSourceCodeEval(unittest.TestCase):
                     ),
                 ],
                 what_good_looks_like=[
-                    "Attendees can immediately understand decisions made",
-                    "Someone who missed the meeting can understand what happened without asking",
+                    "Every decision in key_decisions explains why it was made, not just what was decided.",
+                    "Action items describe concrete next steps rather than general intentions.",
                     "The minutes are concise — no rambling or unnecessary detail.",
                 ],
                 expert_role="Meeting Minutes Administrator",

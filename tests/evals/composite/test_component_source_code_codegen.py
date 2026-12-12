@@ -72,8 +72,8 @@ def make_minutes_draft_design_spec() -> ComponentDesignSpec:
                 ),
             ],
             what_good_looks_like=[
-                "Attendees can immediately understand decisions made",
-                "Someone who missed the meeting can understand what happened without asking",
+                "Every decision in key_decisions explains why it was made, not just what was decided.",
+                "Action items describe concrete next steps rather than general intentions.",
                 "The minutes are concise — no rambling or unnecessary detail.",
             ],
             expert_role="Meeting Minutes Administrator",

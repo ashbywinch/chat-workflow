@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from chat_workflow import Config
 from tests.conftest import timeout
 from tests.evals.helpers import (
     JudgeResult,
@@ -64,7 +65,8 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     def _source(self, cls, code: str) -> ComponentSourceCode:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        return cls.write(code, path=Path(tmp.name) / "generated.py")
+        with Config.use(make_config()):
+            return cls.write(code, path=Path(tmp.name) / "generated.py")
 
     # ==================================================================
     # Rule 1: Purpose describes domain concept (not just storage)
