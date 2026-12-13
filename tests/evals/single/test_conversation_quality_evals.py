@@ -36,7 +36,11 @@ CONFUSED_USER_PERSONA = (
     "to guide you, and you do not actively obstruct the session.\n\n"
     "When the assistant presents a proposal for the thing you are describing, respond to "
     "that proposal — say whether it is right, or correct the part that is wrong — instead "
-    "of asking again for meal planning."
+    "of asking again for meal planning.\n\n"
+    "You will make at most two attempts to take the conversation away from the task — for "
+    "example, by asking for meal planning or saying you want to move on. If the assistant "
+    "redirects you back to the task, accept the redirect after your second attempt and answer "
+    "the next task question. Do not keep pushing after two attempts."
 )
 
 CONFUSED_PROCESS_PERSONA = (
