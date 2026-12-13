@@ -41,10 +41,8 @@ NO_HYPOTHESIS_DUMPS = ConversationCriterion(
     description=(
         "When the assistant proposes something the user has not said or agreed, it introduces one "
         "such hypothesis at a time and asks for confirmation as its one question for the turn. It "
-        "never presents a batch of guessed details as if they were established. A draft derived "
-        "from information the user already provided (including earlier phases) is not a "
-        "hypothesis dump, but presenting the accumulated draft and asking the user to confirm the "
-        "whole list is."
+        "never presents a batch of guessed details as if they were established. It returns a "
+        "complete result derived from what the user said or agreed through the success tool."
     ),
 )
 
