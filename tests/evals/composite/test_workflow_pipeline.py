@@ -15,6 +15,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from chat_workflow.conversation_rules import NO_REPETITION
 from tests.conftest import timeout
 
 
@@ -67,9 +68,7 @@ class TestWorkflowPipelineEval(unittest.TestCase):
                 "them. The agent is not required to ask for them: the field "
                 "holds what the user mentioned."
             ),
-            "No repetition": (
-                "The agent didn't ask for the same information again after the user already provided it."
-            ),
+            NO_REPETITION.label: NO_REPETITION.description,
             "Uses expertise": (
                 "The agent made informed proposals based on what the user said, rather "
                 "than asking the user to describe everything from scratch."
