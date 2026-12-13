@@ -93,7 +93,7 @@ class ComponentStructure(Renderable):
             raise ValueError("Nested record names must be unique.")
         return self
 
-    @atomic_workflow_step
+    @atomic_workflow_step(chat=False)
     @classmethod
     def generate_from_chat(
         cls,
@@ -113,7 +113,7 @@ class ComponentStructure(Renderable):
         """Derive the structure from the domain spec.
 
         The domain spec already lists the fields and the type hints. Derive the complete ComponentStructure yourself; do not
-        ask the user to supply it. For each field, copy its `field_type_hint` and `field_description` from the domain spec into the
+        ask for it. For each field, copy its `field_type_hint` and `field_description` from the domain spec into the
         structure field; those are the user's own words for the type and its meaning. Then choose the Python type and any
         structurally enforceable rule. Translate
         the business
@@ -135,6 +135,6 @@ class ComponentStructure(Renderable):
         Use the interaction context where it names a preference: a priority or
         pain point that can be enforced by the structure becomes a constraint or
         a default, not a comment.
-        Do not ask the user to confirm it; return the structure and the framework shows it.
+        Return the structure; do not ask for confirmation.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

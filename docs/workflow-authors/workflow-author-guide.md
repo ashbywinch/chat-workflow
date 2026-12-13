@@ -630,7 +630,7 @@ The design flows through four phases inside `Component.create()`:
 
 - **Phase 1: User Context** (`ComponentInteractionContext.generate_from_chat()`) — Gathers the user's priorities, where the assistant should offer its expertise, the tone they want, and their pain points. Returns a `ComponentInteractionContext`; it is input to the design that follows.
 - **Phase 2: Domain Exploration** (`ComponentDomainSpec.generate_from_chat()`) — Understands what the artifact IS and what makes it good in the user's domain, shaped by that context. A domain-knowledge quality criterion is proposed as one hypothesis and included only when the user agrees. Returns a `ComponentDomainSpec`.
-- **Phase 3: Structural Design** (`ComponentStructure.generate_from_chat()`) — Translates domain concepts into Pydantic field definitions and `@model_validator` rules, using the context where it names a preference. A record inside a field — an action item with an owner and a due date — is declared in `nested_models` and referenced by name in the field's `type_expr`; it is not left as `list[dict]`. Stays in domain language, never mentions Python types.
+- **Phase 3: Structural Design** (`ComponentStructure.generate_from_chat()`) — Chat-off. Translates domain concepts into Pydantic field definitions and `@model_validator` rules, using the context where it names a preference. A record inside a field — an action item with an owner and a due date — is declared in `nested_models` and referenced by name in the field's `type_expr`; it is not left as `list[dict]`. Returns the structure without a user turn.
 - **Phase 4: Code Generation** (`ComponentSourceCode.generate()`) — Statelessly translates the complete design spec into Python code. No user conversation about code. The model writes the module with bound file editor tools (`create_file`, `view_file`, `replace_in_file`, `insert_in_file`, `undo_edit`), ends its turn when the file is correct, and the framework validates the file on disk. The generated `_validation_rules` are exactly the agreed `what_good_looks_like` entries; new criteria are agreed in Phase 2, not added here.
 
 Each phase has its own return type with its own validation rules. This keeps the cognitive load on the LLM manageable per step and makes each phase independently testable.
@@ -708,7 +708,7 @@ The interface step is the one place the workflow's design is created. It returns
 
 ### Component.create()
 
-A `@composite_workflow_step` classmethod that creates a single self-contained artifact through a multi-phase design conversation. It orchestrates four phases: domain exploration, structural design, interaction preferences, and code generation.
+A `@composite_workflow_step` classmethod that creates a single self-contained artifact through a multi-phase design process. It orchestrates four phases: domain exploration, structural design, interaction preferences, and code generation.
 
 The canonical example is `Component.create()` in `workflows/workflow/component.py`. It takes a `ComponentSpec` plus the workflow's `analysis`, `inputs` and `outputs`, and produces a `Component` with a `code_path` pointing to a written file.
 
@@ -798,12 +798,12 @@ Each phase is a separate `@atomic_workflow_step` with its own return type and va
 
 - **Phase 1** (`ComponentInteractionContext.generate_from_chat()`) — Conversational. Gathers the user's priorities, where the assistant should offer its expertise, the tone they want, and their pain points. Returns a `ComponentInteractionContext`.
 - **Phase 2** (`ComponentDomainSpec.generate_from_chat()`) — Conversational. Probes what the artifact is, what makes it good, and what quality criteria matter, shaped by the context. A domain-knowledge quality criterion is proposed as one hypothesis and included only when the user agrees. Returns a `ComponentDomainSpec` with the domain understanding.
-- **Phase 3** (`ComponentStructure.generate_from_chat()`) — Conversational. Translates domain concepts into Pydantic field definitions and `@model_validator` rules, using the context where it names a preference. A record inside a field is declared in `nested_models` and referenced by name; it is not `list[dict]`. Stays in domain language, never mentions Python types.
+- **Phase 3** (`ComponentStructure.generate_from_chat()`) — Chat-off. Translates domain concepts into Pydantic field definitions and `@model_validator` rules, using the context where it names a preference. A record inside a field is declared in `nested_models` and referenced by name; it is not `list[dict]`. Returns the structure without a user turn.
 - **Phase 4** (`ComponentSourceCode.generate()`) — Stateless. Takes the complete design spec and produces Python code. No user conversation about code. The generated `_validation_rules` are exactly the agreed `what_good_looks_like` entries; new criteria are agreed in Phase 2.
 
-The pattern separates the LLM conversations (Phases 1-3, each an `@atomic_workflow_step`) from the procedural work (verification, file writing, object construction) that happens in the `@composite_workflow_step` wrapper. Each phase has its own return type with its own validation rules, keeping the cognitive load on the LLM manageable per step.
+The pattern separates the design conversations (Phases 1-2) and the chat-off generation steps (Phases 3-4), each an `@atomic_workflow_step`, from the procedural work (verification, file writing, object construction) that happens in the `@composite_workflow_step` wrapper. Each phase has its own return type with its own validation rules, keeping the cognitive load on the LLM manageable per step.
 
-**When to use this pattern:** When each unit of work produces a file or other side effect on disk. The `@atomic_workflow_step` leaves handle the generative parts; the `@composite_workflow_step` parent handles orchestration, I/O, validation, and error recovery. This keeps each LLM conversation focused on one aspect of the design.
+**When to use this pattern:** When each unit of work produces a file or other side effect on disk. The `@atomic_workflow_step` leaves handle the generative parts; the `@composite_workflow_step` parent handles orchestration, I/O, validation, and error recovery. This keeps each LLM step focused on one aspect of the design.
 
 ### The interface step and its confirmation
 

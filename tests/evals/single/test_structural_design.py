@@ -1,13 +1,15 @@
 """Eval tests for ComponentStructure.generate_from_chat() — Phase 3 of component creation.
 
-Tests that the structural design agent can translate domain concepts into
-Pydantic field definitions and validation rules through conversation with
-a user who knows business rules but not code.
+Tests that the structural design step translates domain concepts into
+Pydantic field definitions and validation rules. It is a chat-off step: the
+domain spec and interaction context are its inputs, and the structure is the
+result.
 """
 
 import unittest
 
 from tests.conftest import timeout
+from tests.evals.helpers import AgentIO, capture_on_failure, make_config, make_tools
 
 
 class TestStructuralDesignEval(unittest.TestCase):
@@ -17,7 +19,6 @@ class TestStructuralDesignEval(unittest.TestCase):
     def test_design_from_domain_spec(self):
         """ComponentStructure.generate_from_chat() should propose types and validators from domain spec."""
         from tests.evals import fixtures
-        from tests.evals.helpers import run_multi_turn_eval
         from workflows.workflow import (
             ComponentDomainField,
             ComponentDomainSpec,
@@ -64,35 +65,16 @@ class TestStructuralDesignEval(unittest.TestCase):
             expert_role="Meeting Minutes Administrator",
         )
 
-        user_persona = (
-            "You are a busy meeting coordinator who manages weekly team meetings. "
-            "You know exactly what makes good meeting minutes: every decision needs "
-            "enough context to stand on its own, every action item must have an owner "
-            "and a due date, and someone who missed the meeting should be able to "
-            "understand what happened without asking. You also know that minutes should be "
-            "concise — no rambling or unnecessary detail.\n\n"
-            "But you know absolutely NOTHING about Python, Pydantic, data types, "
-            "programming, or code. If the person you're talking to uses technical "
-            "terms like 'string', 'list', 'field', 'validator', or 'type', ask them "
-            "to explain in plain language.\n\n"
-            "You are happy to confirm or adjust proposals about what information "
-            "should be captured and what rules it should follow. For example, if "
-            "someone asks 'should the description have a maximum length?' you can "
-            "say 'yes, keep it to a sentence or two.' But if someone asks 'should "
-            "I use max_length=200?' you should ask them to explain what that means.\n\n"
-            "Respond helpfully but don't repeat yourself. If you already agreed to "
-            "something, don't re-confirm it."
-        )
+        config = make_config()
+        session = make_tools(AgentIO(persona_prompt="You are a note-taker.", config=config), config=config)
 
-        result = run_multi_turn_eval(
-            model_method=ComponentStructure.generate_from_chat,
-            method_kwargs=dict(
+        with capture_on_failure(session, label="structural_design"):
+            result = ComponentStructure.generate_from_chat(
                 domain_spec=domain_spec,
                 interaction_context=fixtures.minutes_interaction_context(),
-                max_turns=20,
-            ),
-            user_persona=user_persona,
-        )
+                session=session,
+            )
+
         self.assertIsInstance(result, ComponentStructure)
         # Should have at least some fields and validators proposed
         self.assertGreaterEqual(len(result.fields), 1)

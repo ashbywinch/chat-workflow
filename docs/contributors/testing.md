@@ -376,7 +376,7 @@ which routes through OpenRouter's lower-latency endpoints.
 - **Orchestrator logic**: 100% (turn management, action handling)
 - **LLM interaction**: 100% (retry logic, error handling)
 - **Integration / Evals**: Critical paths only (real API interaction)
-  - Every workflow's `generate_from_chat` prompt should have at least one multi-turn eval
+  - Every chat-on `generate_from_chat` prompt should have at least one multi-turn eval
   - Write evals that reproduce known failure modes and verify they're fixed
 
 ## Prompt Improvement Mindset
