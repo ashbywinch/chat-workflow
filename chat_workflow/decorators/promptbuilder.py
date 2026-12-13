@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Callable
 from typing import Annotated, Any, get_args, get_origin
 
@@ -80,8 +81,13 @@ def _validation_rules_section(return_type: Any) -> str:
     if not rules:
         return ""
     heading = getattr(model, "_validation_rules_heading", "Quality rules for the result")
+    description = (inspect.getdoc(model) or "").split("\n\n", 1)[0].replace("\n", " ").strip()
+    identity = f"The result: `{StepPrompt.format_type_reference(return_type)}`"
+    if description:
+        identity += f" — {description}"
     lines = [
         f"## {heading}",
+        identity,
         "These describe the finished thing. They are not a request to review, grade, or report on it.",
     ]
     lines.extend(f"- {rule}" for rule in rules)
