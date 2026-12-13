@@ -184,7 +184,6 @@ class WorkflowDesign(NamedTuple):
             *self._step_errors(),
             *self._input_errors(),
             *self._output_errors(),
-            *self._consumer_errors(),
         ]
 
     def _step_errors(self) -> list[str]:
@@ -244,18 +243,6 @@ class WorkflowDesign(NamedTuple):
             if not any(_input_matches(required, resource) for resource in self.inputs)
         )
         return errors
-
-    def _consumer_errors(self) -> list[str]:
-        """Every output's consumer is a participant the work reaches."""
-        assert self.analysis is not None
-        return [
-            f"The output '{output.name}' is for '{output.consumer}', which is "
-            "not a participant the work reaches. Name a participant from the "
-            "process."
-            for output in self.outputs
-            if output.consumer.strip()
-            and not _matches_any(output.consumer, self.analysis.participants)
-        ]
 
     def _output_errors(self) -> list[str]:
         """Every output is produced by a component."""

@@ -1,8 +1,7 @@
 # ruff: noqa: E501 — LLM prompt docstrings contain long example dialogue lines
 from __future__ import annotations
 
-import re
-from typing import Annotated, Any, ClassVar
+from typing import Annotated, ClassVar
 
 from pydantic import Field, model_validator
 
@@ -12,54 +11,6 @@ from chat_workflow.mixins import LLMValidated
 
 from ..conversation_rules import NO_EXECUTOR_MODE
 from .process_definition import ProcessDefinition
-
-
-def _name_words(value: str) -> set[str]:
-    return set(re.findall(r"[a-z0-9]+", value.casefold()))
-
-
-def _mentions_one_of(value: str, candidates: list[str]) -> bool:
-    """Whether *value* names one of *candidates*, allowing a broader audience."""
-    words = _name_words(value)
-    if not words:
-        return True
-    for candidate in candidates:
-        candidate_words = _name_words(candidate)
-        if _names_overlap(words, candidate_words):
-            return True
-    return False
-
-
-def _names_overlap(left: set[str], right: set[str]) -> bool:
-    """One name's words contain the other's, so they name the same artifact."""
-    return bool(right and (left <= right or right <= left))
-
-
-def _consumers_are_participants(
-    result: list[Deliverable],
-    inputs: dict[str, Any],  # lucidlint: ignore record-shape the step's inputs are its parameters
-) -> str | None:
-    """The output's consumer is a participant the process already names."""
-    analysis = inputs.get("analysis")
-    participants = getattr(analysis, "participants", None)
-    if not participants:
-        return None
-    unknown = [
-        deliverable.consumer
-        for deliverable in result
-        if deliverable.consumer.strip()
-        and not _mentions_one_of(deliverable.consumer, participants)
-    ]
-    if not unknown:
-        return None
-    return (
-        "The consumer "
-        + ", ".join(f"'{name}'" for name in unknown)
-        + " is not one of the process participants ("
-        + ", ".join(participants)
-        + "). Name a participant from the analysis, or ask the user to add "
-        "the audience to the process before finishing."
-    )
 
 
 class Deliverable(LLMValidated):
@@ -150,10 +101,7 @@ class Deliverable(LLMValidated):
             )
         return self
 
-    @atomic_workflow_step(
-        conversation_validation_rules=[NO_EXECUTOR_MODE],
-        result_validator=_consumers_are_participants,
-    )
+    @atomic_workflow_step(conversation_validation_rules=[NO_EXECUTOR_MODE])
     @classmethod
     def generate_from_chat(
         cls,
