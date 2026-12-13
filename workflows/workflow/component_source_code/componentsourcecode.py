@@ -742,7 +742,10 @@ class ComponentSourceCode(TextFileArtifact):
         "that are not part of it — for example notification, scheduling, "
         "storage, tenancy, audit, or delivery state — or with an unrelated "
         "sub-artifact or utility. The examples are illustrative, not "
-        "exhaustive. All fields and helpers must serve the one artifact.",
+        "exhaustive. All fields and helpers must serve the one artifact. On a "
+        "workflow component class, the framework's `BlobSyncMixin` and a "
+        "`@composite_workflow_step` that assembles the workflow are plumbing "
+        "for that class, not cross-cutting concerns.",
         "REJECT if the class docstring describes the model's fields, structure, or validation rules.",
         "A generated `@atomic_workflow_step` method — not a "
         "`@composite_workflow_step` — may omit its docstring; the default "
