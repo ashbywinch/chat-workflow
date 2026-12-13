@@ -6,10 +6,12 @@ this eval constructs the object with the judge enabled.
 
 import unittest
 
+from chat_workflow import Config
 from chat_workflow.conversation_rules import DEFAULT_RULES
 from chat_workflow.conversationchecklist import ConversationChecklist
 from chat_workflow.models import ConversationCriterion
 from tests.conftest import timeout
+from tests.evals.helpers import make_config
 from workflows.workflow import conversation_rules as authored
 
 
@@ -29,7 +31,8 @@ class TestConversationCriteriaEval(unittest.TestCase):
 
     @timeout(600)
     def test_each_criterion_is_a_condition(self):
-        _JudgedChecklist(rules=[*DEFAULT_RULES, *AUTHOR_RULES])
+        with Config.use(make_config()):
+            _JudgedChecklist(rules=[*DEFAULT_RULES, *AUTHOR_RULES])
 
 
 if __name__ == "__main__":

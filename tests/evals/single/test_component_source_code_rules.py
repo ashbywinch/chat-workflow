@@ -15,6 +15,7 @@ from typing import override
 
 from pydantic import ValidationError as PydanticValidationError
 
+from chat_workflow import Config
 from tests.conftest import timeout
 from tests.evals.helpers import make_config
 from tests.sample_code import (
@@ -38,16 +39,17 @@ class TestComponentSourceCodeLlmValidationEval(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
 
     def _source(self, code: str) -> ComponentSourceCode:
-        return ComponentSourceCode.write(code, path=Path(self._tmp.name) / "component.py")
+        with Config.use(self.config):
+            return ComponentSourceCode.write(code, path=Path(self._tmp.name) / "component.py")
 
-    @timeout(120)
+    @timeout(600)
     def test_valid_code_passes_llm_validation(self):
         """Code that satisfies all rules should pass LLM validation."""
         component = self._source(VALID_COMPONENT_CODE)
         self.assertIsInstance(component, ComponentSourceCode)
         self.assertIn("class MinutesDraft", component.code)
 
-    @timeout(120)
+    @timeout(600)
     def test_low_cohesion_code_fails_llm_validation(self):
         """Code mixing the artifact with cross-cutting concerns fails High Cohesion."""
         from chat_workflow.exceptions import ValidationError
