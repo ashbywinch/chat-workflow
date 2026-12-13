@@ -196,6 +196,17 @@ class TestInteractiveEntityModelValidation(unittest.TestCase):
         with self.assertRaises(ValidationError):
             DatedEntity(start=10, end=5)
 
+    def test_an_unorderable_pair_is_a_violation_not_a_crash(self):
+        """A rule that cannot compare its fields fails the rule, not the validator."""
+
+        class MixedDatedEntity(InteractiveEntity):
+            _validation_rules: str = "end must be after start"
+            start: str = ""
+            end: int = 0
+
+        with self.assertRaises(ValidationError):
+            MixedDatedEntity(start="today", end=1)
+
     def test_valid_model_data_passes(self):
         """Data satisfying all business rules passes validation."""
 

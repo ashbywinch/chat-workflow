@@ -141,7 +141,11 @@ class InteractiveEntity(BaseModel):
         """The first field's value is greater than the second's."""
         if field_x is None or field_y is None:
             return False
-        return getattr(self, field_x, 0) > getattr(self, field_y, 0)
+        try:
+            return getattr(self, field_x, 0) > getattr(self, field_y, 0)
+        except TypeError:
+            # Values that cannot be ordered cannot satisfy an ordering rule.
+            return False
 
     def _enforce_presence(self, rule: str) -> bool:
         """Enforce ``X must be non-empty`` and ``X is required``."""

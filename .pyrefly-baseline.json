@@ -272,14 +272,26 @@
    "path": "tests/unit/test_interactive_entity_validation.py",
    "code": -2,
    "name": "bad-override-mutable-attribute",
+   "description": "Class member `MixedDatedEntity._validation_rules` overrides parent class `InteractiveEntity` in an inconsistent manner\n  `MixedDatedEntity._validation_rules` has type `str`, which is not consistent with `list[str] | str` in `InteractiveEntity._validation_rules` (the type of read-write attributes cannot be changed)",
+   "concise_description": "Class member `MixedDatedEntity._validation_rules` overrides parent class `InteractiveEntity` in an inconsistent manner",
+   "severity": "error"
+  },
+  {
+   "line": 214,
+   "column": 13,
+   "stop_line": 214,
+   "stop_column": 30,
+   "path": "tests/unit/test_interactive_entity_validation.py",
+   "code": -2,
+   "name": "bad-override-mutable-attribute",
    "description": "Class member `TaskEntity._validation_rules` overrides parent class `InteractiveEntity` in an inconsistent manner\n  `TaskEntity._validation_rules` has type `str`, which is not consistent with `list[str] | str` in `InteractiveEntity._validation_rules` (the type of read-write attributes cannot be changed)",
    "concise_description": "Class member `TaskEntity._validation_rules` overrides parent class `InteractiveEntity` in an inconsistent manner",
    "severity": "error"
   },
   {
-   "line": 248,
+   "line": 259,
    "column": 13,
-   "stop_line": 248,
+   "stop_line": 259,
    "stop_column": 30,
    "path": "tests/unit/test_interactive_entity_validation.py",
    "code": -2,
@@ -289,9 +301,9 @@
    "severity": "error"
   },
   {
-   "line": 267,
+   "line": 278,
    "column": 13,
-   "stop_line": 267,
+   "stop_line": 278,
    "stop_column": 30,
    "path": "tests/unit/test_interactive_entity_validation.py",
    "code": -2,

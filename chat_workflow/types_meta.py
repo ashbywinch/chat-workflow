@@ -1,7 +1,7 @@
 import inspect
 import typing
 from collections.abc import Callable
-from typing import Any, TypeVar, cast
+from typing import Any, TypeVar
 
 from pydantic import BaseModel
 
@@ -49,7 +49,7 @@ class ReturnTypeResolver:
             raise TypeError(
                 f"Leaf function '{self.func.__name__}' TypeVar bound must be a Pydantic model, bound is {bound_type}"
             )
-        actual_return_type: type[BaseModel] = cast(type[BaseModel], return_type)
+        actual_return_type: type[BaseModel] = bound_type
         param_hints = typing.get_type_hints(self.raw_func, include_extras=True)
         typevar_params = [
             name

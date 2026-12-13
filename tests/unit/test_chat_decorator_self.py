@@ -89,6 +89,10 @@ class TestChatDecoratorTypeVar(unittest.TestCase):
             try:
                 # Should not raise - TypeVar with BaseModel bound is valid
                 spec.loader.exec_module(mod)
+                from chat_workflow.types_meta import resolve_return_type
+
+                resolved = resolve_return_type(mod.generate.__wrapped__, mod.generate, (), {"context": "x"})
+                self.assertIs(resolved, mod.BaseModel)
             finally:
                 sys.path[:] = old_path
 
