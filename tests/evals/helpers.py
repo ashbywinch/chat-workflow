@@ -8,7 +8,7 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypedDict, override
+from typing import Any, override
 
 from pydantic import BaseModel, Field
 from pydantic_ai.messages import ModelRequest
@@ -16,9 +16,9 @@ from pydantic_ai.messages import ModelRequest
 from chat_workflow import (
     Config,
     Confirmation,
-    Conversation,
     Session,
     SessionLog,
+    conversation_from,
 )
 from chat_workflow.confirmation import ConfirmationContext
 from chat_workflow.session import UserIO
@@ -35,28 +35,6 @@ from tests.evalstats import record_eval_judge_tokens, record_eval_tokens
 
 _DEFAULT_TRANSCRIPT_DIR = Path(__file__).parent.parent.parent / "test-results" / "transcripts"
 
-
-class _Timeouts(TypedDict):
-    """The three request deadlines a Conversation carries."""
-
-    attempt_timeout_seconds: float
-    request_timeout_seconds: float
-    first_event_timeout_seconds: float
-
-
-def _timeouts(config: Any) -> _Timeouts:
-    """The configured deadlines, with defaults for a test's fake config."""
-    return _Timeouts(
-        attempt_timeout_seconds=getattr(
-            config, "attempt_timeout_seconds", Conversation.DEFAULT_ATTEMPT_TIMEOUT_SECONDS
-        ),
-        request_timeout_seconds=getattr(
-            config, "request_timeout_seconds", Conversation.DEFAULT_REQUEST_TIMEOUT_SECONDS
-        ),
-        first_event_timeout_seconds=getattr(
-            config, "first_event_timeout_seconds", Conversation.DEFAULT_FIRST_EVENT_TIMEOUT_SECONDS
-        ),
-    )
 
 _PROJECT_ROOT = Path(__file__).parent.parent.parent
 _CONFIG_PATH = _PROJECT_ROOT / "config.json"
@@ -177,18 +155,14 @@ class AgentIO(UserIO):
         self.config = config
         self.outputs: list[str] = []
         self._persona = persona_prompt
-        self._conversation = Conversation(
-            model=config.model,
-            provider=config.provider,
+        self._conversation = conversation_from(
+            config,
             prompt=self.persona_prompt,
             output_type=str,
-            api_base=config.api_base,
-            api_key_env=config.api_key_env,
-            output_retries=config.max_retries,
-            transport_retries=config.max_retries,
-            **_timeouts(config),
-            extra_headers=config.extra_headers,
             temperature=0.7,
+            # A simulated user's reply is one short sentence; reasoning adds no
+            # fidelity to it and would only raise the eval's cost.
+            thinking=False,
         )
 
     @property
@@ -219,19 +193,13 @@ class AgentIO(UserIO):
         The proposal and its question are already in the conversation from
         ``echo``; this only asks for the typed answer.
         """
-        conversation = Conversation(
-            model=self.config.model,
-            provider=self.config.provider,
+        conversation = conversation_from(
+            self.config,
             prompt=self.persona_prompt + "\n\n" + ConfirmationContext.INSTRUCTIONS,
             output_type=Confirmation,
             messages=list(self._conversation.messages),
-            api_base=self.config.api_base,
-            api_key_env=self.config.api_key_env,
-            output_retries=self.config.max_retries,
-            transport_retries=self.config.max_retries,
-            **_timeouts(self.config),
-            extra_headers=self.config.extra_headers,
             temperature=0.7,
+            thinking=False,
         )
         return conversation.ask()
 
@@ -310,6 +278,7 @@ def llm_judge(
     rules: dict[str, str],
     transcript: str,
     config: Config,
+    log: SessionLog | None = None,
 ) -> JudgeResult:
     """Ask an LLM to evaluate a conversation transcript against a list of rules.
 
@@ -319,20 +288,20 @@ def llm_judge(
 
     The judge is deliberately deterministic: temperature 0.0 and a model that
     can be pinned independently of the agent via ``CHAT_WORKFLOW_JUDGE_MODEL``.
+    ``log`` is the run's session log: the judge is a detached conversation, so
+    its prompt, reasoning and verdicts are in the record when a run fails. The
+    judge runs after the step, so the log is passed rather than read from the
+    context.
     """
     rules_text = "\n".join(f"{i + 1}. {name}: {desc}" for i, (name, desc) in enumerate(rules.items()))
-    conversation = Conversation(
+    conversation = conversation_from(
+        config,
         model=os.getenv(JUDGE_MODEL_ENV) or config.model,
-        provider=config.provider,
         prompt=JUDGE_SYSTEM_PROMPT,
         output_type=JudgeResult,
-        api_base=config.api_base,
-        api_key_env=config.api_key_env,
-        output_retries=config.max_retries,
-        transport_retries=config.max_retries,
-        **_timeouts(config),
         temperature=0.0,
-        extra_headers=config.extra_headers,
+        detached_label="conversation judge",
+        log=log,
     )
     result = conversation.ask(f"Rules to evaluate:\n{rules_text}\n\nExecution trace:\n{transcript}")
     record_eval_judge_tokens(conversation.last_usage.total_tokens)
@@ -647,7 +616,8 @@ def run_multi_turn_eval(
             the root session and runs the step under the session budget.
         user_persona: Persona prompt for the AgentIO user bot. Ignored when
             ``session`` is supplied; the session already has its user channel.
-        judge: The judge function. Callable[[dict[str, str], str, Config], JudgeResult].
+        judge: The judge function. Callable[[dict[str, str], str, Config], JudgeResult],
+            called with this run's session log so a default judge records itself.
             The rules are the step's own ``__conversation_rules__``. Defaults to
             llm_judge. Pass None to skip judging.
         config: Config instance. Defaults to make_config().
@@ -764,7 +734,9 @@ def run_multi_turn_eval(
                 f"'{getattr(model_method, '__name__', model_method)}' has no conversation rules; "
                 "the eval judge reads the step's own criteria."
             )
-        judged = judge(judge_rules, judge_transcript, config)
+        # The judge is a detached conversation of this run: pass the log so its
+        # prompt, reasoning and verdicts reach the record if the run fails.
+        judged = judge(judge_rules, judge_transcript, config, log=record_session.state)
         judge_result = judged
         if len(judged.verdicts) != rule_count:
             with capture_on_failure(

@@ -6,7 +6,6 @@ import concurrent.futures
 import hashlib
 import json
 import os
-import time
 from pathlib import Path
 from typing import ClassVar, Self, override
 
@@ -14,10 +13,9 @@ from pydantic import PrivateAttr, model_validator
 
 from ..annotations import Projection, Validation
 from ..config import Config
-from ..conversation import Conversation
+from ..conversation import conversation_from
 from ..exceptions import ValidationError
 from ..rendering import Renderable
-from ..session_log import SessionLog
 from .fieldrules import FieldRules
 from .ruleverdicts import RuleVerdicts
 
@@ -225,49 +223,23 @@ class LLMValidated(Renderable):
             "propose a correction: the caller decides what to do with a fail."
         )
 
-        # A judge is a conversation beside the step's transcript: its own
-        # message list, recorded on the session's log so a failure keeps the
-        # request, the reasoning and the verdict. It never joins the session's
-        # turns, which would replay the judge's prompt to the user.
-        session_log = SessionLog.current()
-        record = session_log.detached_conversation(f"rule judge: {cls.__name__}") if session_log else None
-
-        conversation = Conversation(
-            model=config.model,
-            provider=config.provider,
-            api_base=config.api_base,
-            api_key_env=config.api_key_env,
-            prompt=("You are a validation assistant. Evaluate the data against each rule."),
+        # A judge is a conversation beside the step's transcript: its label
+        # makes it record its messages, reasoning, verdict and failure on the
+        # session's log. It never joins the session's turns, which would replay
+        # the judge's prompt to the user.
+        conversation = conversation_from(
+            config,
+            prompt="You are a validation assistant. Evaluate the data against each rule.",
             output_type=RuleVerdicts,
-            transcript=record.messages if record is not None else None,
             # The judge reads a whole module; give the request room above the
             # 16k default, which the route treats as the model's token limit.
             max_tokens=32768,
-            output_retries=config.max_retries,
-            transport_retries=config.max_retries,
-            attempt_timeout_seconds=config.attempt_timeout_seconds,
-            request_timeout_seconds=config.request_timeout_seconds,
-            first_event_timeout_seconds=config.first_event_timeout_seconds,
             temperature=0.0,
-            thinking=True,
-            extra_headers=config.extra_headers,
-            model_client=getattr(config, "model_client", None),
+            detached_label=f"rule judge: {cls.__name__}",
         )
         # This validator runs inside the agent's own event loop, where
         # `Conversation.send` cannot start one. A thread gives the judge
         # its own loop; the validator stays synchronous, as Pydantic
         # requires.
-        started = time.monotonic()
-        try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-                verdicts = pool.submit(conversation.ask, prompt).result()
-        except BaseException as exc:
-            if record is not None:
-                record.error = f"{type(exc).__name__}: {exc}"
-                record.duration_s = time.monotonic() - started
-            raise
-        if record is not None:
-            record.result = verdicts
-            record.duration_s = time.monotonic() - started
-            record.usage = conversation.last_usage
-        return verdicts
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(conversation.ask, prompt).result()

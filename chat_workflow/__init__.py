@@ -1,7 +1,7 @@
 from .annotations import Blob, UserLabel, Validation
 from .code_generator import generate_class, verify_code
 from .config import Config
-from .conversation import Conversation, ModelTurn
+from .conversation import Conversation, ModelTurn, conversation_from
 from .decorators import atomic_workflow_step, composite_workflow_step
 from .exceptions import (
     APIKeyError,
@@ -65,6 +65,7 @@ __all__ = [
     "Continue",
     "ConversationCriterion",
     "Conversation",
+    "conversation_from",
     "Failure",
     "FileArtifact",
     "FileOutput",

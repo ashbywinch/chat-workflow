@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections.abc import Callable, Mapping, Sequence
 from functools import wraps
 from typing import Any, ClassVar, Generic, cast
@@ -44,6 +45,7 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 from ..exceptions import InvalidResponseError, MaxRetriesExceededError
 from ..models import Continue, Failure, FrameworkMessage, Success
 from ..providercatalog import ProviderCatalog, ProviderType
+from ..session_log import DetachedConversation, SessionLog
 from ..turn_budget import TurnBudget
 from .modelturn import ModelTurn, T
 from .providerlog import ProviderLog
@@ -80,6 +82,8 @@ class Conversation(Generic[T]):
     DEFAULT_ATTEMPT_TIMEOUT_SECONDS: ClassVar[float] = 60.0
     DEFAULT_REQUEST_TIMEOUT_SECONDS: ClassVar[float] = 120.0
     DEFAULT_FIRST_EVENT_TIMEOUT_SECONDS: ClassVar[float] = 15.0
+    DEFAULT_OUTPUT_RETRIES: ClassVar[int] = 2
+    DEFAULT_TRANSPORT_RETRIES: ClassVar[int] = 2
 
     # The prompt a provider needs when the step opens the conversation: a
     # request that ends on the instructions alone is answered with an empty
@@ -99,8 +103,8 @@ class Conversation(Generic[T]):
         messages: Sequence[ModelMessage] = (),
         transcript: list[ModelMessage] | None = None,
         start: int = 0,
-        output_retries: int = 2,
-        transport_retries: int = 2,
+        output_retries: int = DEFAULT_OUTPUT_RETRIES,
+        transport_retries: int = DEFAULT_TRANSPORT_RETRIES,
         unusable_resends: int = 1,
         max_tokens: int | None = None,
         attempt_timeout_seconds: float = DEFAULT_ATTEMPT_TIMEOUT_SECONDS,
@@ -118,11 +122,26 @@ class Conversation(Generic[T]):
         question_validator: Any = None,
         failure_validator: Callable[..., Any] | None = None,
         budget: TurnBudget | None = None,
+        detached_label: str | None = None,
+        log: SessionLog | None = None,
     ) -> None:
         self.model: str = model
+        # A conversation made beside the session — the rule judge, the eval's
+        # conversation judge — records itself here: its own message list, its
+        # outcome and its failure. A step's conversation has no label because
+        # its turns are the session's transcript.
+        self._detached: DetachedConversation | None = None
+        self._detached_started: float | None = None
+        if detached_label is not None:
+            session_log = log or SessionLog.current()
+            if session_log is not None:
+                self._detached = session_log.detached_conversation(detached_label)
+                self._detached_started = time.monotonic()
         # The one transcript, and the visible projection this conversation
         # starts from. For a workflow step the transcript is the session's;
         # for a standalone conversation it is its own list.
+        if transcript is None and self._detached is not None:
+            transcript = self._detached.messages
         self._history: Transcript = Transcript(messages, transcript=transcript, start=start)
         self._provider: ProviderType = provider
         self._api_base: str | None = api_base
@@ -274,12 +293,14 @@ class Conversation(Generic[T]):
             result = self._run_with_transport_retries(agent, prompt, final_turn=final_turn)
         except UnexpectedModelBehavior as exc:
             self._record_failed_run()
+            self._record_detached(error=f"MaxRetriesExceededError: {self._rejection(exc)}")
             raise MaxRetriesExceededError(
                 self._output_retries,
                 reason=f"{self._rejection(exc)}{self._provider_log.suffix()}",
             ) from exc
-        except Exception:
+        except Exception as exc:
             self._record_failed_run()
+            self._record_detached(error=f"{type(exc).__name__}: {exc}")
             raise
 
         output: Any = result.output
@@ -291,6 +312,7 @@ class Conversation(Generic[T]):
         )
         self._history.append(turn.messages)
         self._last_usage = turn.usage
+        self._record_detached(output=output)
         return turn
 
     def ask(self, prompt: str | None = None) -> T:
@@ -308,6 +330,25 @@ class Conversation(Generic[T]):
         if self._failed_messages:
             self._history.append(self._failed_messages)
             self._failed_messages = []
+
+    def _record_detached(self, *, output: Any = None, error: str | None = None) -> None:
+        """Keep this conversation's messages and outcome in its detached record.
+
+        Called at the end of every turn, so a judge's thinking and tool traffic
+        are on the record even when the run failed. A conversation with no
+        detached record does nothing.
+        """
+        if self._detached is None:
+            return
+        self._detached.messages[:] = list(self.messages)
+        self._detached.usage = self._last_usage
+        self._detached.error = error
+        if self._detached_started is not None:
+            self._detached.duration_s = time.monotonic() - self._detached_started
+        if isinstance(output, Success):
+            self._detached.result = output.result
+        elif isinstance(output, Failure):
+            self._detached.error = error or output.message or "the conversation failed"
 
     def _run_with_transport_retries(
         self, agent: Agent[Any, T], prompt: str | None, *, final_turn: bool = False

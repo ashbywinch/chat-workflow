@@ -1,9 +1,9 @@
 {
  "errors": [
   {
-   "line": 250,
+   "line": 269,
    "column": 32,
-   "stop_line": 266,
+   "stop_line": 285,
    "stop_column": 10,
    "path": "chat_workflow/conversation/conversation.py",
    "code": -2,

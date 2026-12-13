@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from ..config import Config
 from ..confirmation import ConfirmationContext
-from ..conversation import Conversation
+from ..conversation import Conversation, conversation_from
 from ..exceptions import WorkflowStepFailedError
 from ..failurereason import FailureReason
 from ..file_artifact import FileArtifact, FileOutput
@@ -155,9 +155,8 @@ class StepDefinition:
             elif self.file_output.transport == "tool":
                 step_tools.append(self.file_output.tool())
 
-        conversation = Conversation(
-            model=session.config.model,
-            provider=session.config.provider,
+        conversation = conversation_from(
+            session.config,
             prompt=prompt,
             output_type=output_type,
             final_output_type=final_output_type,
@@ -165,8 +164,6 @@ class StepDefinition:
             messages=[],
             transcript=session.state.messages,
             start=start,
-            api_base=session.config.api_base,
-            api_key_env=session.config.api_key_env,
             # A file rejection is a session turn, taken by the output function;
             # the session budget is the bound, not the provider's retry counter.
             output_retries=(
@@ -175,23 +172,6 @@ class StepDefinition:
             # A tool-written file's final message is a completion signal; an empty
             # message is not "no answer" when the file on disk is the result.
             unusable_resends=(0 if self.file_output is not None and self.file_output.transport == "tool" else 1),
-            transport_retries=getattr(session.config, "max_retries", 2),
-            attempt_timeout_seconds=getattr(
-                session.config, "attempt_timeout_seconds", Conversation.DEFAULT_ATTEMPT_TIMEOUT_SECONDS
-            ),
-            request_timeout_seconds=getattr(
-                session.config, "request_timeout_seconds", Conversation.DEFAULT_REQUEST_TIMEOUT_SECONDS
-            ),
-            first_event_timeout_seconds=getattr(
-                session.config, "first_event_timeout_seconds", Conversation.DEFAULT_FIRST_EVENT_TIMEOUT_SECONDS
-            ),
-            extra_headers=getattr(session.config, "extra_headers", None),
-            temperature=getattr(session.config, "temperature", None),
-            # Every step reasons; the conversation supplies the gateway's effort.
-            thinking=True,
-            # A scripted model for tests; production leaves this None and builds
-            # the real one from the provider fields above.
-            model_client=getattr(session.config, "model_client", None),
             tools=step_tools,
             deps=call.deps,
             output_validator=file_step.validator if file_step else None,

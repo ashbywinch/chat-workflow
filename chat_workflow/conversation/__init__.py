@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from .conversation import Conversation
 from .disablebanner import disable_banner as _disable_banner  # noqa: F401 — the old module name
+from .factory import conversation_from
 from .modelturn import ModelTurn
 from .providerlog import ProviderLog as _ProviderLog  # noqa: F401 — the old module name
 from .resend import Resend
@@ -34,4 +35,4 @@ from .resendunusable import ResendUnusable as _ResendUnusable  # noqa: F401 — 
 from .sessionbudget import SessionBudget as _SessionBudget  # noqa: F401 — the old module name
 from .transcript import Transcript
 
-__all__ = ["Conversation", "ModelTurn", "Resend", "Transcript"]
+__all__ = ["Conversation", "ModelTurn", "Resend", "Transcript", "conversation_from"]
