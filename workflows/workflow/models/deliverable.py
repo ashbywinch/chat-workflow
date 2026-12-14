@@ -14,7 +14,10 @@ from .process_definition import ProcessDefinition
 
 
 class Deliverable(LLMValidated):
-    """One thing the person makes: the finished artifact their work produces."""
+    """An information artifact the person's work produces — a document, record,
+    file, message, or dataset that a component can return and store; not a
+    physical object, an event, or an action.
+    """
 
     _validation_rules: ClassVar[list[str]] = [
         "The quality check is one someone can apply when the thing is "
