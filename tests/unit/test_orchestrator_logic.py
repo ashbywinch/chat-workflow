@@ -298,7 +298,10 @@ class TestWorkflowIntegration(unittest.TestCase):
         EvaluationCriteria.generate_from_chat(context="test", session=session)
 
         call = session.state.calls[-1]
-        self.assertEqual(call.step, "EvaluationCriteria.generate_from_chat")
+        self.assertEqual(
+            call.step,
+            "workflows.evaluation_criteria.evaluation_criteria.EvaluationCriteria.generate_from_chat",
+        )
         self.assertEqual(call.inputs, {"context": "test"})
         self.assertEqual(call.output, make_valid_criteria())
 

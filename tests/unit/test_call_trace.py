@@ -117,6 +117,8 @@ class TestCallTrace(unittest.TestCase):
             step="Workflow.create",
             inputs={"process_description": "minutes"},
             output={"components": ["Minutes"]},
+            chat=False,
+            composite=True,
             start=0,
             end=4,
         )
@@ -140,9 +142,18 @@ class TestCallTrace(unittest.TestCase):
         self.assertIn('"process_description": "minutes"', trace)
         self.assertIn('"requirements": "Minutes"', trace)
 
-        # The root's own turns are the gaps around its child call.
+        # The composite's own turns are the gaps around its child call; the
+        # whole user conversation is present, in order.
         self.assertIn("[assistant] Workflow.create\nLet me gather the component.", trace)
         self.assertIn("[assistant] Workflow.create\nHere is the assembled workflow.", trace)
+        self.assertLess(
+            trace.index("Let me gather the component."),
+            trace.index("[step] Component.create"),
+        )
+        self.assertLess(
+            trace.index("[end] Component.create"),
+            trace.index("Here is the assembled workflow."),
+        )
         # The child's turns are its slice.
         self.assertIn("[user] Component.create\nThe user's answer", trace)
         self.assertIn("[assistant] Component.create\nThe child's result.", trace)

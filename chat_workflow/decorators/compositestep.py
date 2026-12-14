@@ -7,6 +7,7 @@ from functools import wraps
 from typing import Any
 
 from ..turn_budget import DEFAULT_SESSION_MAX_TURNS, TurnBudget
+from .stepcall import qualified_name
 
 __all__ = ["composite_workflow_step"]
 
@@ -36,9 +37,10 @@ def composite_workflow_step(func: Callable[..., Any]) -> Callable[..., Any]:
             # the gaps between the calls it makes. A depth-0 call becomes the
             # session's result; a nested one leaves that to its root.
             index = session.state.open_call(
-                step=raw_func.__qualname__,
+                step=qualified_name(raw_func),
                 inputs={key: value for key, value in kwargs.items() if key not in _COMPOSITE_PLUMBING},
                 chat=False,
+                composite=True,
             )
             try:
                 result = raw_func(*args, **kwargs)

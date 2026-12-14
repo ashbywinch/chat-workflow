@@ -24,7 +24,7 @@ from ..workflow_step_config import WorkflowStepConfig
 from .filestep import FileStep
 from .innermodel import inner_model
 from .promptbuilder import build_prompt
-from .stepcall import StepCall
+from .stepcall import StepCall, qualified_name
 from .steppolicy import StepPolicy
 
 __all__ = ["StepDefinition"]
@@ -75,7 +75,7 @@ class StepDefinition:
         # failure leaves no dangling call. The loop's own recorder closes
         # it; a depth-0 call becomes the session's result.
         state.open_call(
-            step=self.call.function.__qualname__,
+            step=qualified_name(self.raw_function),
             inputs=self.step_inputs,
             chat=self.policy.chat,
         )
@@ -188,7 +188,7 @@ class StepDefinition:
                 final_response_model=final_output_type,
                 max_turns=budget.max_turns,
                 budget=budget,
-                step_name=call.function.__qualname__,
+                step_name=qualified_name(self.raw_function),
                 step_inputs=self.step_inputs,
                 initial_messages=None,
                 on_continue=self._on_continue,

@@ -22,6 +22,9 @@ class StepCall:
     inputs: dict[str, Any] | None = None
     output: Any = None
     chat: bool = True
+    # A composite has no conversation of its own, but the lines it says are
+    # user-visible turns of the session's conversation.
+    composite: bool = False
     depth: int = 0
     parent: int | None = None
     start: int = 0

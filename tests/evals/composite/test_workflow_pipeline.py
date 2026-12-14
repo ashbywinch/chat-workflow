@@ -25,11 +25,10 @@ class TestWorkflowPipelineEval(unittest.TestCase):
     @timeout(7200)
     def test_full_workflow_pipeline(self):
         """WorkflowSpec.create() should complete end-to-end with ComponentSpec."""
-        from chat_workflow.transcript import TranscriptView
+        from chat_workflow.transcript import render_call_trace
         from tests.evals.helpers import (
             AgentIO,
             capture_on_failure,
-            format_transcript,
             llm_judge,
             make_config,
             make_tools,
@@ -124,10 +123,11 @@ class TestWorkflowPipelineEval(unittest.TestCase):
                 # incidental_notes is a string (may be empty)
                 self.assertIsInstance(comp.incidental_notes, str)
 
-            # LLM judge on the conversation the user actually had. Framework
-            # corrections and validation feedback are harness text, and feeding
-            # them to the judge biases it towards agreeing with them.
-            transcript = format_transcript(session, view=TranscriptView.DELIVERED)
+            # LLM judge on the conversation the user actually had, in step
+            # frames: the judge reads each step's Conversation separately, and
+            # the delivered turns inside a frame drop framework and validation
+            # text (a judge fed the harness's own corrections agrees with them).
+            transcript = render_call_trace(session)
             judge_result = llm_judge(judge_rules, transcript, config)
             failures = [v for v in judge_result.verdicts if not v.passed]
             assert not failures, (

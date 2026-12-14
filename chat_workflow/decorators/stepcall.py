@@ -6,7 +6,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-__all__ = ["StepCall"]
+__all__ = ["StepCall", "qualified_name"]
+
+
+def qualified_name(func: Callable[..., Any]) -> str:
+    """The step's fully qualified name: its module and its qualified name."""
+    return f"{func.__module__}.{func.__qualname__}"
 
 
 @dataclass

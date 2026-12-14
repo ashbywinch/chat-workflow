@@ -49,10 +49,15 @@ class Trace:
         self._lines.append(f"[step] {name}{suffix}")
         self._lines.append(f"[step-input] {name}")
         self._lines.extend(Trace.indented_json(call.inputs or {}, ""))
-        if call.chat:
-            self._append_turns(self._own_messages(call), name)
+        cursor = call.start
         for child_index in call.children:
+            child = self._calls[child_index]
+            if child.start > cursor:
+                self._append_own(call, cursor, child.start, name)
             self._append_call(child_index)
+            cursor = max(cursor, child.end)
+        if cursor < call.end:
+            self._append_own(call, cursor, call.end, name)
         self._lines.append("")
         self._lines.append(f"[step-output] {name}")
         if call.output is None:
@@ -61,18 +66,16 @@ class Trace:
             self._lines.extend(Trace.indented_json(call.output, ""))
         self._lines.append(f"[end] {name}")
 
-    def _own_messages(self, call: Any) -> list[ModelMessage]:
-        """The messages a call owns: its span minus the spans of its direct calls."""
-        owned: list[ModelMessage] = []
-        cursor = call.start
-        for child_index in call.children:
-            child = self._calls[child_index]
-            if child.start > cursor:
-                owned.extend(self._messages[cursor : child.start])
-            cursor = max(cursor, child.end)
-        if cursor < call.end:
-            owned.extend(self._messages[cursor : call.end])
-        return owned
+    def _append_own(self, call: Any, start: int, end: int, label: str) -> None:
+        """A call's own turns: a chat step's conversation, or a composite's lines.
+
+        A chat-off atomic step's own turns are internal protocol, not something
+        a person saw. A composite has no conversation, but the lines it says
+        with ``say``/``prompt`` are user-visible turns of the conversation.
+        """
+        if not (call.chat or call.composite):
+            return
+        self._append_turns(self._messages[start:end], label)
 
     def _append_turns(self, messages: Sequence[ModelMessage], label: str) -> None:
         for entry in entries(messages, view=TranscriptView.DELIVERED):

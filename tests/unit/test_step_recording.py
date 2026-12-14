@@ -71,6 +71,10 @@ def _outer(*, session: Session, process_description: str) -> str:
     return result
 
 
+def _qualified(func):
+    return f"{func.__module__}.{func.__qualname__}"
+
+
 @atomic_workflow_step
 def _opening_atomic(*, session: Session, context: str) -> Draft:
     """Produce a draft from the context."""
@@ -118,7 +122,7 @@ class TestDirectComposite(unittest.TestCase):
 
         self.assertEqual(result, "the assembled workflow")
         call = session.state.calls[-1]
-        self.assertEqual(call.step, "_opening_composite")
+        self.assertEqual(call.step, _qualified(_opening_composite))
         self.assertEqual(call.inputs, {"process_description": "sketchy meeting notes"})
         self.assertEqual(call.output, "the assembled workflow")
         self.assertEqual(call.depth, 0)
@@ -139,14 +143,25 @@ class TestDirectComposite(unittest.TestCase):
 
         trace = render_call_trace(session, result="inner notes")
 
-        self.assertIn("[step] _outer (chat-off)", trace)
+        outer = _qualified(_outer)
+        inner = _qualified(_inner)
+        self.assertIn(f"[step] {outer} (chat-off)", trace)
         self.assertIn('"process_description": "notes"', trace)
-        self.assertIn("[step] _inner (chat-off)", trace)
+        self.assertIn(f"[step] {inner} (chat-off)", trace)
         self.assertIn('"detail": "notes"', trace)
         self.assertIn('[result] result\n"inner notes"', trace)
-        # A composite has no conversation of its own: its scripted lines are
-        # shown to the user but are not assistant turns a judge reads.
-        self.assertNotIn("Let me hand this to the inner step.", trace)
+        # The whole user conversation is present, in order: the composite's
+        # lines around the inner call are turns the user saw.
+        self.assertIn(f"[assistant] {outer}\nLet me hand this to the inner step.", trace)
+        self.assertIn(f"[assistant] {outer}\nThe inner step is done.", trace)
+        self.assertLess(
+            trace.index("Let me hand this to the inner step."),
+            trace.index(f"[step] {inner}"),
+        )
+        self.assertLess(
+            trace.index(f"[end] {inner}"),
+            trace.index("The inner step is done."),
+        )
 
     def test_the_user_view_shows_the_composite_result_without_a_given_block(self):
         session = Session(io=_IO(), state=SessionLog())
@@ -168,7 +183,7 @@ class TestDirectAtomic(unittest.TestCase):
 
         self.assertEqual(result.text, "a draft")
         call = session.state.calls[-1]
-        self.assertEqual(call.step, "_opening_atomic")
+        self.assertEqual(call.step, _qualified(_opening_atomic))
         self.assertEqual(call.inputs, {"context": "notes"})
         self.assertEqual(call.output, result)
         self.assertEqual(call.depth, 0)

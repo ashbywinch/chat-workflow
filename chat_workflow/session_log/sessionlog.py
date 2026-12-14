@@ -89,6 +89,7 @@ class SessionLog:
         step: str | None,
         inputs: dict[str, Any] | None,  # lucidlint: ignore record-shape the step's inputs are its parameters
         chat: bool,
+        composite: bool = False,
     ) -> int:
         """Open a call frame and return its index in ``calls``.
 
@@ -102,6 +103,7 @@ class SessionLog:
                 step=step,
                 inputs=inputs,
                 chat=chat,
+                composite=composite,
                 depth=len(self.open_calls),
                 parent=parent,
                 start=len(self.messages),
