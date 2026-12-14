@@ -36,7 +36,8 @@ class TestWorkflowModel(unittest.TestCase):
             inputs=[
                 Resource(
                     source="Customer",
-                    format="Customer details",
+                    name="Customer details",
+                    format="A CRM record",
                 )
             ],
             outputs=[

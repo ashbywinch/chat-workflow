@@ -59,11 +59,11 @@ def _matches_any(value: str, candidates: list[str]) -> bool:
 def _input_matches(required: str, resource: Resource) -> bool:
     """Whether a component copied the material name of this workflow input exactly.
 
-    The input is the material in ``resource.format``; ``resource.source`` is
+    The input is the material in ``resource.name``; ``resource.source`` is
     where it comes from — a person, role, system, or place — and is never
     itself a required input.
     """
-    return _normalise_name(required) == _normalise_name(resource.format)
+    return _normalise_name(required) == _normalise_name(resource.name)
 
 
 def _item_field(items: Any, field: str) -> list[str]:
@@ -223,9 +223,9 @@ class WorkflowDesign(NamedTuple):
     def _input_errors(self) -> list[str]:
         """Every material is copied exactly, and every entry names a material."""
         errors = [
-            f"The material '{resource.format}' (from {resource.source}) is not "
+            f"The material '{resource.name}' (from {resource.source}) is not "
             "copied into any component's `required_inputs`. Use the material "
-            f"name '{resource.format}' exactly; a role or person is not an input."
+            f"name '{resource.name}' exactly; a role or person is not an input."
             for resource in self.inputs
             if not any(
                 _input_matches(required, resource)
@@ -320,7 +320,7 @@ class WorkflowDesign(NamedTuple):
         return [
             f"    {input_aliases[resource.source]}->>"
             f"{aliases[_input_target(self.components, resource).name]}: "
-            f"Provide {_message(resource.format or resource.source)}"
+            f"Provide {_message(resource.name or resource.source)}"
             for resource in self.inputs
         ]
 

@@ -209,7 +209,7 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
         )
 
     def _make_inputs(self) -> list[Resource]:
-        return [Resource(source="Raw notes", format="Free text")]
+        return [Resource(source="Raw notes", name="Free text", format="A plain-text note")]
 
     def _make_outputs(self) -> list[Deliverable]:
         return [

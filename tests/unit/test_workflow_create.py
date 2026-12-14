@@ -59,7 +59,7 @@ def _outputs() -> list[Deliverable]:
 
 
 def _inputs() -> list[Resource]:
-    return [Resource(source="Note Taker", format="Raw notes")]
+    return [Resource(source="Note Taker", name="Raw notes", format="Handwritten notes")]
 
 
 def _components() -> list[ComponentSpec]:

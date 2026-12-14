@@ -62,7 +62,8 @@ def meeting_minutes_deliverable() -> Deliverable:
 def meeting_notes_resource() -> Resource:
     return Resource(
         source="Note Taker",
-        format="Free-text notes",
+        name="Free-text notes",
+        format="A plain-text note",
     )
 
 

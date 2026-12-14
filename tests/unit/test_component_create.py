@@ -62,7 +62,7 @@ def _analysis() -> ProcessDefinition:
 
 
 def _inputs() -> list[Resource]:
-    return [Resource(source="Raw notes", format="Free text")]
+    return [Resource(source="Raw notes", name="Free text", format="A plain-text note")]
 
 
 def _outputs() -> list[Deliverable]:

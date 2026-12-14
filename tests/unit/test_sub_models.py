@@ -32,7 +32,8 @@ class TestResource(unittest.TestCase):
     def test_valid_instance(self):
         model = Resource(
             source="Customer",
-            format="JSON",
+            name="Customer details",
+            format="A JSON file",
             dependencies=["Customer profile"],
         )
         self.assertEqual(model.source, "Customer")
@@ -41,7 +42,8 @@ class TestResource(unittest.TestCase):
     def test_default_dependencies(self):
         model = Resource(
             source="System",
-            format="CSV",
+            name="Account export",
+            format="A CSV file",
         )
         self.assertEqual(model.dependencies, [])
 

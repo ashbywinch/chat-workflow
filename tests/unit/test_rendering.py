@@ -124,7 +124,8 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
         text = render_result(
             Resource(
                 source="Raw notes",
-                format="Bullet points",
+                name="Bullet points",
+                format="A handwritten list",
                 dependencies=["The agenda"],
             ),
             RenderContext(),
@@ -222,12 +223,14 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
             [
                 Resource(
                     source="Raw notes",
-                    format="Bullet points",
+                    name="Bullet points",
+                    format="A handwritten list",
                     dependencies=[],
                 ),
                 Resource(
-                    source="The agenda",
-                    format="A document",
+                    source="Meeting organizer",
+                    name="The agenda",
+                    format="A shared document",
                     dependencies=[],
                 ),
             ],

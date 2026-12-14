@@ -22,13 +22,13 @@ class Resource(LLMValidated):
 
     _validation_rules: ClassVar[list[str]] = [
         "Where it comes from names a person or group of people, a system, a "
-        "document, or a place; what it looks like is described separately. A "
+        "document, or a place; the material itself is named separately. A "
         "person or group is a valid origin (for example 'The organizer' with "
-        "'meeting agenda'). If the thing is itself the material (for example "
-        "handwritten notes), what it looks like must describe the same kind of "
-        "material, not a contradictory one such as a database. A list the user "
-        "keeps only in their head ('mental list', 'in my head') is a valid "
-        "form when that is where they keep it.",
+        "'meeting agenda'). If the source is also the material (for example "
+        "the user's handwritten notes), the material must describe the same "
+        "kind of thing, not a contradictory one such as a database. A list the "
+        "user keeps only in their head ('mental list', 'in my head') is a "
+        "valid material when that is where they keep it.",
         "A thing must not depend on itself.",
         "A document or piece of information they already have is an input the "
         "work consumes or transforms, never the deliverable the work produces, "
@@ -42,15 +42,28 @@ class Resource(LLMValidated):
         str,
         UserLabel(phrase="where it comes from", aliases="source"),
     ] = Field(..., description="Where it comes from (a person, system, document, or place)", min_length=1)
-    format: Annotated[
+    name: Annotated[
         str,
-        UserLabel(phrase="what it is", aliases="format"),
+        UserLabel(phrase="what it is", aliases="name"),
     ] = Field(
         ...,
         description=(
             "The material itself, in the user's words (e.g. 'the agenda', "
             "'the attendee list', 'handwritten notes', 'a recording'), not "
             "just a medium like 'a document' and not the action used to "
+            "gather it"
+        ),
+        min_length=1,
+    )
+    format: Annotated[
+        str,
+        UserLabel(phrase="what it looks like", aliases="format"),
+    ] = Field(
+        ...,
+        description=(
+            "What it looks like when it exists: its form or medium (e.g. 'a "
+            "shared spreadsheet', 'a note on the phone', 'a printed flyer'), "
+            "not what the material is called and not the action used to "
             "gather it"
         ),
         min_length=1,
