@@ -49,7 +49,10 @@ coverage.xml
 
 # agent/tool state
 .sisyphus/
-.opencode/
+.opencode/*
+# project skills are documentation and are committed
+!.opencode/skills/
+!.opencode/skills/**
 .code-review-graph/
 .logs/
 .tools/

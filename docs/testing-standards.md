@@ -68,6 +68,23 @@ see Organisation). Everything else fakes, with the fake injected per the
 Mocking section (parameter injection first — never `monkeypatch` a module
 constant to point at a tmp dir; make the dependency a parameter).
 
+## A check measures an invariant
+
+A check is an instrument, not the goal. When a check and the system disagree,
+the invariant decides which one is wrong. A change that makes the check pass
+without restoring the invariant is a defect.
+
+- Never change the artefact under test — a rule, a field, an assertion, a
+  threshold, a fixture — to make a check pass.
+- Diagnose from the canonical record, never from a projection or summary.
+- A semantic change enumerates its readers before the edit.
+- A rule that needs a fact the instance does not carry is a model change, not
+  a wording change: add the field or drop the rule ([rules about
+  rules](PRD.md#rules-about-rules), principle 5).
+
+The procedure for any failing check is `skill://check-discipline`; eval
+failures also use `skill://eval-triage`.
+
 ## An eval failure is a defect
 
 An eval that fails is a defect, full stop — not "model variance", not

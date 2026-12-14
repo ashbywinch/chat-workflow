@@ -101,6 +101,12 @@ Examples: modifying tests → check [the testing guide](docs/contributors/testin
 | Full verification | `make evals` | Runs all evals |
 | Unsure | `make evals-incremental` | Safe default, auto-detects |
 
+### When a check fails
+
+Any red check — test, lint, type, judge, CI gate, review finding — is
+diagnosed and repaired through `skill://check-discipline`. Eval failures also
+load `skill://eval-triage`.
+
 CI runs the deterministic gate (unit, lint, types, docs, coverage) and the
 full conversation suite (`make evals`) on every PR and on main. **Both are
 required merge checks**: a PR does not merge with a failing conversation run,
