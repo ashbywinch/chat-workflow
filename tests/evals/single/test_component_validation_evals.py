@@ -28,6 +28,12 @@ from workflows.workflow.component_source_code import ComponentSourceCode
 _PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
 
 
+class _SourceUnderTest(ComponentSourceCode):
+    """A framework source file judged as if a generated component contained it."""
+
+    _skip_llm_validation = False
+
+
 class TestComponentValidationRulesEval(unittest.TestCase):
     """LLM-judge evals for each Component._validation_rule."""
 
@@ -62,11 +68,12 @@ class TestComponentValidationRulesEval(unittest.TestCase):
             f"Rule '{verdict.rule}' should have failed: {verdict.explanation}",
         )
 
-    def _source(self, cls, code: str) -> ComponentSourceCode:
+    def _source(self, code: str) -> ComponentSourceCode:
+        """Write *code* as a generated component and return the validated source."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         with Config.use(make_config()):
-            return cls.write(code, path=Path(tmp.name) / "generated.py")
+            return _SourceUnderTest.write(code, path=Path(tmp.name) / "generated.py")
 
     # ==================================================================
     # Rule 1: Purpose describes domain concept (not just storage)
@@ -268,22 +275,16 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     @timeout(600)
     def test_component_source_passes_as_generated_code(self):
         """Component's own source code should satisfy ComponentSourceCode rules."""
-        class _GC(ComponentSourceCode):
-            _skip_llm_validation = False
-
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "component.py").read_text()
-        gc = self._source(_GC, code)
-        self.assertIn("class Component", gc.code)
+        source = self._source(code)
+        self.assertIn("class Component", source.code)
 
     @timeout(600)
     def test_workflow_source_passes_as_generated_code(self):
         """WorkflowSpec own source code should satisfy ComponentSourceCode rules."""
-        class _GC(ComponentSourceCode):
-            _skip_llm_validation = False
-
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "workflow_spec" / "workflowspec.py").read_text()
-        gc = self._source(_GC, code)
-        self.assertIn("class WorkflowSpec", gc.code)
+        source = self._source(code)
+        self.assertIn("class WorkflowSpec", source.code)
 
     @timeout(600)
     def test_generated_component_source_passes_as_generated_code(self):
@@ -293,34 +294,25 @@ class TestComponentValidationRulesEval(unittest.TestCase):
         its own `_validation_rules` must be judged rules too — the rule that
         rejects a deterministic entry applies to this module as well.
         """
-        class _GC(ComponentSourceCode):
-            _skip_llm_validation = False
-
         code = (
             _PROJECT_ROOT / "workflows" / "workflow" / "component_source_code" / "componentsourcecode.py"
         ).read_text()
-        gc = self._source(_GC, code)
-        self.assertIn("class ComponentSourceCode", gc.code)
+        source = self._source(code)
+        self.assertIn("class ComponentSourceCode", source.code)
 
     @timeout(600)
     def test_resource_source_passes_as_generated_code(self):
         """Resource model source should satisfy ComponentSourceCode rules."""
-        class _GC(ComponentSourceCode):
-            _skip_llm_validation = False
-
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "resource.py").read_text()
-        gc = self._source(_GC, code)
-        self.assertIn("class Resource", gc.code)
+        source = self._source(code)
+        self.assertIn("class Resource", source.code)
 
     @timeout(600)
     def test_deliverable_source_passes_as_generated_code(self):
         """Deliverable model source should satisfy ComponentSourceCode rules."""
-        class _GC(ComponentSourceCode):
-            _skip_llm_validation = False
-
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "deliverable.py").read_text()
-        gc = self._source(_GC, code)
-        self.assertIn("class Deliverable", gc.code)
+        source = self._source(code)
+        self.assertIn("class Deliverable", source.code)
 
     @timeout(600)
     def test_process_definition_source_passes_as_generated_code(self):
@@ -331,22 +323,16 @@ class TestComponentValidationRulesEval(unittest.TestCase):
         is a category error for the framework's own model source; the
         deterministic checks still run.
         """
-        class _GC(ComponentSourceCode):
-            _skip_llm_validation = False
-
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "process_definition.py").read_text()
-        gc = self._source(_GC, code)
-        self.assertIn("class ProcessDefinition", gc.code)
+        source = self._source(code)
+        self.assertIn("class ProcessDefinition", source.code)
 
     @timeout(600)
     def test_component_spec_source_passes_as_generated_code(self):
         """ComponentSpec source should satisfy ComponentSourceCode rules."""
-        class _GC(ComponentSourceCode):
-            _skip_llm_validation = False
-
         code = (_PROJECT_ROOT / "workflows" / "workflow" / "component_spec.py").read_text()
-        gc = self._source(_GC, code)
-        self.assertIn("class ComponentSpec", gc.code)
+        source = self._source(code)
+        self.assertIn("class ComponentSpec", source.code)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
