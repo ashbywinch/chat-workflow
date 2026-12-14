@@ -298,7 +298,11 @@ class Conversation(Generic[T]):
                 self._output_retries,
                 reason=f"{self._rejection(exc)}{self._provider_log.suffix()}",
             ) from exc
-        except Exception as exc:
+        # BaseException, not Exception: an interrupted or cancelled judge is the
+        # failure a record is most needed for, and CancelledError is not an
+        # Exception. The run's partial turns are already kept; record them, then
+        # let the interrupt propagate.
+        except BaseException as exc:
             self._record_failed_run()
             self._record_detached(error=f"{type(exc).__name__}: {exc}")
             raise

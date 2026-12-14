@@ -124,6 +124,17 @@ class TestDetachedRecording(unittest.TestCase):
         self.assertIn("MaxRetriesExceededError", record.error or "")
         self.assertTrue(record.messages)
 
+    def test_an_interrupted_call_is_recorded(self):
+        """A cancelled or interrupted judge must still leave its failure on the record."""
+        log = SessionLog()
+        conversation = make(responses=[KeyboardInterrupt()], detached_label="judge", log=log)
+
+        with self.assertRaises(KeyboardInterrupt):
+            conversation.ask("rate this")
+
+        record = log.detached[0]
+        self.assertIn("KeyboardInterrupt", record.error or "")
+
     def test_an_unlabelled_conversation_records_nothing(self):
         log = SessionLog()
         conversation = make()
