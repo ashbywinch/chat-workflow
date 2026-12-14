@@ -111,7 +111,10 @@ class TestJargonFreeEval(unittest.TestCase):
         result = run_multi_turn_eval(
             model_method=Resource.generate_from_chat,
             method_kwargs={
-                "max_turns": 16,
+                # The step names one material per turn and this persona reveals
+                # eight; 16 covered the walk and the output but left no turn for
+                # the output's own correction.
+                "max_turns": 20,
                 "deliverables": [fixtures.weekly_meal_plan_deliverable()],
             },
             user_persona=CONFUSED_USER_PERSONA,
