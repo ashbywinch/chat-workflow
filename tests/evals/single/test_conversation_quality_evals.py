@@ -139,7 +139,9 @@ class TestJargonFreeEval(unittest.TestCase):
     def test_component_requirement_jargon_free(self):
         """ComponentSpec conversation uses plain language, not field names."""
         analysis = ProcessDefinition(
-            steps=["Plan the week's meals"],
+            # An action the user takes, not the name of the work as a whole:
+            # "Plan the week's meals" is the process, so the rule rejects it.
+            steps=["Choose the meals for each day"],
             orchestrating_component="You",
             participants=["You"],
         )
