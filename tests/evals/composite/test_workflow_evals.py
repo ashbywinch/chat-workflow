@@ -154,10 +154,12 @@ class TestOutputEval(unittest.TestCase):
         from workflows.workflow.models import Deliverable
 
         user_persona = (
-            "You are a busy professional. You know what comes out of your "
-            "meeting process: minutes, action items, decisions log. But you "
-            "know nothing about 'workflow output analysis'. Describe what "
-            "you produce in plain terms."
+            "You are a busy professional. You run a recurring meeting, and you "
+            "produce exactly one thing from it: the meeting minutes — a written "
+            "record of what was discussed, the decisions made, and the actions "
+            "assigned. The action items live inside the minutes; you keep no "
+            "separate list or log. You know nothing about 'workflow output "
+            "analysis'. Describe what you produce in plain terms."
             "\n\nRespond helpfully but don't repeat yourself."
         )
 
@@ -165,10 +167,9 @@ class TestOutputEval(unittest.TestCase):
             model_method=Deliverable.generate_from_chat,
             method_kwargs=dict(
                 analysis=fixtures.meeting_analysis(),
-                # The persona names minutes, an action-items list, a decisions
-                # log, a master action list and a summary email; each is
-                # proposed and confirmed, and a rejected value gets its own
-                # confirmation round. The cap must cover all of them.
+                # The persona names one deliverable: its six values are proposed
+                # and confirmed one at a time, and a rejected value gets its own
+                # correction round. The cap covers that walk, not a batch.
                 max_turns=30,
             ),
             user_persona=user_persona,
