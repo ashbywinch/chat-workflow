@@ -4,13 +4,37 @@ import unittest
 
 from pydantic import ValidationError
 
-from workflows.workflow import ComponentSourceCode
+from workflows.workflow import ComponentDomainField, ComponentDomainSpec, ComponentSourceCode
 from workflows.workflow.models import (
     ComponentSpec,
     Deliverable,
     ProcessDefinition,
     Resource,
 )
+
+
+class TestComponentDomainSpec(unittest.TestCase):
+    def _spec(self, **overrides):
+        fields = dict(
+            name="Meeting minutes",
+            description="The record of a meeting",
+            fields=[
+                ComponentDomainField(
+                    name="decision",
+                    domain_description="What was decided",
+                    field_type_hint="text",
+                )
+            ],
+            what_good_looks_like=["Every decision explains why it was made"],
+            expert_role="Meeting Minutes Administrator",
+        )
+        fields.update(overrides)
+        return ComponentDomainSpec(**fields)
+
+    def test_a_component_carries_at_least_one_judged_rule(self):
+        """Without a non-deterministic rule the artifact is a schema, not a component."""
+        with self.assertRaises(ValidationError):
+            self._spec(what_good_looks_like=[])
 
 
 class TestProcessDefinition(unittest.TestCase):
