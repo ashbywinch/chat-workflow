@@ -265,16 +265,6 @@ class Component(LLMValidated):
 
         Gather the interaction context, design the domain and structure from
         it, generate the source code, and write it to disk.
-
-        Args:
-            requirements: The component requirements or responsibilities
-            analysis: The process the component belongs to — its steps and
-                participants
-            inputs: The workflow's inputs — the material a component may be given
-            outputs: What the user makes — the documents a component may produce
-            session: The chat-workflow session
-            output_dir: Directory to write the component file. Defaults to
-                current working directory / "workflows" / {name} /
         """
         interaction_context = interaction.generate_from_chat(
             requirements=requirements,

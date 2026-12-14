@@ -139,13 +139,14 @@ class TestDirectComposite(unittest.TestCase):
 
         trace = render_call_trace(session, result="inner notes")
 
-        self.assertIn("[step] _outer", trace)
+        self.assertIn("[step] _outer (chat-off)", trace)
         self.assertIn('"process_description": "notes"', trace)
-        self.assertIn("Let me hand this to the inner step.", trace)
-        self.assertIn("The inner step is done.", trace)
-        self.assertIn("[step] _inner", trace)
+        self.assertIn("[step] _inner (chat-off)", trace)
         self.assertIn('"detail": "notes"', trace)
         self.assertIn('[result] result\n"inner notes"', trace)
+        # A composite has no conversation of its own: its scripted lines are
+        # shown to the user but are not assistant turns a judge reads.
+        self.assertNotIn("Let me hand this to the inner step.", trace)
 
     def test_the_user_view_shows_the_composite_result_without_a_given_block(self):
         session = Session(io=_IO(), state=SessionLog())

@@ -17,7 +17,12 @@ _COMPOSITE_PLUMBING = frozenset({"session", "output_dir", "cwd"})
 
 
 def composite_workflow_step(func: Callable[..., Any]) -> Callable[..., Any]:
-    """Passes through to the wrapped function. Caller must provide ``session=``."""
+    """Passes through to the wrapped function. Caller must provide ``session=``.
+
+    A composite orchestrates child steps and has no conversation of its own, so
+    it is never chat-on: there is no ``chat`` option and its call frame is not a
+    chat.
+    """
 
     raw_func = func.__func__ if isinstance(func, classmethod) else func
 
@@ -33,7 +38,7 @@ def composite_workflow_step(func: Callable[..., Any]) -> Callable[..., Any]:
             index = session.state.open_call(
                 step=raw_func.__qualname__,
                 inputs={key: value for key, value in kwargs.items() if key not in _COMPOSITE_PLUMBING},
-                chat=True,
+                chat=False,
             )
             try:
                 result = raw_func(*args, **kwargs)
@@ -48,6 +53,7 @@ def composite_workflow_step(func: Callable[..., Any]) -> Callable[..., Any]:
     attached = True
     for marker in ("_is_workflow", "_is_workflow_step"):
         setattr(wrapper, marker, attached)
+    wrapper._chat = False  # type: ignore[attr-defined]  # the step decorator attaches this metadata
 
     if isinstance(func, classmethod):
         return classmethod(wrapper)
