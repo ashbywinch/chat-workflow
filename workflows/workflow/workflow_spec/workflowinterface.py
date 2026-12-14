@@ -117,7 +117,7 @@ class WorkflowInterface(LLMValidated):
         Propose the components one at a time and let the person confirm or
         correct each one. For each component give its name, its purpose, its
         scope, who it belongs to, the material names it needs (copied exactly
-        from each input's `format`, never the role it comes from), the document
+        from each input's `name`, never the role it comes from), the document
         or metric it produces, and the steps it performs. Name each component
         after the artifact it makes, not after the activity: 'Minutes Draft',
         not 'Review'. A component that produces an output in `outputs` is named

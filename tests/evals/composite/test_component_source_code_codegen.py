@@ -231,13 +231,17 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
                     # a runaway guard, not a question-count bar, with room for
                     # one late correction after the draft.
                     max_turns=12,
+                    # The inputs agree with the user's persona: the meeting was
+                    # Sarah, Mike and Lisa. A name in the input that the user
+                    # then denies forces the step to choose between the input
+                    # and the user, and the judge fails either choice.
                     meeting_notes=(
-                        "Q3 marketing kickoff, 1 June 2026. Sarah, Mike, Lisa "
-                        "and Alex. Agreed: launch 1 August, budget $50,000. "
+                        "Q3 marketing kickoff, 1 June 2026. Sarah, Mike and "
+                        "Lisa. Agreed: launch 1 August, budget $50,000. "
                         "Sarah: creative brief by Friday. Mike: mockups next "
                         "Wednesday. Lisa: engineering estimate by Thursday."
                     ),
-                    attendee_list="Sarah (PM), Mike (Design), Lisa (Engineering), Alex",
+                    attendee_list="Sarah (PM), Mike (Design), Lisa (Engineering)",
                 ),
                 user_persona=user_persona,
                 config=config,

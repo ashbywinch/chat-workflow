@@ -236,7 +236,7 @@ class WorkflowDesign(NamedTuple):
         errors.extend(
             f"The component '{component.name}' lists '{required}' in "
             "`required_inputs`, but no workflow input has that material name. "
-            "Copy an input's `format` exactly; a role, person, system, or place "
+            "Copy an input's `name` exactly; a role, person, system, or place "
             "is where the material comes from, not an input."
             for component in self.components
             for required in component.required_inputs

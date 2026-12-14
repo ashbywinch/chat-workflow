@@ -299,6 +299,10 @@ def llm_judge(
         model=os.getenv(JUDGE_MODEL_ENV) or config.model,
         prompt=JUDGE_SYSTEM_PROMPT,
         output_type=JudgeResult,
+        # The judge reasons before it answers; 16k is the route's default token
+        # limit and a long trace can exhaust it before the verdict is emitted.
+        # The object judge gives itself the same room.
+        max_tokens=32768,
         temperature=0.0,
         detached_label="conversation judge",
         log=log,

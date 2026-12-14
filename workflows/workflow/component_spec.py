@@ -272,7 +272,7 @@ class ComponentSpec(LLMValidated):
         ...,
         description=(
             "Material names copied exactly from the workflow's inputs (each "
-            "input's `format`) for every material this component needs. A "
+            "input's `name`) for every material this component needs. A "
             "role or person is where the material comes from, not an input."
         ),
     )

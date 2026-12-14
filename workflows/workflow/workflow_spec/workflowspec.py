@@ -108,7 +108,7 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         "every component's `required_inputs` is an input of the workflow or "
         "another component's artifact.",
         "Every output in `outputs` is produced by exactly one component, whose "
-        "`document` or `metric` names it.",
+        "`name`, `document` or `metric` names it.",
         "There are no gaps: no step, input, or output is left without a home, "
         "and no component exists without work.",
     ]
