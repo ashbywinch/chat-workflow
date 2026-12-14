@@ -119,7 +119,16 @@ class TestProposeAndConfirm(unittest.TestCase):
         self.assertEqual(session.state.confirmed["step"], "the draft")
         messages = self.messages
         self.assertEqual(len(messages), 2)
-        self.assertEqual(render(messages), "[assistant]\nthe draft\n---\n[user]\nYes")
+        self.assertEqual(render(messages), "[proposal]\nthe draft\n---\n[user]\nYes")
+
+    def test_the_stored_proposal_carries_its_marker(self):
+        """The model reads the marked proposal; the user sees the plain rendering."""
+        session = _Session([Yes()])
+        policy = self._policy(session)
+
+        policy.ask(_Artifact(text="the draft"))
+
+        self.assertEqual(self.messages[0].parts[0].content, "[proposal] the draft")
 
     def test_no_records_the_answer_and_the_framework_correction(self):
         session = _Session([No(reason="make it shorter")])
@@ -132,7 +141,7 @@ class TestProposeAndConfirm(unittest.TestCase):
         messages = self.messages
         self.assertEqual(
             render(messages),
-            "[assistant]\nthe draft\n---\n[user]\nNo: make it shorter\n---\n"
+            "[proposal]\nthe draft\n---\n[user]\nNo: make it shorter\n---\n"
             "[framework]\nCorrect the result with only the changes the user asked for. "
             "Do not re-derive or re-present it.",
         )

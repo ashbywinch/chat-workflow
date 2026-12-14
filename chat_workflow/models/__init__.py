@@ -9,6 +9,7 @@ from .failure import Failure
 from .finalresponse import FinalResponse
 from .frameworkmessage import FrameworkMessage
 from .no import No
+from .proposalmessage import ProposalMessage
 from .success import Success
 from .textreply import TextReply
 from .turnresult import TurnResult
@@ -23,6 +24,7 @@ __all__ = [
     "Failure",
     "FinalResponse",
     "FrameworkMessage",
+    "ProposalMessage",
     "No",
     "Success",
     "TextReply",

@@ -6,8 +6,9 @@ __all__ = ["CORRECTION_PROMPTS", "FRAMEWORK_PROMPTS", "INTERNAL_PROMPTS", "USER_
 
 # Entry kinds. ``output`` is the final structured response (the request's
 # schema made it, the caller validated it); ``structured-result`` is the typed
-# value the workflow produced.
-USER_KINDS = frozenset({"user", "assistant"})
+# value the workflow produced; ``proposal`` is the framework showing that result
+# to the user for confirmation.
+USER_KINDS = frozenset({"user", "assistant", "proposal"})
 
 # The framework speaks first and last for a step that has no user of its own.
 # These prompts reach the model as user turns, but a person never said them, so

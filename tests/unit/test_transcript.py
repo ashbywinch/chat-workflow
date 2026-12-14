@@ -98,6 +98,15 @@ class TestEntries(unittest.TestCase):
         self.assertEqual(kinds.count("output"), 1)
         self.assertEqual(kinds.count("assistant"), 1)
 
+    def test_a_confirmation_proposal_is_its_own_kind(self):
+        """The framework's rendered result is not an assistant turn."""
+        messages = [ModelResponse(parts=[TextPart("[proposal] What is it?\n- a list")])]
+
+        result = entries(messages, view=TranscriptView.DELIVERED)
+
+        self.assertEqual([(entry.kind, entry.text) for entry in result], [("proposal", "What is it?\n- a list")])
+        self.assertEqual(render(messages, view=TranscriptView.DELIVERED), "[proposal]\nWhat is it?\n- a list")
+
 
 class TestRender(unittest.TestCase):
     def test_the_audit_view_keeps_thinking_tools_and_retries(self):

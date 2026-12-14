@@ -18,7 +18,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
-from ..models import FrameworkMessage
+from ..models import FrameworkMessage, ProposalMessage
 from .answerenvelope import AnswerEnvelope, is_output_part
 from .parttext import part_text
 from .prompts import CORRECTION_PROMPTS
@@ -126,7 +126,10 @@ def _request_entries(message: ModelRequest) -> Iterable[TranscriptEntry]:
 def _response_entries(message: ModelResponse, *, is_answer: bool) -> Iterable[TranscriptEntry]:
     for part in message.parts:
         if isinstance(part, TextPart):
-            if part.content.strip():
+            proposal = ProposalMessage.parse(part.content)
+            if proposal is not None:
+                yield TranscriptEntry(kind="proposal", text=proposal.text)
+            elif part.content.strip():
                 # A rejected attempt's envelope is as internal as the accepted
                 # one: no user ever saw either.
                 kind = "output" if AnswerEnvelope.is_raw_final(part.content) or is_answer else "assistant"

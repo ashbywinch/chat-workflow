@@ -12,7 +12,7 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 
-from ..models import Confirmation, FrameworkMessage, Yes
+from ..models import Confirmation, FrameworkMessage, ProposalMessage, Yes
 from ..rendering import RenderContext, render_result
 from .confirmationio import ConfirmationIO
 from .confirmationpolicy import ConfirmationPolicy
@@ -62,7 +62,11 @@ class _ProposeAndConfirm(Generic[T]):
             return Yes()
 
         self._last_proposal = text
-        self._messages.append(ModelResponse(parts=[TextPart(text)]))
+        # The proposal is the framework showing the result, not the assistant
+        # speaking: it carries a marker so the transcript projects it as its own
+        # kind, and a rendered question-shaped field label is not counted as
+        # the assistant asking a question.
+        self._messages.append(ModelResponse(parts=[TextPart(ProposalMessage(text=text).wire())]))
         self._io.display(f"\nAssistant: {text}")
 
         answer = self._io.confirm()
