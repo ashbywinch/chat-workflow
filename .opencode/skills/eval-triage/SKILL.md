@@ -23,7 +23,13 @@ Read the record, not the summary, and read both views:
 The delivered view is a projection; the audit view is the record. The record's
 `prompts` field is the exact system prompt each step sent.
 
-Write the diagnosis before proposing anything:
+Reading means the full delivered conversation, the thinking at each decision
+and rejected attempt, the judge verdicts, and the exact prompt from `prompts`.
+Event counts, type histograms, validation strings and the error text are not
+the record.
+
+Post the filled diagnosis block in your reply before proposing any change. A
+diagnosis kept in scratch notes or left implicit does not gate the proposal:
 
 - Failing turn (delivered): quote it.
 - Thinking (audit): the line that chose the behaviour, quoted.
@@ -31,6 +37,8 @@ Write the diagnosis before proposing anything:
 - Instruction followed: quote it.
 - Instruction ignored or missing: quote it.
 - Layer: output contract, prompt/context, or turn budget.
+- Budget (only when a turn limit failed): quote the delivered turns and
+  thinking showing the agent behaved correctly and still hit the limit.
 
 An empty line means no diagnosis. **If you cannot quote the thinking, you have
 not read the record.** Do not edit a prompt, a configuration, a budget or a
@@ -43,8 +51,12 @@ framework class until every line is filled.
 - **Prompt or context:** an instruction is missing, or two instructions
   conflict.
 - **Turn budget:** only after the transcript shows the agent behaved correctly
-  and still hit the limit. A step is never sized by a turn count; split one only
-  when it mixes concerns. Check the transcript first, then raise the limit.
+  and still hit the limit. A `Maximum conversation turns` error is where the run
+  stopped, not why. Never propose raising a budget until the diagnosis block has
+  a quoted thinking line showing correct behaviour; never derive required turns
+  as items × fields — that number describes the model's strategy, not the
+  workload. A step is never sized by a turn count; split one only when it mixes
+  concerns. Check the transcript first, then raise the limit.
 
 ## Default prompt or a class-specific prompt
 

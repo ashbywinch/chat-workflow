@@ -68,6 +68,11 @@ class Resource(LLMValidated):
         ),
         min_length=1,
     )
+    deliverables: list[str] = Field(
+        ...,
+        description="The deliverables the work produces",
+        min_length=1,
+    )
     dependencies: Annotated[
         list[str],
         UserLabel(phrase="what it needs first", aliases="dependencies"),

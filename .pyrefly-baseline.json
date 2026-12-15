@@ -349,9 +349,9 @@
    "severity": "error"
   },
   {
-   "line": 76,
+   "line": 78,
    "column": 21,
-   "stop_line": 76,
+   "stop_line": 78,
    "stop_column": 23,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -361,9 +361,9 @@
    "severity": "error"
   },
   {
-   "line": 76,
+   "line": 78,
    "column": 21,
-   "stop_line": 76,
+   "stop_line": 78,
    "stop_column": 23,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -373,9 +373,9 @@
    "severity": "error"
   },
   {
-   "line": 76,
+   "line": 78,
    "column": 21,
-   "stop_line": 76,
+   "stop_line": 78,
    "stop_column": 23,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -385,9 +385,21 @@
    "severity": "error"
   },
   {
-   "line": 94,
+   "line": 78,
+   "column": 21,
+   "stop_line": 78,
+   "stop_column": 23,
+   "path": "tests/unit/test_sub_models.py",
+   "code": -2,
+   "name": "missing-argument",
+   "description": "Missing argument `deliverables` in function `workflows.workflow.models.resource.Resource.__init__`",
+   "concise_description": "Missing argument `deliverables` in function `workflows.workflow.models.resource.Resource.__init__`",
+   "severity": "error"
+  },
+  {
+   "line": 95,
    "column": 24,
-   "stop_line": 94,
+   "stop_line": 95,
    "stop_column": 26,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -397,9 +409,9 @@
    "severity": "error"
   },
   {
-   "line": 94,
+   "line": 95,
    "column": 24,
-   "stop_line": 94,
+   "stop_line": 95,
    "stop_column": 26,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -409,9 +421,9 @@
    "severity": "error"
   },
   {
-   "line": 94,
+   "line": 95,
    "column": 24,
-   "stop_line": 94,
+   "stop_line": 95,
    "stop_column": 26,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -421,9 +433,9 @@
    "severity": "error"
   },
   {
-   "line": 94,
+   "line": 95,
    "column": 24,
-   "stop_line": 94,
+   "stop_line": 95,
    "stop_column": 26,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
@@ -433,27 +445,15 @@
    "severity": "error"
   },
   {
-   "line": 94,
+   "line": 95,
    "column": 24,
-   "stop_line": 94,
+   "stop_line": 95,
    "stop_column": 26,
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
    "name": "missing-argument",
    "description": "Missing argument `integration_points` in function `workflows.workflow.models.deliverable.Deliverable.__init__`",
    "concise_description": "Missing argument `integration_points` in function `workflows.workflow.models.deliverable.Deliverable.__init__`",
-   "severity": "error"
-  },
-  {
-   "line": 94,
-   "column": 24,
-   "stop_line": 94,
-   "stop_column": 26,
-   "path": "tests/unit/test_sub_models.py",
-   "code": -2,
-   "name": "missing-argument",
-   "description": "Missing argument `storage_requirements` in function `workflows.workflow.models.deliverable.Deliverable.__init__`",
-   "concise_description": "Missing argument `storage_requirements` in function `workflows.workflow.models.deliverable.Deliverable.__init__`",
    "severity": "error"
   },
   {

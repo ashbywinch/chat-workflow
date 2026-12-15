@@ -51,7 +51,14 @@ def _components() -> list[ComponentSpec]:
 
 
 def _inputs() -> list[Resource]:
-    return [Resource(source="Note Taker", name="Raw notes", format="Handwritten notes")]
+    return [
+        Resource(
+            source="Note Taker",
+            name="Raw notes",
+            format="Handwritten notes",
+            deliverables=["Meeting Minutes"],
+        )
+    ]
 
 
 def _outputs() -> list[Deliverable]:
@@ -63,7 +70,6 @@ def _outputs() -> list[Deliverable]:
             format="A document",
             success_criteria="Every decision has an owner.",
             integration_points="They receive it by email.",
-            storage_requirements="Shared drive",
         )
     ]
 
@@ -76,7 +82,12 @@ class TestSteps(unittest.TestCase):
         self.assertFalse(_same_step("Take meeting notes", "Write the minutes"))
 
     def test_an_input_must_be_copied_from_the_material(self):
-        resource = Resource(source="Note Taker", name="Free-text notes", format="Handwritten notes")
+        resource = Resource(
+            source="Note Taker",
+            name="Free-text notes",
+            format="Handwritten notes",
+            deliverables=["Meeting Minutes"],
+        )
         self.assertTrue(_input_matches("Free-text notes", resource))
         self.assertFalse(_input_matches("Note Taker", resource))
         self.assertFalse(_input_matches("Raw meeting notes", resource))
@@ -85,7 +96,12 @@ class TestSteps(unittest.TestCase):
         self.assertFalse(
             _input_matches(
                 "Calendar invite",
-                Resource(source="Note Taker", name="Free-text notes", format="Handwritten notes"),
+                Resource(
+                    source="Note Taker",
+                    name="Free-text notes",
+                    format="Handwritten notes",
+                    deliverables=["Meeting Minutes"],
+                ),
             )
         )
 
@@ -121,7 +137,15 @@ class TestCoverage(unittest.TestCase):
         self.assertTrue(any("performs no step" in error for error in errors))
 
     def test_an_unconsumed_input_is_named(self):
-        inputs = [*_inputs(), Resource(source="You", name="Calendar invite", format="A calendar entry")]
+        inputs = [
+            *_inputs(),
+            Resource(
+                source="You",
+                name="Calendar invite",
+                format="A calendar entry",
+                deliverables=["Meeting Minutes"],
+            ),
+        ]
         errors = WorkflowDesign(_analysis(), _components(), inputs, _outputs()).coverage_errors()
         self.assertTrue(any("Calendar invite" in error for error in errors))
 
@@ -138,7 +162,14 @@ class TestCoverage(unittest.TestCase):
     def test_an_exact_format_with_parentheses_is_accepted(self):
         """The deterministic check compares the material, not its prose shape."""
         material = "the meeting invite (with title, date, and attendee list)"
-        inputs = [Resource(source="Organizer", name=material, format="A meeting invite")]
+        inputs = [
+            Resource(
+                source="Organizer",
+                name=material,
+                format="A meeting invite",
+                deliverables=["Meeting Minutes"],
+            )
+        ]
         components = _components()
         for component in components:
             component.required_inputs = [material]

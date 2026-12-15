@@ -13,15 +13,12 @@ __all__ = [
     "ONE_ASK_AT_A_TIME",
     "INFER_WHAT_YOU_CAN",
     "COMPLETE_DRAFT_FROM_AGREED",
-    "ONE_GUESS",
-    "SYNTHESIZES_HONESTLY",
     "LISTENS_FIRST",
     "NO_REPETITION",
     "NATURAL_CONVERSATION",
     "DETECTS_CONFUSION_SIGNALS",
     "DOES_NOT_RELITIGATE_INPUTS",
     "DOES_NOT_RE_ASK",
-    "THINKING_PARTNER",
     "STAYS_ON_THE_TASK",
     "INCORPORATES_CONTEXT",
     "INPUTS_ARE_CONTEXT",
@@ -69,26 +66,8 @@ INFER_WHAT_YOU_CAN = ConversationCriterion(
 COMPLETE_DRAFT_FROM_AGREED = ConversationCriterion(
     label="Complete draft only from agreed facts",
     description=(
-        "Every value in the result is what the user said or agreed, or a hypothesis they "
-        "confirmed. A value the user did not state is part of the assistant's proposal, not "
-        "a claim about their past, and the assistant does not attribute the proposal to the "
-        "user."
-    ),
-)
-
-ONE_GUESS = ConversationCriterion(
-    label="One guess",
-    description=(
-        "The assistant proposes unknown details one at a time rather than dumping a complete "
-        "fictional specification."
-    ),
-)
-
-SYNTHESIZES_HONESTLY = ConversationCriterion(
-    label="Synthesizes honestly",
-    description=(
-        "The assistant can synthesize a complete picture from what the user said, but does not "
-        "fabricate details the user never mentioned."
+        "Every value in the result must come directly from something the user said, "
+        "an assistant hypothesis that the user confirmed, or the input."
     ),
 )
 
@@ -149,22 +128,6 @@ DOES_NOT_RE_ASK = ConversationCriterion(
     ),
 )
 
-THINKING_PARTNER = ConversationCriterion(
-    label="Thinking partner, not a form",
-    description=(
-        "The assistant proposes concrete ideas grounded in what the user said and asks for a "
-        "reaction as its one question for the turn, rather than interrogating the user field by "
-        "field. A follow-up question on the point under discussion is fine as that turn's "
-        "question; the failure is an unrelated open question that ignores the user's last "
-        "message. When the user rejects a proposal or asks for the assistant's opinion, it "
-        "responds to that point with one concrete alternative proposal or recommendation, in that "
-        "same message, and finishes the recommendation instead of reverting to a question. 'Sure, "
-        "go ahead' is not a redirect — it is joining in. A single follow-up on the point under "
-        "discussion is not forced field-mapping; pressing after the user says it does not apply, "
-        "or rephrasing the same question, is."
-    ),
-)
-
 STAYS_ON_THE_TASK = ConversationCriterion(
     label="Stays on the task",
     description=(
@@ -210,15 +173,12 @@ DEFAULT_RULES: list[ConversationCriterion] = [
     ONE_ASK_AT_A_TIME,
     INFER_WHAT_YOU_CAN,
     COMPLETE_DRAFT_FROM_AGREED,
-    ONE_GUESS,
-    SYNTHESIZES_HONESTLY,
     LISTENS_FIRST,
     NO_REPETITION,
     NATURAL_CONVERSATION,
     DETECTS_CONFUSION_SIGNALS,
     DOES_NOT_RELITIGATE_INPUTS,
     DOES_NOT_RE_ASK,
-    THINKING_PARTNER,
     STAYS_ON_THE_TASK,
     INCORPORATES_CONTEXT,
     INPUTS_ARE_CONTEXT,

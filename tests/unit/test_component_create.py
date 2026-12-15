@@ -62,7 +62,14 @@ def _analysis() -> ProcessDefinition:
 
 
 def _inputs() -> list[Resource]:
-    return [Resource(source="Raw notes", name="Free text", format="A plain-text note")]
+    return [
+        Resource(
+            source="Raw notes",
+            name="Free text",
+            format="A plain-text note",
+            deliverables=["Meeting Minutes"],
+        )
+    ]
 
 
 def _outputs() -> list[Deliverable]:
@@ -74,7 +81,6 @@ def _outputs() -> list[Deliverable]:
             format="A document",
             success_criteria="Every decision is recorded.",
             integration_points="Attendees receive it and read it.",
-            storage_requirements="The shared folder.",
         )
     ]
 

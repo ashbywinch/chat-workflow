@@ -81,16 +81,6 @@ class ComponentInteractionContext(Renderable):
                     "workflow."
                 ),
             ),
-            ConversationCriterion(
-                label="Thinking partner, not a form",
-                description=(
-                    "It treats the user as a person to think with, not a form to "
-                    "fill: it does not interrogate them field by field. A follow-up "
-                    "question on the point under discussion is fine; the failure is "
-                    "an unrelated open question that ignores the user's last "
-                    "message."
-                ),
-            ),
         ]
     )
     @classmethod

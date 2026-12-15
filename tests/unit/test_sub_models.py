@@ -58,6 +58,7 @@ class TestResource(unittest.TestCase):
             source="Customer",
             name="Customer details",
             format="A JSON file",
+            deliverables=["Invoice"],
             dependencies=["Customer profile"],
         )
         self.assertEqual(model.source, "Customer")
@@ -68,6 +69,7 @@ class TestResource(unittest.TestCase):
             source="System",
             name="Account export",
             format="A CSV file",
+            deliverables=["Invoice"],
         )
         self.assertEqual(model.dependencies, [])
 
@@ -85,7 +87,6 @@ class TestDeliverable(unittest.TestCase):
             format="XML",
             success_criteria="All invoices processed",
             integration_points="API endpoint",
-            storage_requirements="Database archive",
         )
         self.assertEqual(model.consumer, "Billing System")
 
@@ -102,7 +103,6 @@ class TestDeliverable(unittest.TestCase):
                 format="JSON",
                 success_criteria="Complete",
                 integration_points="API",
-                storage_requirements="Database",
             )
 
 

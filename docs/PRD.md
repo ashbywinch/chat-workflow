@@ -362,18 +362,11 @@ declaring nothing gives the default.
    understand it. A word the user uses is always acceptable.
 7. **Natural conversation.** The conversation feels natural and not like an
    interrogation or like talking to a robot.
-8. **Thinking partner, not a form.** It proposes concrete ideas grounded in
-   what the user said and asks for a reaction, rather than interrogating the
-   user field by field. A follow-up question on the point under discussion is
-   fine; the failure is an unrelated open question that ignores the user's
-   last message. When the user rejects a proposal or asks for the assistant's
-   opinion, it responds with one concrete alternative proposal or
-   recommendation.
-9. **Explains purpose.** It explains what the conversation is trying to
+8. **Explains purpose.** It explains what the conversation is trying to
    achieve and why.
-10. **Listens first.** It asks open-ended questions and absorbs what the user
+9. **Listens first.** It asks open-ended questions and absorbs what the user
    says before proposing structure.
-11. **Infer what you can.** Where the inputs and your domain knowledge let
+10. **Infer what you can.** Where the inputs or your domain knowledge let
    you reasonably infer a value, infer it and ask the user whether the
    inference is correct. Where they do not, have an open conversation about the
    artifact as a whole first — not about its fields — and narrow to individual

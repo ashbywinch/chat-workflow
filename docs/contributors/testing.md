@@ -405,12 +405,9 @@ The best prompts for multi-turn conversation workflows share a few patterns:
 ### Turn budgets
 
 A run that hits the session budget is evidence of a loop or an oversized step,
-not a number to raise. Read the request counts per step — events are tagged
-with `step` and `attempt`: the step with dozens of outputs or validation
-failures is the one looping. Fix that step (usually it is being asked to
-re-emit a large object) or size the budget to a workload you can name in the
-test. Raising the cap to make a red eval green hides the loop; the next run
-spends the larger budget the same way.
+not a number to raise. Diagnose why the budget was spent with
+`skill://eval-triage` before changing a limit. Raising the cap to make a red
+eval green hides the loop; the next run spends the larger budget the same way.
 
 ### When debugging a failing eval
 

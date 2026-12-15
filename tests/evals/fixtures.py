@@ -55,7 +55,6 @@ def meeting_minutes_deliverable() -> Deliverable:
         integration_points=(
             "Meeting attendees receive the document by email, review it, and follow up on their action items."
         ),
-        storage_requirements="Shared drive, one folder per meeting series",
     )
 
 
@@ -64,6 +63,7 @@ def meeting_notes_resource() -> Resource:
         source="Note Taker",
         name="Free-text notes",
         format="A plain-text note",
+        deliverables=["Meeting Minutes"],
     )
 
 
@@ -78,7 +78,6 @@ def weekly_meal_plan_deliverable() -> Deliverable:
             "The plan shows each day with a dinner, and every ingredient in it is on the family's allowed list."
         ),
         integration_points=("The family receives the plan and reads it before shopping and cooking."),
-        storage_requirements="Kitchen wall / fridge",
     )
 
 
@@ -97,7 +96,6 @@ def weekly_menu_deliverable() -> Deliverable:
             "The kitchen team receives it to prepare the dishes; front of house "
             "receives a printed copy to answer guest questions."
         ),
-        storage_requirements="Kept in the kitchen binder and on the shared drive.",
     )
 
 

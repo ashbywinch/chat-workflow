@@ -53,13 +53,19 @@ def _outputs() -> list[Deliverable]:
             format="A document",
             success_criteria="Every decision has an owner.",
             integration_points="They receive it by email.",
-            storage_requirements="Shared drive",
         )
     ]
 
 
 def _inputs() -> list[Resource]:
-    return [Resource(source="Note Taker", name="Raw notes", format="Handwritten notes")]
+    return [
+        Resource(
+            source="Note Taker",
+            name="Raw notes",
+            format="Handwritten notes",
+            deliverables=["Meeting Minutes"],
+        )
+    ]
 
 
 def _components() -> list[ComponentSpec]:

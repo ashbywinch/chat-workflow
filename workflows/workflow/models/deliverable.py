@@ -20,14 +20,12 @@ class Deliverable(LLMValidated):
     """
 
     _validation_rules: ClassVar[list[str]] = [
-        "The quality check is one someone can apply when the thing is "
-        "produced — not an after-the-fact outcome like 'no one complains' or "
-        "'everyone is happy'. A completeness check (the required fields are "
-        "present) is valid when that is the user's standard, even for a "
-        "personal record that may be saved with only a name.",
+        "Each success criterion must be a check on the finished artifact the "
+        "deliverable describes, evaluable from that artifact and domain knowledge "
+        "alone — not an outcome observed afterwards.",
         "What happens to it next says who receives it and what they do with it, "
-        "or that it stays with the user and is not handed on. Where it is kept "
-        "says where. Neither restates what it contains.",
+        "or that it stays with the user and is not handed on. It does not "
+        "restate what it contains.",
         "If the thing's name alone is ambiguous, the explanation says what it contains.",
     ]
 
@@ -70,8 +68,9 @@ class Deliverable(LLMValidated):
     ] = Field(
         ...,
         description=(
-            "A check someone can apply when the thing is produced — not "
-            "an after-the-fact outcome and not just its format"
+            "A check on the finished artifact the deliverable describes that "
+            "someone with domain knowledge can apply from the artifact alone — "
+            "not an outcome observed afterwards and not just its format"
         ),
         min_length=1,
     )
@@ -81,14 +80,6 @@ class Deliverable(LLMValidated):
     ] = Field(
         ...,
         description="Who receives it next, and what they do with it",
-        min_length=1,
-    )
-    storage_requirements: Annotated[
-        str,
-        UserLabel(phrase="where it is kept", aliases="storage requirements"),
-    ] = Field(
-        ...,
-        description="Where it is kept",
         min_length=1,
     )
 

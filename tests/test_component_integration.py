@@ -209,7 +209,14 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
         )
 
     def _make_inputs(self) -> list[Resource]:
-        return [Resource(source="Raw notes", name="Free text", format="A plain-text note")]
+        return [
+            Resource(
+                source="Raw notes",
+                name="Free text",
+                format="A plain-text note",
+                deliverables=["Meeting Minutes"],
+            )
+        ]
 
     def _make_outputs(self) -> list[Deliverable]:
         return [
@@ -220,7 +227,6 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
                 format="A document",
                 success_criteria="Every decision is recorded.",
                 integration_points="Attendees receive it and read it.",
-                storage_requirements="The shared folder.",
             )
         ]
 

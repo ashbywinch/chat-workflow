@@ -38,6 +38,7 @@ class TestWorkflowModel(unittest.TestCase):
                     source="Customer",
                     name="Customer details",
                     format="A CRM record",
+                    deliverables=["Invoice"],
                 )
             ],
             outputs=[
@@ -48,7 +49,6 @@ class TestWorkflowModel(unittest.TestCase):
                     format="Event",
                     success_criteria="Items reserved",
                     integration_points="Inventory API",
-                    storage_requirements="None",
                 )
             ],
             components=[

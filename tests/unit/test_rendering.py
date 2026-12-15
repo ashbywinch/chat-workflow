@@ -45,7 +45,6 @@ def _deliverable() -> Deliverable:
         format="A shared document",
         success_criteria="Every decision has an owner.",
         integration_points="Attendees receive it by email.",
-        storage_requirements="Shared drive",
     )
 
 
@@ -126,6 +125,7 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
                 source="Raw notes",
                 name="Bullet points",
                 format="A handwritten list",
+                deliverables=["Meeting Minutes"],
                 dependencies=["The agenda"],
             ),
             RenderContext(),
@@ -144,7 +144,6 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
         self.assertIn("what it looks like: A shared document", text)
         self.assertIn("how you know it is good: Every decision has an owner.", text)
         self.assertIn("who gets it next: Attendees receive it by email.", text)
-        self.assertIn("where it is kept: Shared drive", text)
 
     def test_a_full_stop_is_not_doubled(self):
         deliverable = _deliverable().model_copy(
@@ -225,12 +224,14 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
                     source="Raw notes",
                     name="Bullet points",
                     format="A handwritten list",
+                    deliverables=["Meeting Minutes"],
                     dependencies=[],
                 ),
                 Resource(
                     source="Meeting organizer",
                     name="The agenda",
                     format="A shared document",
+                    deliverables=["Meeting Minutes"],
                     dependencies=[],
                 ),
             ],

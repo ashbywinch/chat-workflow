@@ -153,7 +153,6 @@ class TestJargonFreeEval(unittest.TestCase):
                 format="One-page plan",
                 success_criteria="Each day names a meal.",
                 integration_points="The family reads it.",
-                storage_requirements="On the fridge",
             )
         ]
         result = run_multi_turn_eval(
