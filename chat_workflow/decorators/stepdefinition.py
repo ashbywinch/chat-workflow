@@ -13,7 +13,6 @@ from ..config import Config
 from ..confirmation import ConfirmationContext
 from ..conversation import Conversation, conversation_from
 from ..exceptions import WorkflowStepFailedError
-from ..failurereason import FailureReason
 from ..file_artifact import FileArtifact, FileOutput
 from ..models import Success, TurnResult
 from ..streamingdebug import StreamingDebug
@@ -176,7 +175,6 @@ class StepDefinition:
             deps=call.deps,
             output_validator=file_step.validator if file_step else None,
             question_validator=getattr(session.config, "question_validator", None),
-            failure_validator=FailureReason.validate_output,
             budget=budget,
             file_mode=(self.file_output is not None and self.file_output.transport != "structured"),
         )
@@ -193,7 +191,6 @@ class StepDefinition:
                 initial_messages=None,
                 on_continue=self._on_continue,
                 on_success=self._on_success,
-                on_failure=self._on_failure,
                 debug=call.debug,
                 model=session.config.model,
                 provider=session.config.provider,
@@ -231,10 +228,6 @@ class StepDefinition:
     @staticmethod
     def _on_success(response: Success[Any]) -> TurnResult[Any]:
         return TurnResult[Any].success(response.result)
-
-    @staticmethod
-    def _on_failure(response: Any) -> WorkflowStepFailedError:
-        return WorkflowStepFailedError(response.message)
 
     def _attach_result_validator(self, workflow: WorkflowStep) -> None:
         """Attach the deterministic result check the step declares."""

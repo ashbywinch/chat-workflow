@@ -21,7 +21,7 @@ from pydantic_ai.messages import (
 from ..models import FrameworkMessage, ProposalMessage
 from .answerenvelope import AnswerEnvelope, is_output_part
 from .parttext import part_text
-from .prompts import CORRECTION_PROMPTS
+from .prompts import FRAMEWORK_PROMPTS
 from .transcriptentry import TranscriptEntry
 from .transcriptview import TranscriptView
 
@@ -78,7 +78,7 @@ def _has_correction_prompt(message: ModelRequest) -> bool:
             and is_output_part(part)
             and getattr(part, "outcome", "success") == "retried"
         )
-        or (isinstance(part, UserPromptPart) and part_text(part.content).strip() in CORRECTION_PROMPTS)
+        or (isinstance(part, UserPromptPart) and part_text(part.content).strip() in FRAMEWORK_PROMPTS)
         for part in message.parts
     )
 
@@ -141,7 +141,7 @@ def _response_entries(message: ModelResponse, *, is_answer: bool) -> Iterable[Tr
                 envelope = AnswerEnvelope.from_tool_call(part)
                 spoken = envelope.spoken if envelope is not None else None
                 # A continue answer is the assistant's question and is shown;
-                # a success/failure answer is the structured result and is not.
+                # a success answer is the structured result and is not.
                 kind = "output" if envelope is not None and envelope.is_final else "assistant"
                 yield TranscriptEntry(kind=kind, text=spoken or part.args_as_json_str())
             else:

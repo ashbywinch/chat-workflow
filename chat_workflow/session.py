@@ -165,9 +165,9 @@ class Session:
         """Run a workflow step to completion.
 
         Sends the first user input, then loops over user prompts until the
-        workflow signals completion (success or failure). A chat-off workflow
-        has no user to ask: its request shape is success/failure only, so it
-        produces the result from its inputs within the turn budget.
+        workflow signals completion with success. A chat-off workflow has no
+        user to ask: its request shape is success only, so it produces the
+        result from its inputs within the turn budget.
         """
         result: TurnResult[TResult] | None = None
         # A direct Session.run gets the session guard; a wrapped session was

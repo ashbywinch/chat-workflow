@@ -123,7 +123,7 @@ def generate_criteria(
     - Start broad, then ask specific follow-ups.
     - Base output only on information explicitly provided by the user.
     - If the user is vague, ask clarifying questions.
-    - If the user is uncooperative or refuses to provide useful information, use action="failure".
+    - If the user refuses to provide useful information, keep asking for one concrete factor; never invent a value.
 
     """
     pass
@@ -266,7 +266,7 @@ Normalized weights (sum to 1.0):
 The workflow handles several error cases:
 
 - **Turn limit exceeded**: Conversation reaches the session turn budget without success
-- **Conversation failed**: User is uncooperative or LLM returns `intent=AgentIntent.FAILURE`
+- **Turn budget exhausted**: The session reaches its turn budget before the result is complete
 - **Validation error**: Generated criteria don't satisfy business rules
 - **Configuration error**: Missing API key or invalid provider settings
 
@@ -277,7 +277,7 @@ All errors are caught and presented with user-friendly messages via the CLI.
 Every conversation is automatically logged to `logs/` with:
 - Full message history
 - Final criteria (if successful)
-- Success/failure judgement
+- Success judgement
 - User feedback (optional)
 - Model used and turn count
 

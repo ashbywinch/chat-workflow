@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__all__ = ["CORRECTION_PROMPTS", "FRAMEWORK_PROMPTS", "INTERNAL_PROMPTS", "USER_KINDS"]
+__all__ = ["FRAMEWORK_PROMPTS", "USER_KINDS"]
 
 # Entry kinds. ``output`` is the final structured response (the request's
 # schema made it, the caller validated it); ``structured-result`` is the typed
@@ -19,17 +19,3 @@ FRAMEWORK_PROMPTS = frozenset(
     }
 )
 
-
-# The prompts the framework injects after a turn it corrects: a failure that
-# gets one more turn. The corrected turn was never delivered to the user, so
-# the user view drops it.
-CORRECTION_PROMPTS = frozenset(
-    {
-        "You returned failure. Continue with what you were given: propose the "
-        "result, or ask the one question you still need. Failure is only for a "
-        "user who refuses to engage or input that cannot be interpreted.",
-    }
-)
-
-
-INTERNAL_PROMPTS = FRAMEWORK_PROMPTS | CORRECTION_PROMPTS

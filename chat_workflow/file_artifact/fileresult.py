@@ -7,7 +7,6 @@ from typing import Any
 from pydantic_ai.exceptions import ModelRetry
 from pydantic_ai.messages import BinaryImage
 
-from ..models import AgentIntent
 from .fileartifact import FileArtifact
 from .fileoutput import FileOutput
 
@@ -27,14 +26,14 @@ class FileResult:
     def validate(self, output: Any) -> Any:
         """Validate the file this output produced, for any transport.
 
-        A structured failure carries no file and passes through. The retry the
-        rejection asks for is a model request, so the session budget bounds it.
+        A structured answer writes its content; a rejection is a model request,
+        so the session budget bounds retries.
         """
         if isinstance(output, BinaryImage):
             self._build(output.data)
         elif isinstance(output, str):
             self._build(output)
-        elif output.intent != AgentIntent.FAILURE:
+        else:
             content = output.result.content if output.result is not None else ""
             self._build(content)
         return output

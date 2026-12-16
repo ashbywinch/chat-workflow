@@ -55,8 +55,8 @@ class QuestionCount:
     """Count the asks in a continue and retry when there is more than one.
 
     It is an output validator on :class:`Continue`: only a continue is checked;
-    a success or failure has no question. The classifier is a separate model
-    call, so it never writes or rewrites the turn.
+    a success has no question. The classifier is a separate model call, so it
+    never writes or rewrites the turn.
 
     A classifier failure fails open. The main model's turn is otherwise valid,
     and a classifier outage must not end the user's conversation.

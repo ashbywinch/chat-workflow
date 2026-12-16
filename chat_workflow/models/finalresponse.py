@@ -2,13 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Annotated
-
-from pydantic import Field
-
-from .failure import Failure
 from .success import Success
 
 __all__ = ["FinalResponse"]
 
-type FinalResponse[TResult] = Annotated[Success[TResult] | Failure, Field(discriminator="intent")]
+type FinalResponse[TResult] = Success[TResult]

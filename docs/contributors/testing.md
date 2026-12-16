@@ -59,7 +59,7 @@ def test_multi_turn_conversation(self, mock_call_llm):
     orchestrator = WorkflowStep(
         prompt="Test", response_model=AgentResponse[EvaluationCriteria],
         max_turns=5, initial_messages=None,
-        on_continue=..., on_success=..., on_failure=...,
+        on_continue=..., on_success=...,
     )
     responses = [
         AgentResponse(intent=AgentIntent.CONTINUE, message="Question 1"),
@@ -106,7 +106,6 @@ class TestProcessDefinitionEval(unittest.TestCase):
                 initial_messages=[{"role": "user", "content": "Customer places an order..."}],
                 on_continue=lambda action: TurnResult[...].continuing(action.message or ""),
                 on_success=lambda action: TurnResult[...].success(action.result),
-                on_failure=lambda action: WorkflowStepFailedError(action.message or ""),
             )
         )
         result = orchestrator.process_turn("Please analyze...")
@@ -252,7 +251,7 @@ framework default and lower it only when the transcript shows the eval does
 not need the room. A budget that cuts a healthy conversation short turns a
 prompt defect into a turn-limit failure, and a budget that is too generous only
 costs time when the workflow is already looping. Do not use the budget to force
-a step to finish; the ending is the step's success or failure.
+a step to finish; the ending is the step's success.
 
 ### Front-loaded user personas
 

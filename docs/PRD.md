@@ -384,11 +384,11 @@ methods that need them, not in the shared rule module.
 
 ## Library requirements
 
-### L1 — Valid typed output or explicit failure
+### L1 — Valid typed output or a named exception
 
-A flow produces a valid Pydantic value or fails with a named exception. It never
-returns a half-filled object. Missing or contradictory information ends in a
-failure the caller can handle.
+A flow produces a valid Pydantic value or raises a named exception. It never
+returns a half-filled object. Missing or contradictory information ends in an
+exception the caller can handle.
 
 ### L2 — Composition in ordinary Python
 

@@ -17,13 +17,11 @@ from .conversation import Conversation
 from .exceptions import (
     InvalidResponseError,
     MaxRetriesExceededError,
-    WorkflowStepFailedError,
 )
 from .file_artifact import FileOutput, FileResult
 from .models import (
     AgentIntent,
     Continue,
-    Failure,
     FrameworkMessage,
     No,
     Success,
@@ -69,7 +67,7 @@ class WorkflowStep(Generic[TResult]):
 
     Takes a :class:`WorkflowStepConfig`, then :meth:`process_turn` steps
     through the conversation loop. The LLM returns an :class:`AgentResponse`
-    whose ``intent`` determines what happens next (continue / success / failure).
+    whose ``intent`` determines what happens next (continue / success).
 
     The conversation — and so the transcript — belongs to a
     :class:`~chat_workflow.conversation.Conversation`; this class owns the turn
@@ -109,7 +107,6 @@ class WorkflowStep(Generic[TResult]):
         self.response_model: Any = config.response_model
         self.on_continue: Callable[[Continue], TurnResult[TResult]] = config.on_continue
         self.on_success: Callable[[Success[TResult]], TurnResult[TResult]] = config.on_success
-        self.on_failure: Callable[[Failure], WorkflowStepFailedError] = config.on_failure
         self.debug: StreamingDebug | None = config.debug
         self.usage: RunUsage = RunUsage()
         self._conversation: Conversation = config.conversation or Conversation(
@@ -190,14 +187,6 @@ class WorkflowStep(Generic[TResult]):
         except Exception as exc:
             return str(exc)
 
-    def _failure_error(self, response: Failure) -> WorkflowStepFailedError:
-        """The failure; the transcript lives in the run record, not the error text."""
-        error = self.on_failure(response)
-        error.messages = list(self.messages)
-        if self.debug:
-            self.debug.on_error(error)
-        return error
-
     def process_turn(self, user_input: str | None = None) -> TurnResult[TResult]:
         """Take the next turn, with the corrections that turn needs.
 
@@ -206,7 +195,7 @@ class WorkflowStep(Generic[TResult]):
         session's shared budget. The budget is what ends a model that will not
         stop asking; no branch can add a turn past it or pass it to a callee.
         A session with ``max_turns=None`` has no such budget: it ends only on
-        success or failure, and never receives a forced final turn.
+        success, and never receives a forced final turn.
         """
         if self.file_output is not None:
             return self._process_file_turn(user_input)
@@ -260,9 +249,6 @@ class WorkflowStep(Generic[TResult]):
                     user_input = None
                     continue
                 return self.on_success(response)
-            if response.intent == AgentIntent.FAILURE:
-                raise self._failure_error(response)
-
             raise InvalidResponseError(f"Invalid intent received: {response.intent}")
 
     def _process_file_turn(self, user_input: str | None) -> TurnResult[TResult]:
@@ -274,9 +260,7 @@ class WorkflowStep(Generic[TResult]):
         """
         assert self.file_result is not None
         while True:
-            response = self._call_llm(user_input, final_turn=self.budget.at_last_turn)
-            if isinstance(response, Failure):
-                raise self._failure_error(response)
+            self._call_llm(user_input, final_turn=self.budget.at_last_turn)
             artifact = self.file_result.artifact
             if artifact is None:
                 raise InvalidResponseError("The file answer was not validated.")

@@ -54,11 +54,10 @@ layering change updates the test in the same commit.
 | `Session` | `chat_workflow/session.py` | One conversation: IO, its own PydanticAI transcript, config, its turn budget, optional parent/children, `active`; `run(step)` runs a step under the budget and active flag; `spawn` creates a clean child that shares the budget |
 | `SessionLog` | `chat_workflow/session_log/` | The run's record: the message list, the `StepCall` tree (every atomic and composite call with its inputs, output and children), the message slice each atomic call owns, and the detached conversations made beside it. The depth-0 call's output is `final_result` |
 | `DetachedConversation` | `chat_workflow/session_log/detachedconversation.py` | A conversation made beside a session's transcript — the rule judge: its own message list, result, error and duration; audit-only, never replayed into the session's turns |
-| `FailureReason` | `chat_workflow/failurereason.py` | The judged rule for a failure response's message; an unpersuasive reason is a retry |
 | `WorkflowStep` | `chat_workflow/workflow_step.py` | One turn loop over a `Conversation`: intent, the session turn budget, the last-turn shape |
 | `Conversation` | `chat_workflow/conversation/` | The one model call: transcript, answer tool, transport/unusable/output budgets |
 | `CompositeWorkflowStep` | `chat_workflow/decorators/` | Calls atomic and composite children with the same `Session` |
-| `AgentResponse` / `AgentIntent` | `chat_workflow/models/` | A discriminated union: continue, success + value, or failure; the answer is a tool call |
+| `AgentResponse` / `AgentIntent` | `chat_workflow/models/` | A discriminated union of continue and success + value; the answer is a tool call |
 | `LLMValidated` | `chat_workflow/mixins/llmvalidated.py` | Runs `Validation(...)` rules through the model |
 | `BlobSyncMixin` | `chat_workflow/mixins/blobsyncmixin.py` | Materialises annotated fields to files after success |
 | `Component` | `workflows/workflow/component.py` | The generated component: a class with a Pydantic model and workflow steps |
@@ -92,18 +91,17 @@ Eight rules shape a conversation, independent of any one step's prompt:
 
 - **A success carries the result, not a message.** `Success` has no `message`
   field: the object is the answer. A success cannot ask a question because
-  there is no prose to ask with; a question belongs to `Continue`, and a
-  failure carries its reason.
-- **Each intent is its own output tool.** `Continue`, `Success` and `Failure`
-  are registered as separate output tools, so a success has no `message` field
-  to fill and a continue has no `result` field. The schema enforces the shape;
-  a validator is not needed to reject a mixed one.
+  there is no prose to ask with; a question belongs to `Continue`.
+- **Each intent is its own output tool.** `Continue` and `Success` are
+  registered as separate output tools, so a success has no `message` field to
+  fill and a continue has no `result` field. The schema enforces the shape; a
+  validator is not needed to reject a mixed one.
 - **The turn bound belongs to the session.** One budget is shared by every
   step in the session tree; entering a step does not reset it. The framework
   default is a runaway guard, not a task allotment, and a step cannot shorten
   it. The caller that hosts the session may replace it with a `TurnBudget`, or
-  with `None` for no bound: then the conversation ends only on success or
-  failure, with no last turn and no forced final shape.
+  with `None` for no bound: then the conversation ends only on success, with
+  no last turn and no forced final shape.
 - **Changed drafts are shown again; unchanged drafts finish.** A confirmation
   returns the draft it was given or a corrected one. The framework shows a
   changed draft through the same proposal turn and asks once more; an
@@ -133,9 +131,9 @@ Eight rules shape a conversation, independent of any one step's prompt:
   back as a correction turn — fix it from the conversation, or ask for what is
   missing — and the conversation continues until the session's budget is
   exhausted. The default is off: a step that did not opt in ends on the
-  rejection. On the last turn the run fails rather than asking a question it
-  cannot get answered; a session with no bound has no last turn and ends on
-  success or failure.
+  rejection. On the last turn the rejection is raised rather than asking a
+  question it cannot get answered; a session with no bound has no last turn and
+  ends on success.
 
 A question the schema already fixes (the three interaction preferences) is
 asked by the framework, not left to the model: the answer is a parameter to
@@ -179,15 +177,15 @@ user simulation are all conversations. Nothing else imports a provider SDK.
   switch alone is not enough for a dynamic gateway model id: PydanticAI has no
   profile for it, so no effort is sent and the provider returns no reasoning.
 
-- The answer travels as three forced output tools — `continue`, `success`,
-  `failure` — registered with `ToolOutput(..., strict=True)`. `response_format`
-  is not used: the endpoints behind this model accept it and ignore it; a
-  tool's schema is enforced on the same route. Each shape is its own model, so
-  a success has no message field and a continue has no result field; Pydantic
+- The answer travels as two forced output tools — `continue` and `success` —
+  registered with `ToolOutput(..., strict=True)`. `response_format` is not
+  used: the endpoints behind this model accept it and ignore it; a tool's
+  schema is enforced on the same route. Each shape is its own model, so a
+  success has no message field and a continue has no result field; Pydantic
   validates the chosen shape, and no prompt sentence describes it.
 - A caller that needs one structured answer reads it with
-  `Conversation.ask()`: the success result, or `InvalidResponseError` carrying
-  the failure's reason. The rule judge, the eval judge and the confirmation
+  `Conversation.ask()`: the success result, or `InvalidResponseError` when the
+  turn did not return one. The rule judge, the eval judge and the confirmation
   channel use it; they never unwrap a turn by hand.
 - The transcript is PydanticAI's message list — thinking, tool calls, tool
   returns, retry prompts and the final answer. `transcript.render` projects it
@@ -205,8 +203,8 @@ user simulation are all conversations. Nothing else imports a provider SDK.
   rejected answer is a visible retry carrying the validator's own complaint; a
   tool failure is a tool result the model adapts to. The session budget bounds
   every model request.
-- The session's last allowed turn offers `FinalResponse` (success or failure,
-  no continue), so a run that has used its budget cannot ask another question.
+- The session's last allowed turn offers `FinalResponse` (success only, no
+  continue), so a run that has used its budget cannot ask another question.
 
 ### File steps
 
@@ -229,8 +227,8 @@ The prompt states the path.
 
 Validation is the object path's: the artifact's content is checked by
 `validate_content` (deterministic) and by the same `_validation_rules` judge
-(`_judge_payload` includes the content). The step's `result_validator`, the one
-failure turn, and the transcript are shared with the object turn loop. A
+(`_judge_payload` includes the content). The step's `result_validator`, the
+rejection turn, and the transcript are shared with the object turn loop. A
 rejected file is retried as a session turn; the session budget, not a separate
 retry count, is the bound.
 
@@ -272,8 +270,8 @@ The prompt and history belong to the step:
   defaulting to `DEFAULT_RULES`, each a `ConversationCriterion`). It is rendered as `## Conversation checklist`
   and is the list the judge applies. It states the standard, not instructions:
   what the agent should do is the docstring and `WorkflowStepConfig`.
-- `AgentResponse` is the discriminated union of the three turn shapes; each is
-  registered as its own output tool (`continue`, `success`, `failure`), so the
+- `AgentResponse` is the discriminated union of the two turn shapes; each is
+  registered as its own output tool (`continue`, `success`), so the
   schema — not a prompt sentence — owns the protocol. No authored prompt says
   "return JSON", "put the text in message", or "never reply with plain text".
   A structurally rejected answer is retried with the validator's own complaint; a

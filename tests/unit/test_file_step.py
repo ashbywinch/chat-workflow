@@ -20,7 +20,7 @@ from chat_workflow import (
     TextFileArtifact,
     atomic_workflow_step,
 )
-from chat_workflow.exceptions import TurnLimitExceededError, WorkflowStepFailedError
+from chat_workflow.exceptions import TurnLimitExceededError
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import TranscriptView, render
 from chat_workflow.turn_budget import TurnBudget
@@ -211,17 +211,6 @@ class TestFileStep(unittest.TestCase):
             self.assertEqual(result.text, "# A report about the weather.\n")
             record = render(session.state.messages, view=TranscriptView.AUDIT)
             self.assertIn("The report must mention 'the weather'", record)
-
-    def test_a_file_step_failure_is_final(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "report.md"
-            session = _session([{"intent": "failure", "message": "I cannot write it."}])
-
-            with self.assertRaises(WorkflowStepFailedError):
-                write_structured_report(topic="the weather", session=session, output_path=path)
-
-            record = render(session.state.messages, view=TranscriptView.AUDIT)
-            self.assertIn("I cannot write it.", record)
 
     def test_a_tool_file_is_the_file_on_disk_not_the_final_message(self):
         with tempfile.TemporaryDirectory() as tmp:

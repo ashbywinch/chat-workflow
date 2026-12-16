@@ -11,7 +11,6 @@ from pydantic_ai.usage import RunUsage
 from chat_workflow import (
     AgentIntent,
     Continue,
-    Failure,
     InvalidResponseError,
     ModelTurn,
     Session,
@@ -20,7 +19,6 @@ from chat_workflow import (
     TurnLimitExceededError,
     TurnResult,
     WorkflowStep,
-    WorkflowStepFailedError,
 )
 from chat_workflow.session import UserIO
 from tests.conftest import (
@@ -147,31 +145,6 @@ class TestWorkflowStep(unittest.TestCase):
         self.assertEqual(result.message, "What's your budget range?")
         self.assertIsNone(result.result)
         self.assertEqual(orchestrator.turn_count, 1)
-
-    def test_process_turn_failure_raises_exception(self):
-        """A failure is final: the step does not get a repair turn."""
-        action = Failure(
-            intent=AgentIntent.FAILURE,
-            message="I don't have enough information to help",
-        )
-        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
-
-        with self.assertRaises(WorkflowStepFailedError) as context:
-            orchestrator.process_turn("Something vague")
-
-        self.assertIn("I don't have enough information to help", str(context.exception))
-        self.assertEqual(orchestrator.turn_count, 1)
-
-    def test_process_turn_failure_keeps_the_transcript_out_of_the_message(self):
-        """The transcript is in the run record, not repeated in the error text."""
-        action = Failure(intent=AgentIntent.FAILURE, message="I don't have enough information")
-        orchestrator = WorkflowStep(config=make_workflow_step_config(conversation=_ScriptedConversation([action])))
-
-        with self.assertRaises(WorkflowStepFailedError) as context:
-            orchestrator.process_turn("Something vague")
-
-        self.assertNotIn("CONVERSATION TRANSCRIPT", str(context.exception))
-        self.assertEqual(context.exception.messages, orchestrator.messages)
 
     def test_process_turn_empty_input(self):
         action = Continue(intent=AgentIntent.CONTINUE, message="First question")

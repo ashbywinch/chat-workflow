@@ -735,9 +735,8 @@ class ComponentSourceCode(TextFileArtifact):
         "example is data, not a constraint. A rule that rejects a valid, "
         "different value (an empty action-items list, another room) is wrong.",
         "A generated step returns the result from what the user gave. A "
-        "_validation_rules entry judges quality; it is never a reason to return "
-        "failure when the user has nothing more to add. Return failure only "
-        "when the user refuses to engage or the input cannot be interpreted.",
+        "_validation_rules entry judges quality; it is never a reason to refuse "
+        "a result when the user has nothing more to add.",
         "REJECT if the model mixes the artifact with cross-cutting concerns "
         "that are not part of it — for example notification, scheduling, "
         "storage, tenancy, audit, or delivery state — or with an unrelated "
@@ -1359,8 +1358,6 @@ class ComponentSourceCode(TextFileArtifact):
         discussion. A list of anonymous objects with no fields cannot be filled
         by the conversation and is invalid. Import only packages available in
         this environment; do not invent third-party imports. A code-style or
-        validation error is not a reason to return failure: return the
-        corrected module. Return failure only when the design itself cannot
-        produce a module at all.
+        validation error is not a reason to stop: return the corrected module.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

@@ -192,7 +192,10 @@ class TestBuildPrompt(unittest.TestCase):
             chat=True,
         )
 
-        self.assertIn("Return success as soon as the result has everything it needs to pass the checks", prompt)
+        self.assertIn(
+            "Return success, as soon as the conversation has produced everything it needs to pass ALL checks",
+            prompt,
+        )
 
     def test_a_rejected_result_has_no_standing_policy(self):
         prompt = _build_prompt(

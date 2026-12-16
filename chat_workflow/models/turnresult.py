@@ -23,8 +23,3 @@ class TurnResult[TResult](BaseModel):
     def success(cls, result: TResult) -> TurnResult[TResult]:
         """The workflow completed with a valid result; there is no message."""
         return cls(result=result, is_complete=True)
-
-    @classmethod
-    def failure(cls, message: str) -> TurnResult[TResult]:
-        """The workflow failed with an error message."""
-        return cls(result=None, message=message, is_complete=True)

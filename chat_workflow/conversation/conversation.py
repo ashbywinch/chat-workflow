@@ -43,7 +43,7 @@ from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import RunUsage, UsageLimits
 
 from ..exceptions import InvalidResponseError, MaxRetriesExceededError
-from ..models import Continue, Failure, FrameworkMessage, Success
+from ..models import Continue, FrameworkMessage, Success
 from ..providercatalog import ProviderCatalog, ProviderType
 from ..session_log import DetachedConversation, SessionLog
 from ..turn_budget import TurnBudget
@@ -120,7 +120,6 @@ class Conversation(Generic[T]):
         file_mode: bool = False,
         output_validator: Callable[..., Any] | None = None,
         question_validator: Any = None,
-        failure_validator: Callable[..., Any] | None = None,
         budget: TurnBudget | None = None,
         detached_label: str | None = None,
         log: SessionLog | None = None,
@@ -172,7 +171,6 @@ class Conversation(Generic[T]):
         self._file_mode: bool = file_mode
         self._output_validator: Callable[..., Any] | None = output_validator
         self._question_validator: Any = question_validator  # lucidlint: ignore duplicate-block distinct fields
-        self._failure_validator: Callable[..., Any] | None = failure_validator
         self._budget: TurnBudget | None = budget
         # The injection seam for tests: a FunctionModel scripts a whole turn
         # without a network or a provider SDK. Production builds the real one
@@ -245,8 +243,8 @@ class Conversation(Generic[T]):
         self._provider_log = ProviderLog.attach(self._model)
         one_turn = final_turn or chat_off
         result_type = (self._final_output_type or self._output_type) if one_turn else self._output_type
-        # A workflow step's answer is an output tool. The three turn shapes are
-        # three tools, so Pydantic validates each shape and a success has no
+        # A workflow step's answer is an output tool. The two turn shapes are
+        # two tools, so Pydantic validates each shape and a success has no
         # message field to fill. A plain-text model call (an eval's user
         # simulation) is not a structured answer and must not be forced through
         # a tool schema. A file step returns the file itself: text or a binary
@@ -258,13 +256,11 @@ class Conversation(Generic[T]):
         elif one_turn:
             output_spec = [
                 ToolOutput(Success[result_type], name="success", strict=True),
-                ToolOutput(Failure, name="failure", strict=True),
             ]
         else:
             output_spec = [
                 ToolOutput(Continue, name="continue", strict=True),
                 ToolOutput(Success[result_type], name="success", strict=True),
-                ToolOutput(Failure, name="failure", strict=True),
             ]
         agent: Agent[Any, T] = Agent(
             self._model,
@@ -274,8 +270,7 @@ class Conversation(Generic[T]):
             + (
                 "\n\n## Final turn\n"
                 "No further turn will be offered. Use the success tool with the "
-                "complete result, or the failure tool with the reason it cannot "
-                "be produced."
+                "complete result."
                 if final_turn and not self._file_mode
                 else ""
             ),
@@ -285,8 +280,6 @@ class Conversation(Generic[T]):
         )
         if self._question_validator is not None:
             agent.output_validator(self._question_validator.validate)
-        if self._failure_validator is not None:
-            agent.output_validator(self._failure_validator)
         if self._output_validator is not None:
             agent.output_validator(self._output_validator)
         try:
@@ -325,8 +318,6 @@ class Conversation(Generic[T]):
         output = turn.output
         if isinstance(output, Success):
             return output.result
-        if isinstance(output, Failure):
-            raise InvalidResponseError(output.message)
         raise InvalidResponseError("A one-turn call continued instead of returning a result.")
 
     def _record_failed_run(self) -> None:
@@ -351,8 +342,8 @@ class Conversation(Generic[T]):
             self._detached.duration_s = time.monotonic() - self._detached_started
         if isinstance(output, Success):
             self._detached.result = output.result
-        elif isinstance(output, Failure):
-            self._detached.error = error or output.message or "the conversation failed"
+        elif error is not None:
+            self._detached.error = error
 
     def _run_with_transport_retries(
         self, agent: Agent[Any, T], prompt: str | None, *, final_turn: bool = False

@@ -4,9 +4,8 @@ from typing import Any, ClassVar, Generic, TypeVar
 
 from .confirmation import ConfirmationContext
 from .conversation import Conversation
-from .exceptions import WorkflowStepFailedError
 from .file_artifact import FileOutput, FileResult
-from .models import Continue, Failure, Success, TurnResult
+from .models import Continue, Success, TurnResult
 from .providercatalog import ProviderType
 from .streamingdebug import StreamingDebug
 from .turn_budget import TurnBudget
@@ -73,15 +72,14 @@ class WorkflowStepConfig(Generic[TResult]):
         "Write like a warm, friendly, conversational professional, not like an "
         "interrogation or talking to a robot.\n\n"
         "Continue only while you still need something from the user.\n\n"
-        "Return success as soon as the result has everything it needs to pass "
-        "the checks.\n\n"
+        "Return success, as soon as the conversation has produced everything "
+        "it needs to pass ALL checks.\n\n"
         "If the user's last message asks a question or makes a request, answer "
         "it — or acknowledge it in one sentence when it is outside this step — "
         "in a continue turn first. Return success on the turn after that, even "
         "if the result was already ready.\n\n"
         "If the framework rejects the result, or the user says no with a "
-        "reason, correct it; that is not a failure. Return failure only if the "
-        "result cannot be produced at all. Never invent a value."
+        "reason, correct it. Never invent a value."
     )
     # The prompt for a chat-off step: there is no user to talk to.
     NO_USER_PROMPT: ClassVar[str] = (
@@ -95,15 +93,14 @@ class WorkflowStepConfig(Generic[TResult]):
     # The local conversation bound when a WorkflowStep is constructed
     # directly, as unit tests do. In the normal path the session owns one
     # budget shared by every step. ``None`` is no bound: the step ends on
-    # success or failure, never because a count ran out, so there is no final
-    # turn to force.
+    # success, never because a count ran out, so there is no final turn to
+    # force.
     max_turns: int | None
     # Each turn's outcome reaches the handler that asked for it, so a handler
     # reads the fields that shape actually has: a continue has a message and
     # no result, a success the reverse.
     on_continue: Callable[[Continue], TurnResult[TResult]]
     on_success: Callable[[Success[TResult]], TurnResult[TResult]]
-    on_failure: Callable[[Failure], WorkflowStepFailedError]
     # The call frame: the step's name, and the user-facing parameters it was
     # called with. The transcript records these so a multi-step run can be read
     # as calls going in and out, not as one undifferentiated conversation.

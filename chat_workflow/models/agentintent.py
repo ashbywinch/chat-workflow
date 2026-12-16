@@ -12,4 +12,3 @@ class AgentIntent(StrEnum):
 
     CONTINUE = "continue"
     SUCCESS = "success"
-    FAILURE = "failure"

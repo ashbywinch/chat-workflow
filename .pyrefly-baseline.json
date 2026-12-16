@@ -1,15 +1,15 @@
 {
  "errors": [
   {
-   "line": 269,
+   "line": 265,
    "column": 32,
-   "stop_line": 285,
+   "stop_line": 280,
    "stop_column": 10,
    "path": "chat_workflow/conversation/conversation.py",
    "code": -2,
    "name": "bad-assignment",
-   "description": "`Agent[object, Continue | Failure | Success[Unknown]]` is not assignable to `Agent[Any, T]`",
-   "concise_description": "`Agent[object, Continue | Failure | Success[Unknown]]` is not assignable to `Agent[Any, T]`",
+   "description": "`Agent[object, Continue | Success[Unknown]]` is not assignable to `Agent[Any, T]`",
+   "concise_description": "`Agent[object, Continue | Success[Unknown]]` is not assignable to `Agent[Any, T]`",
    "severity": "error"
   },
   {
@@ -78,30 +78,6 @@
    "stop_line": 28,
    "stop_column": 15,
    "path": "tests/evals/test_debug_streaming.py",
-   "code": -2,
-   "name": "missing-override-decorator",
-   "description": "Class member `MockIO.prompt` overrides a member in a parent class but is missing an `@override` decorator",
-   "concise_description": "Class member `MockIO.prompt` overrides a member in a parent class but is missing an `@override` decorator",
-   "severity": "error"
-  },
-  {
-   "line": 42,
-   "column": 9,
-   "stop_line": 42,
-   "stop_column": 16,
-   "path": "tests/evals/test_real_api.py",
-   "code": -2,
-   "name": "missing-override-decorator",
-   "description": "Class member `MockIO.display` overrides a member in a parent class but is missing an `@override` decorator",
-   "concise_description": "Class member `MockIO.display` overrides a member in a parent class but is missing an `@override` decorator",
-   "severity": "error"
-  },
-  {
-   "line": 45,
-   "column": 9,
-   "stop_line": 45,
-   "stop_column": 15,
-   "path": "tests/evals/test_real_api.py",
    "code": -2,
    "name": "missing-override-decorator",
    "description": "Class member `MockIO.prompt` overrides a member in a parent class but is missing an `@override` decorator",

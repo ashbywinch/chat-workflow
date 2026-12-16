@@ -13,7 +13,7 @@ __all__ = ["AnswerEnvelope"]
 
 # The output tools a step's conversation uses. A part may also carry
 # ``tool_kind="output"``; older message histories predate that marker.
-OUTPUT_TOOL_NAMES = frozenset({"continue", "success", "failure"})
+OUTPUT_TOOL_NAMES = frozenset({"continue", "success"})
 
 
 def is_output_part(part: Any) -> bool:
@@ -42,7 +42,7 @@ class AnswerEnvelope(NamedTuple):
         if not isinstance(body, dict):
             return None
         intent = body.get("intent")
-        if intent is None and part.tool_name in ("continue", "success", "failure"):
+        if intent is None and part.tool_name in ("continue", "success"):
             intent = part.tool_name
         return cls(
             intent=intent,
@@ -61,8 +61,8 @@ class AnswerEnvelope(NamedTuple):
 
     @property
     def is_final(self) -> bool:
-        """Whether the answer ends the step: a success or a failure."""
-        return self.intent in ("success", "failure")
+        """Whether the answer ends the step: a success."""
+        return self.intent == "success"
 
     @property
     def question_text(self) -> str | None:
@@ -71,7 +71,7 @@ class AnswerEnvelope(NamedTuple):
 
     @classmethod
     def is_raw_final(cls, text: str) -> bool:
-        """Whether the text is the raw JSON of a success/failure answer.
+        """Whether the text is the raw JSON of a success answer.
 
         A provider sometimes returns the envelope as an escaped string inside
         ``response``, so both the plain and the escaped key forms count.
@@ -84,9 +84,7 @@ class AnswerEnvelope(NamedTuple):
             marker in stripped
             for marker in (
                 '"success"',
-                '"failure"',
                 '\\"success\\"',
-                '\\"failure\\"',
             )
         )
         return has_intent and has_outcome

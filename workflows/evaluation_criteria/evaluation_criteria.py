@@ -85,11 +85,8 @@ class EvaluationCriteria(BaseModel):
           they gave; do not ask another question.
         - If the user is vague, ask clarifying questions. If they answer a
           question with a vague non-answer, ask once more; if they still name no
-          factor, use the failure tool rather than inventing one from the
-          context. Use failure only when no factor was named at all or the
-          user refuses to engage — a thin answer is not a failure.
-        - If the user is uncooperative or refuses to provide useful information,
-          use the failure tool.
+          factor, ask for one concrete factor rather than inventing one from the
+          context. Never invent a value the user did not give.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 

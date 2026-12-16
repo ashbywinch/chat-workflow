@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 import unittest
+from typing import override
 
 from chat_workflow import (
     AgentIntent,
+    InvalidResponseError,
     Session,
     SessionLog,
     TurnLimitExceededError,
     TurnResult,
     WorkflowStep,
     WorkflowStepConfig,
-    WorkflowStepFailedError,
 )
 from chat_workflow.session import UserIO
 from chat_workflow.turn_budget import TurnBudget
@@ -26,12 +27,8 @@ def _continuing(action) -> TurnResult:
 
 def _success(action) -> TurnResult:
     if action.result is None:
-        raise WorkflowStepFailedError("SUCCESS intent returned no result")
+        raise InvalidResponseError("SUCCESS intent returned no result")
     return TurnResult[EvaluationCriteria].success(action.result)
-
-
-def _failure(action) -> WorkflowStepFailedError:
-    return WorkflowStepFailedError(action.message or "No reason given")
 
 
 class MockIO(UserIO):
@@ -39,9 +36,11 @@ class MockIO(UserIO):
         self.responses = list(responses)
         self.outputs = []
 
+    @override
     def display(self, message: str) -> None:
         self.outputs.append(message)
 
+    @override
     def prompt(self, label: str) -> str:
         if self.responses:
             return self.responses.pop(0)
@@ -57,9 +56,8 @@ class TestRealAPI(unittest.TestCase):
                     "You are a helpful assistant that creates evaluation criteria. "
                     "When you use the success tool, you MUST include a criterion "
                     "named 'budget' (lowercase). Use the continue tool to ask "
-                    "questions, the success tool to return criteria, and the "
-                    "failure tool if unable to help. The success tool carries "
-                    "only the result."
+                    "questions and the success tool to return criteria. The "
+                    "success tool carries only the result."
                 ),
                 response_model=EvaluationCriteria,
                 max_turns=5,
@@ -79,13 +77,12 @@ class TestRealAPI(unittest.TestCase):
                 ],
                 on_continue=_continuing,
                 on_success=_success,
-                on_failure=_failure,
             )
         )
 
         action = orchestrator._call_llm()
 
-        if action.intent in [AgentIntent.CONTINUE, AgentIntent.FAILURE]:
+        if action.intent == AgentIntent.CONTINUE:
             self.assertIsNotNone(action.message)
             self.assertTrue(len(action.message) > 0)
 
@@ -100,7 +97,7 @@ class TestRealAPI(unittest.TestCase):
 
         action = orchestrator._call_llm()
 
-        if action.intent in [AgentIntent.CONTINUE, AgentIntent.FAILURE]:
+        if action.intent == AgentIntent.CONTINUE:
             self.assertIsNotNone(action.message)
             self.assertTrue(len(action.message) > 0)
 
@@ -145,9 +142,8 @@ class TestRealAPI(unittest.TestCase):
                     "You are a helpful assistant for creating evaluation criteria. "
                     "When you use the success tool, you MUST include a criterion "
                     "named 'budget' (lowercase). Use the continue tool to ask "
-                    "questions, the success tool to return criteria, and the "
-                    "failure tool if unable to help. The success tool carries "
-                    "only the result."
+                    "questions and the success tool to return criteria. The "
+                    "success tool carries only the result."
                 ),
                 response_model=EvaluationCriteria,
                 max_turns=3,
@@ -167,7 +163,6 @@ class TestRealAPI(unittest.TestCase):
                 ],
                 on_continue=_continuing,
                 on_success=_success,
-                on_failure=_failure,
             )
         )
 
@@ -226,7 +221,7 @@ class TestRealAPI(unittest.TestCase):
             ]
         )
 
-        with self.assertRaises((TurnLimitExceededError, WorkflowStepFailedError)):
+        with self.assertRaises(TurnLimitExceededError):
             EvaluationCriteria.generate_from_chat(
                 context="choosing a laptop for programming",
                 session=Session(
@@ -246,9 +241,8 @@ class TestRealAPI(unittest.TestCase):
                     "You are a helpful assistant for creating evaluation criteria. "
                     "When you use the success tool, you MUST include a criterion "
                     "named 'budget' (lowercase). Use the continue tool to ask "
-                    "questions, the success tool to return criteria, and the "
-                    "failure tool if unable to help. The success tool carries "
-                    "only the result."
+                    "questions and the success tool to return criteria. The "
+                    "success tool carries only the result."
                 ),
                 response_model=EvaluationCriteria,
                 max_turns=5,
@@ -268,7 +262,6 @@ class TestRealAPI(unittest.TestCase):
                 ],
                 on_continue=_continuing,
                 on_success=_success,
-                on_failure=_failure,
             )
         )
 

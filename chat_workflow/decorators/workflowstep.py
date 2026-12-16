@@ -35,8 +35,8 @@ def atomic_workflow_step(
     Return type must be a Pydantic model. Docstring supports {param} interpolation.
 
     ``chat=False`` means the workflow has no user conversation: its request
-    shape is success/failure only, so it cannot ask; it produces the result
-    from its inputs. A chat-on step's result is shown and confirmed in its own
+    shape is success only, so it cannot ask; it produces the result from its
+    inputs. A chat-on step's result is shown and confirmed in its own
     conversation.
 
     ``result_validator`` checks the model's result against the step's inputs

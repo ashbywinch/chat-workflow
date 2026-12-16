@@ -16,9 +16,9 @@ from pydantic_ai.models.function import FunctionModel
 
 from chat_workflow import (
     Conversation,
+    InvalidResponseError,
     TurnResult,
     WorkflowStepConfig,
-    WorkflowStepFailedError,
 )
 from tests.evalstats import begin_eval, end_eval, write_eval_entry
 from workflows.evaluation_criteria import Criterion, EvaluationCriteria
@@ -111,7 +111,7 @@ def make_valid_criteria() -> EvaluationCriteria:
 def _success(action) -> TurnResult:
     """The success callback: a success turn carries its result, not a message."""
     if action.result is None:
-        raise WorkflowStepFailedError("SUCCESS intent returned no result")
+        raise InvalidResponseError("SUCCESS intent returned no result")
     return TurnResult[EvaluationCriteria].success(action.result)
 
 
@@ -127,7 +127,6 @@ def make_workflow_step_config(
         max_turns=max_turns,
         on_continue=lambda action: TurnResult[EvaluationCriteria].continuing(action.text),
         on_success=_success,
-        on_failure=lambda action: WorkflowStepFailedError(action.message or "No reason given"),
     )
     kwargs.update(overrides)
     return WorkflowStepConfig(**kwargs)
@@ -152,7 +151,7 @@ def text_response(payload: Any) -> ModelResponse:
         # have carried the question in its own field.
         response["message"] = response.get("message") or response.get("question", "")
         response.pop("question", None)
-    name = intent if intent in ("continue", "success", "failure") else "continue"
+    name = intent if intent in ("continue", "success") else "continue"
     return ModelResponse(parts=[ToolCallPart(name, response)])
 
 

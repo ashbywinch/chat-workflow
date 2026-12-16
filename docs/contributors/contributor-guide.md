@@ -99,7 +99,7 @@ The architecture follows these principles. Because we are building a **system th
 - Core class: `WorkflowStep`
 - Consumes the session-wide turn budget; it has no per-step limit of its own
 - Receives system prompt from `@atomic_workflow_step` decorator
-- Three outcomes: continue/success/failure
+- Two outcomes: continue/success
 
 #### `conversation/` — LLM Abstraction
 - One model path for every provider via `Conversation.send()`
@@ -136,9 +136,9 @@ make coverage       # Unit tests + coverage.xml
 
 - **Tests fail (not skip) without API keys** — this exposes missing infrastructure intentionally
 - **Custom exceptions** for all error cases — CLI formats them, orchestrator raises them
-- `AgentResponse` is a Generic BaseModel with `intent: AgentIntent` and a `model_validator` for consistency
+- `AgentResponse` is a discriminated union of `Continue` and `Success`, each with its own intent
 - `WorkflowStep.process_turn()` checks the session turn budget, calls LLM, handles intent
-- Turn limit raises `TurnLimitExceededError`; failure intent raises `WorkflowStepFailedError`
+- The turn limit raises `TurnLimitExceededError`; a completed step with no result raises `WorkflowStepFailedError`
 
 ## Testing Strategy
 

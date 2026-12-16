@@ -42,7 +42,7 @@ matters; "step" alone means the unit of work.
 
 ## WorkflowStep (runtime)
 
-**What it is:** The smallest unit of LLM-driven conversation that produces a validated Pydantic object. A workflow step runs a multi-turn loop (user ↔ LLM) until the LLM signals success with a valid result or failure, or the session's turn budget is exhausted.
+**What it is:** The smallest unit of LLM-driven conversation that produces a validated Pydantic object. A workflow step runs a multi-turn loop (user ↔ LLM) until the LLM signals success with a valid result, or the session's turn budget is exhausted.
 
 **Broadly known as:** In other frameworks this concept appears as a *structured output agent loop*, a *function-calling agent*, a *tool-use loop*, or a *run* (OpenAI SDK). Vercel's AI SDK calls it a multi-step *generation* with `stopWhen`. LangGraph implements it as a *StateGraph* that loops until a condition is met. LlamaIndex has *FunctionAgent* for the same pattern.
 
@@ -220,7 +220,7 @@ delivered view.
 
 **Broadly known as:** *Structured output* (Vercel AI SDK), *tool call* / *function call* (OpenAI API), *completion* with a *finish reason*. The `intent` field aligns with what other frameworks call *stop reason*, *finish reason*, or *routing decision*.
 
-**In the code:** `AgentResponse` (model), `AgentIntent` (enum: `CONTINUE`, `SUCCESS`, `FAILURE`).
+**In the code:** `AgentResponse` (model), `AgentIntent` (enum: `CONTINUE`, `SUCCESS`).
 
 ## Turn Result
 
@@ -228,7 +228,7 @@ delivered view.
 
 **Broadly known as:** This is plumbing analogous to a *step result* or *node output* in other frameworks. It's the return value of one iteration of the agent loop.
 
-**In the code:** `TurnResult` (model), with factory methods `continuing()`, `success()`, `failure()`.
+**In the code:** `TurnResult` (model), with factory methods `continuing()` and `success()`.
 
 ## How These Fit Together
 
@@ -245,7 +245,7 @@ Session (one conversation; may spawn child sessions)
                     └── (steps on this or other components)
 ```
 
-The outer container is a **Session** (one conversation). A session runs one step; there is no greeting or closing layer. Inside it, a **Workflow** is made of **Components**; each component owns one **artifact kind** and the workflow steps that produce and change its instances. A **Workflow Step** runs a **turn** loop until the LLM returns an **Agent Response** with `intent=SUCCESS` or `intent=FAILURE`, and its result is an **artifact instance**. A **Composite Workflow Step** runs other steps. Each response is wrapped in a **Turn Result** and recorded in the session's log. A step that routes to a meeting calls `Session.spawn()` and runs the child session's step with `Session.run`.
+The outer container is a **Session** (one conversation). A session runs one step; there is no greeting or closing layer. Inside it, a **Workflow** is made of **Components**; each component owns one **artifact kind** and the workflow steps that produce and change its instances. A **Workflow Step** runs a **turn** loop until the LLM returns an **Agent Response** with `intent=SUCCESS`, and its result is an **artifact instance**. A **Composite Workflow Step** runs other steps. Each response is wrapped in a **Turn Result** and recorded in the session's log. A step that routes to a meeting calls `Session.spawn()` and runs the child session's step with `Session.run`.
 
 The **process definition** is the work in the user's words; the division into
 components belongs to the component step, because only then are the outputs and

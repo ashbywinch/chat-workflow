@@ -8,9 +8,8 @@ from .workflowsteperror import WorkflowStepError
 
 
 class WorkflowStepFailedError(WorkflowStepError):
-    """LLM indicated the workflow step should fail."""
+    """The workflow step could not produce its result."""
 
     def __init__(self, reason: str):
-        message = f"LLM indicated failure: {reason}"
-        super().__init__(message)
+        super().__init__(reason)
         self.messages: list[Any] | None = None

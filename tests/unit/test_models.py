@@ -8,7 +8,6 @@ from chat_workflow import (
     AgentIntent,
     AgentResponse,
     Continue,
-    Failure,
     Success,
     TurnResult,
 )
@@ -166,7 +165,7 @@ class TestEvaluationCriteriaModel(unittest.TestCase):
 
 
 class TestAgentResponseShapes(unittest.TestCase):
-    """The three shapes are the schema: each carries exactly its own fields."""
+    """The two shapes are the schema: each carries exactly its own fields."""
 
     def test_conversation_action_continue(self):
         action = Continue(intent=AgentIntent.CONTINUE, message="What's your budget?")
@@ -191,12 +190,6 @@ class TestAgentResponseShapes(unittest.TestCase):
         self.assertEqual(action.intent, AgentIntent.SUCCESS)
         self.assertEqual(action.result, criteria)
 
-    def test_conversation_action_failure(self):
-        action = Failure(intent=AgentIntent.FAILURE, message="Can't help with that")
-
-        self.assertEqual(action.intent, AgentIntent.FAILURE)
-        self.assertEqual(action.message, "Can't help with that")
-
     def test_the_schema_forbids_mixing_the_shapes(self):
         """`continue` has no result; `success` carries only the object.
 
@@ -206,7 +199,6 @@ class TestAgentResponseShapes(unittest.TestCase):
         branches = {
             "continue": (Continue, ("message",)),
             "success": (Success[EvaluationCriteria], ("result",)),
-            "failure": (Failure, ("message",)),
         }
         for intent, (variant, expected) in branches.items():
             schema = TypeAdapter(variant).json_schema()
@@ -244,8 +236,13 @@ class TestAgentResponseShapes(unittest.TestCase):
                 intent=AgentIntent.SUCCESS,
                 result=None,
             )
+
+    def test_the_failure_intent_is_not_an_option(self):
+        self.assertNotIn("FAILURE", AgentIntent.__members__)
         with self.assertRaises(ValueError):
-            Failure(intent=AgentIntent.FAILURE, message="")
+            TypeAdapter(AgentResponse[EvaluationCriteria]).validate_python(
+                {"intent": "failure", "message": "Cannot help."}
+            )
 
 
 class TestTurnResultModel(unittest.TestCase):
@@ -271,13 +268,6 @@ class TestTurnResultModel(unittest.TestCase):
 
         self.assertIsNone(result.message)
         self.assertEqual(result.result, self.valid_criteria)
-        self.assertTrue(result.is_complete)
-
-    def test_failure_factory_method(self):
-        result = TurnResult[EvaluationCriteria].failure("Maximum turns reached")
-
-        self.assertEqual(result.message, "Maximum turns reached")
-        self.assertIsNone(result.result)
         self.assertTrue(result.is_complete)
 
     def test_direct_creation(self):

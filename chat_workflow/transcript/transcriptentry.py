@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import NamedTuple
 
-from .prompts import INTERNAL_PROMPTS, USER_KINDS
+from .prompts import FRAMEWORK_PROMPTS, USER_KINDS
 
 __all__ = ["TranscriptEntry"]
 
@@ -24,7 +24,7 @@ class TranscriptEntry(NamedTuple):
     @property
     def is_framework_prompt(self) -> bool:
         """Whether the framework spoke this user turn; a person never did."""
-        return self.kind == "user" and self.text.strip() in INTERNAL_PROMPTS
+        return self.kind == "user" and self.text.strip() in FRAMEWORK_PROMPTS
 
     @property
     def is_delivered(self) -> bool:

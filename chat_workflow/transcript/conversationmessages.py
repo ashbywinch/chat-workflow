@@ -19,7 +19,7 @@ from ..models import FrameworkMessage
 from ..session_log import TranscriptSegment
 from .answerenvelope import AnswerEnvelope, is_output_part
 from .parttext import part_text
-from .prompts import INTERNAL_PROMPTS
+from .prompts import FRAMEWORK_PROMPTS
 
 __all__ = ["conversation_messages"]
 
@@ -74,7 +74,7 @@ def _visible_message(message: ModelMessage) -> ModelMessage | None:
             for part in message.parts
             if (
                 isinstance(part, UserPromptPart)
-                and part_text(part.content).strip() not in INTERNAL_PROMPTS
+                and part_text(part.content).strip() not in FRAMEWORK_PROMPTS
                 and FrameworkMessage.parse(part_text(part.content)) is None
             )
             or (isinstance(part, SystemPromptPart) and FrameworkMessage.parse(part_text(part.content)) is not None)

@@ -6,7 +6,6 @@ judge reads in the transcript.
 
 import unittest
 
-from chat_workflow import WorkflowStepFailedError
 from chat_workflow.workflow_step import WorkflowStep
 from tests.conftest import make_conversation, make_workflow_step_config
 
@@ -40,15 +39,6 @@ class TestTurnShape(unittest.TestCase):
         result = workflow.process_turn("go")
 
         self.assertEqual(result.message, "Here's the structure:")
-        self.assertEqual(len(conversation.script.calls), 1)
-
-    def test_a_failure_stops_the_step(self):
-        conversation = make_conversation([{"intent": "failure", "message": "I cannot do this."}])
-        workflow = WorkflowStep(config=make_workflow_step_config(conversation=conversation))
-
-        with self.assertRaises(WorkflowStepFailedError):
-            workflow.process_turn("go")
-
         self.assertEqual(len(conversation.script.calls), 1)
 
 

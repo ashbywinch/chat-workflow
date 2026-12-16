@@ -285,11 +285,11 @@ class AgentResponse(BaseModel, Generic[TResult]):
     intent: AgentIntent
     message: str | None = Field(
         default=None,
-        description='Message for the user. Required when intent is CONTINUE or FAILURE. Must be null when intent is SUCCESS.',
+        description='Message for the user. Required when intent is CONTINUE. Must be null when intent is SUCCESS.',
     )
     result: TResult | None = Field(
         default=None,
-        description='The result object. Required when intent is SUCCESS. Must be null when intent is CONTINUE or FAILURE.',
+        description='The result object. Required when intent is SUCCESS. Must be null when intent is CONTINUE.',
     )
 
     @model_validator(mode="after")
@@ -305,13 +305,6 @@ class AgentResponse(BaseModel, Generic[TResult]):
                     "CONTINUE intent cannot include result. "
                     "Use intent=AgentIntent.SUCCESS if you have complete result to return."
                 )
-        elif self.intent == AgentIntent.FAILURE:
-            if not self.message:
-                raise ValueError(
-                    "FAILURE intent requires a message field explaining why."
-                )
-            if self.result is not None:
-                raise ValueError("FAILURE intent cannot include result.")
         elif self.intent == AgentIntent.SUCCESS:
             if self.result is None:
                 raise ValueError(
