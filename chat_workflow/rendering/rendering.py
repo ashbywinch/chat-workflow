@@ -114,6 +114,6 @@ class Rendering:
         text = "\n".join(self._wrap_line(line, self.context.max_line) for line in text.splitlines())
         if "\x1b" in text or "\r" in text:
             raise RenderError("A rendering must not carry control characters.")
-        if re.search(r"<[a-zA-Z/]", text):
+        if re.search(r"</?[A-Za-z][A-Za-z0-9-]*(?:\s+[^<>]*?)?/?>", text):
             raise RenderError("A rendering must not contain HTML.")
         return text

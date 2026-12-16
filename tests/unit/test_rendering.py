@@ -310,6 +310,12 @@ class TestTheGuardrail(unittest.TestCase):
         self._rejects("hello\x1b[31m", "control")
         self._rejects("<b>hello</b>", "HTML")
 
+    def test_comparison_symbols_are_not_markup(self):
+        text = validate_rendering("Budget is <= $50 and guests <3.", RenderContext())
+
+        self.assertIn("<= $50", text)
+        self.assertIn("<3", text)
+
     def test_the_users_punctuation_is_not_censored(self):
         # A user's words may contain emphasis, a hash, or a pipe. The chat
         # shows them literally; they do not break it.
