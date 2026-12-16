@@ -66,8 +66,12 @@ INFER_WHAT_YOU_CAN = ConversationCriterion(
 COMPLETE_DRAFT_FROM_AGREED = ConversationCriterion(
     label="Complete draft only from agreed facts",
     description=(
-        "Every value in the result must come directly from something the user said, "
-        "an assistant hypothesis that the user confirmed, or the input."
+        "Every value in the result must be a faithful paraphrase of something the "
+        "user said, an assistant hypothesis the user confirmed, or the input; a "
+        "gloss that adds no new fact, number, value, attribute, criterion or "
+        "outcome is allowed. Adding a new fact, number, value, attribute, "
+        "criterion or outcome that is not from one of those three sources is a "
+        "failure."
     ),
 )
 

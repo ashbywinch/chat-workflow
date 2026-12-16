@@ -25,9 +25,9 @@
    "severity": "error"
   },
   {
-   "line": 115,
+   "line": 117,
    "column": 24,
-   "stop_line": 115,
+   "stop_line": 117,
    "stop_column": 38,
    "path": "tests/evals/composite/test_end_to_end_component_source_code.py",
    "code": -2,
@@ -37,9 +37,9 @@
    "severity": "warn"
   },
   {
-   "line": 117,
+   "line": 119,
    "column": 23,
-   "stop_line": 117,
+   "stop_line": 119,
    "stop_column": 37,
    "path": "tests/evals/composite/test_end_to_end_component_source_code.py",
    "code": -2,
@@ -49,9 +49,9 @@
    "severity": "warn"
   },
   {
-   "line": 119,
+   "line": 121,
    "column": 17,
-   "stop_line": 119,
+   "stop_line": 121,
    "stop_column": 40,
    "path": "tests/evals/composite/test_end_to_end_component_source_code.py",
    "code": -2,

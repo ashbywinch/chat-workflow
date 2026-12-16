@@ -220,6 +220,7 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
                 config=config,
                 budget=session.budget,
                 parent=session,
+                title="generated component run",
             )
             session.children.append(generated_session)
 

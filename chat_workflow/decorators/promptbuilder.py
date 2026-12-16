@@ -68,7 +68,10 @@ def build_prompt(
 
 
 def _checklist_section(rules: dict[str, str]) -> str:
-    lines = ["## Conversation checklist", "The judge applies each item to the conversation:"]
+    lines = [
+        "## Conversation checklist",
+        "Use this checklist on each turn to verify that you're following the instructions",
+    ]
     for label, description in rules.items():
         lines.append(f"- **{label}**: {description}")
     return "\n".join(lines)

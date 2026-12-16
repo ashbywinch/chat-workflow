@@ -20,9 +20,9 @@ class Deliverable(LLMValidated):
     """
 
     _validation_rules: ClassVar[list[str]] = [
-        "Each success criterion must be a check on the finished artifact the "
-        "deliverable describes, evaluable from that artifact and domain knowledge "
-        "alone — not an outcome observed afterwards.",
+        "Each success criterion must be a check on the finished artifact "
+        "itself, evaluable from that artifact and domain knowledge alone — not "
+        "an outcome observed afterwards.",
         "What happens to it next says who receives it and what they do with it, "
         "or that it stays with the user and is not handed on. It does not "
         "restate what it contains.",
@@ -68,9 +68,9 @@ class Deliverable(LLMValidated):
     ] = Field(
         ...,
         description=(
-            "A check on the finished artifact the deliverable describes that "
-            "someone with domain knowledge can apply from the artifact alone — "
-            "not an outcome observed afterwards and not just its format"
+            "A check on the finished artifact itself that someone with domain "
+            "knowledge can apply from the artifact alone — not an outcome "
+            "observed afterwards and not just its format"
         ),
         min_length=1,
     )

@@ -16,6 +16,8 @@ import unittest
 from contextlib import suppress
 from pathlib import Path
 
+from chat_workflow import Session, SessionLog
+from chat_workflow.turn_budget import TurnBudget
 from tests.conftest import timeout
 from tests.evals.helpers import (
     AgentIO,
@@ -171,6 +173,17 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
                     "don't repeat yourself."
                 )
 
+                run_user_bot = AgentIO(persona_prompt=user_persona, config=config)
+                run_session = Session(
+                    io=run_user_bot,
+                    state=SessionLog(),
+                    config=config,
+                    budget=TurnBudget(16),
+                    parent=design_session,
+                    title="generated component run",
+                )
+                design_session.children.append(run_session)
+
                 result = run_multi_turn_eval(
                     model_method=workflow_method,
                     # Questions, a draft, its confirmation and the success
@@ -187,6 +200,7 @@ class TestEndToEndGeneratedComponent(unittest.TestCase):
                     ),
                     user_persona=user_persona,
                     config=config,
+                    session=run_session,
                 )
 
                 # --- Step 6: Verify the result is a valid Pydantic model ---

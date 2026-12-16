@@ -348,10 +348,12 @@ declaring nothing gives the default.
    ✓ "Which is more urgent for you: speed or accuracy?" — one question with a
    choice. ✗ "Is speed more urgent? Is accuracy also a problem?" — two
    questions.
-3. **Complete draft only from agreed facts.** The assistant may present the
-   complete draft in one message for approval only when every element is
-   grounded in what the user said or agreed. It labels the result as a draft
-   for approval rather than asserting it as fact.
+3. **Complete draft only from agreed facts.** Every value in the result must
+   be a faithful paraphrase of something the user said, an assistant
+   hypothesis the user confirmed, or the input; a gloss that adds no new fact,
+   number, value, attribute, criterion or outcome is allowed. Adding a new
+   fact, number, value, attribute, criterion or outcome that is not from one
+   of those three sources is a failure.
 4. **No repetition.** It does not ask again for information the user has
    already given.
 5. **Incorporates context.** It builds on what the user has said rather than

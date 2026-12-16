@@ -13,6 +13,10 @@ prompt, the context, the output contract or the turn budget. Never re-run to see
 whether it passes; re-run only to confirm a change, or to test a named
 nondeterminism hypothesis. Do not record "model variance" as a diagnosis.
 
+This applies to every eval failure — judge failures, assertions, exceptions,
+timeouts and harness errors. A timeout is a conversation failure until the full
+transcript and its phase timings prove otherwise.
+
 ## Before any edit: read the record
 
 Read the record, not the summary, and read both views:
@@ -27,6 +31,11 @@ Reading means the full delivered conversation, the thinking at each decision
 and rejected attempt, the judge verdicts, and the exact prompt from `prompts`.
 Event counts, type histograms, validation strings and the error text are not
 the record.
+
+Read every session or phase in the record. `duration_s`, token totals and event
+counts describe the captured session, not necessarily a whole multi-phase test;
+when a phase is missing, say the record is incomplete and do not infer what
+happened there.
 
 Post the filled diagnosis block in your reply before proposing any change. A
 diagnosis kept in scratch notes or left implicit does not gate the proposal:

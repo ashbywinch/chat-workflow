@@ -66,8 +66,9 @@ class TestQuestionCount(unittest.TestCase):
             message="The agenda is one material. Where does it come from?",
         )
 
-        with self.assertRaises(ModelRetry):
+        with self.assertRaises(ModelRetry) as raised:
             asyncio.run(_validator("2").validate(answer))
+        self.assertIn("Keep all statements, answers and acknowledgements", str(raised.exception))
 
     def test_the_validator_sees_the_message_and_the_question(self):
         client = _Client("2")

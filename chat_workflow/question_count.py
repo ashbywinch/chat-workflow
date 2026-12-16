@@ -32,9 +32,9 @@ class QuestionCountSettings:
     model: str = "openrouter/google/gemini-3.5-flash-lite"
     api_key_env: str | None = None
     api_base: str | None = None
-    # One short completion; five seconds is generous and keeps a classifier
-    # outage from stalling the user's conversation.
-    timeout: float = 5.0
+    # One short completion; twenty seconds covers a slow gateway under load
+    # while still keeping a classifier outage from stalling the conversation.
+    timeout: float = 20.0
 
 
 def _messages(prompt: str, text: str) -> list[ChatCompletionMessageParam]:
@@ -150,8 +150,10 @@ Return only the integer count."""
         count = await self.count(output.message)
         if count is not None and count > 1:
             raise ModelRetry(
-                f"Your turn asks {count} questions. Ask exactly one thing this turn; "
-                "if you have a second question, ask it after the user replies. "
-                "A confirmation counts as the one question."
+                f"Your turn asks {count} questions. Keep all statements, answers and "
+                "acknowledgements from your previous message unchanged, remove all but "
+                "one question, and ask exactly one thing this turn. If you have another "
+                "question, ask it after the user replies. A confirmation counts as the "
+                "one question."
             )
         return output

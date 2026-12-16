@@ -222,8 +222,11 @@ class TestComponentSpecEval(unittest.TestCase):
         outputs = [fixtures.meeting_minutes_deliverable()]
         user_persona = (
             "You are a busy professional. You know your meeting workflow "
-            "well but know nothing about 'component architecture'. Describe "
-            "the pieces of your process in plain terms."
+            "well but know nothing about 'component architecture'. The workflow "
+            f"takes one starting material — '{inputs[0].name}' — and produces one "
+            f"output — '{outputs[0].name}'. Describe the pieces of your process "
+            "in plain terms, and stick to those inputs and outputs: do not "
+            "invent other artifacts, materials, or components."
             "\n\nRespond helpfully but don't repeat yourself."
         )
 
