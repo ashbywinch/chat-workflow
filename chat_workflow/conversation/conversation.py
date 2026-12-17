@@ -49,6 +49,7 @@ from ..session_log import DetachedConversation, SessionLog
 from ..turn_budget import TurnBudget
 from .modelturn import ModelTurn, T
 from .providerlog import ProviderLog
+from .rejectionguidance import RejectionGuidance
 from .resend import Resend
 from .resendunusable import ResendUnusable
 from .sessionbudget import SessionBudget
@@ -276,7 +277,11 @@ class Conversation(Generic[T]):
             ),
             # lucidlint: ignore record-shape this is PydanticAI's retry-budget mapping, a library wire shape
             retries={"output": self._output_retries, "tools": self._output_retries},
-            capabilities=([resender, SessionBudget(self._budget)] if self._budget is not None else [resender]),
+            capabilities=[
+                resender,
+                RejectionGuidance(),
+                *([SessionBudget(self._budget)] if self._budget is not None else []),
+            ],
         )
         if self._question_validator is not None:
             agent.output_validator(self._question_validator.validate)

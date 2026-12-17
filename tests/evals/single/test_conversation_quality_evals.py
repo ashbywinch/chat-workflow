@@ -151,7 +151,7 @@ class TestJargonFreeEval(unittest.TestCase):
                 description="A plan of the week's meals.",
                 consumer="The family",
                 format="One-page plan",
-                success_criteria="Each day names a meal.",
+                object_evaluation_criteria="Each day names a meal.",
                 integration_points="The family reads it.",
             )
         ]

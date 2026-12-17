@@ -85,7 +85,7 @@ class TestDeliverable(unittest.TestCase):
             description="Processed invoice records",
             consumer="Billing System",
             format="XML",
-            success_criteria="All invoices processed",
+            object_evaluation_criteria="All invoices processed",
             integration_points="API endpoint",
         )
         self.assertEqual(model.consumer, "Billing System")
@@ -101,7 +101,7 @@ class TestDeliverable(unittest.TestCase):
                 description="Customer profile",
                 consumer="Customer",
                 format="JSON",
-                success_criteria="Complete",
+                object_evaluation_criteria="Complete",
                 integration_points="API",
             )
 

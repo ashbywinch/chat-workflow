@@ -1,9 +1,9 @@
 {
  "errors": [
   {
-   "line": 265,
+   "line": 266,
    "column": 32,
-   "stop_line": 280,
+   "stop_line": 285,
    "stop_column": 10,
    "path": "chat_workflow/conversation/conversation.py",
    "code": -2,
@@ -416,8 +416,8 @@
    "path": "tests/unit/test_sub_models.py",
    "code": -2,
    "name": "missing-argument",
-   "description": "Missing argument `success_criteria` in function `workflows.workflow.models.deliverable.Deliverable.__init__`",
-   "concise_description": "Missing argument `success_criteria` in function `workflows.workflow.models.deliverable.Deliverable.__init__`",
+   "description": "Missing argument `object_evaluation_criteria` in function `workflows.workflow.models.deliverable.Deliverable.__init__`",
+   "concise_description": "Missing argument `object_evaluation_criteria` in function `workflows.workflow.models.deliverable.Deliverable.__init__`",
    "severity": "error"
   },
   {

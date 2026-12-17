@@ -27,7 +27,17 @@ class FrameworkMessage(BaseModel):
     # the context does not: the framework wants a correction, not a fresh
     # derivation.
     CORRECTION: ClassVar[str] = (
-        "Correct the result with only the changes the user asked for. Do not re-derive or re-present it."
+        "Correct the result with only the changes the user asked for. "
+        "Do not re-derive or re-present it. Never invent a value."
+    )
+
+    # The instruction presented with a rejected result: correct only what the
+    # rejection identifies, and explain a user suggestion that broke a rule.
+    REJECTION: ClassVar[str] = (
+        "Correct the rejected result. Change only what the rejection identifies "
+        "and leave everything else unchanged. If the user's suggestion broke a "
+        "rule, tell the user clearly which rule it broke and why it must change "
+        "for that reason. Never invent a value."
     )
 
     text: str = Field(min_length=1, description="The instruction without the prefix.")

@@ -225,7 +225,7 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
                 description="The record of a meeting.",
                 consumer="Meeting attendees",
                 format="A document",
-                success_criteria="Every decision is recorded.",
+                object_evaluation_criteria="Every decision is recorded.",
                 integration_points="Attendees receive it and read it.",
             )
         ]

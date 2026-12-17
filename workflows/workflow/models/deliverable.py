@@ -20,7 +20,7 @@ class Deliverable(LLMValidated):
     """
 
     _validation_rules: ClassVar[list[str]] = [
-        "Each success criterion must be a check on the finished artifact "
+        "Each object evaluation criterion must be a check on the finished artifact "
         "itself, evaluable from that artifact and domain knowledge alone — not "
         "an outcome observed afterwards.",
         "What happens to it next says who receives it and what they do with it, "
@@ -62,9 +62,9 @@ class Deliverable(LLMValidated):
         description="What it looks like: its exact layout (e.g. 'one-page PDF', 'shared spreadsheet')",
         min_length=1,
     )
-    success_criteria: Annotated[
+    object_evaluation_criteria: Annotated[
         str,
-        UserLabel(phrase="how you know it is good", aliases=("success criteria", "criteria")),
+        UserLabel(phrase="how you know it is good", aliases=("success criteria", "evaluation criteria", "criteria")),
     ] = Field(
         ...,
         description=(

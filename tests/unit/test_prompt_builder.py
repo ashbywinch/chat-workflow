@@ -193,7 +193,7 @@ class TestBuildPrompt(unittest.TestCase):
         )
 
         self.assertIn(
-            "Return success, as soon as the conversation has produced everything it needs to pass ALL checks",
+            "Only when the conversation has produced everything it needs to pass ALL checks, return success",
             prompt,
         )
 
@@ -207,6 +207,7 @@ class TestBuildPrompt(unittest.TestCase):
         )
 
         self.assertNotIn("## If the result is rejected", prompt)
+        self.assertNotIn("Never invent a value", prompt)
 
 
 class TestNoProtocolText(unittest.TestCase):

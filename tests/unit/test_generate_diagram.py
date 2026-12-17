@@ -69,7 +69,7 @@ def _outputs() -> list[Deliverable]:
             description="The record of the meeting.",
             consumer="Meeting Attendees",
             format="A document",
-            success_criteria="Every decision has an owner.",
+            object_evaluation_criteria="Every decision has an owner.",
             integration_points="They receive it by email.",
         )
     ]

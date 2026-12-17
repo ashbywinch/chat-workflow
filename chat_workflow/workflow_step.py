@@ -55,9 +55,9 @@ def _rejection_correction(exc: MaxRetriesExceededError) -> str:
     return (
         "Your result was rejected by its own rules:\n"
         f"{reasons}\n\n"
-        "Ask for what is still missing if it is the user's, or correct the "
-        "result from what the conversation already holds; do not invent a "
-        "value and do not send the same result again."
+        f"{FrameworkMessage.REJECTION} Ask for what is still missing if it is "
+        "the user's, or correct the result from what the conversation already "
+        "holds; do not send the same result again."
     )
 
 
@@ -175,7 +175,8 @@ class WorkflowStep(Generic[TResult]):
 
     def _reject_result(self, error: str) -> None:
         """Feed a rejected result back as a framework turn, not a user turn."""
-        self._conversation.transcript.append(ModelRequest(parts=[FrameworkMessage(text=error).part()]))
+        text = f"{error}\n\n{FrameworkMessage.REJECTION}"
+        self._conversation.transcript.append(ModelRequest(parts=[FrameworkMessage(text=text).part()]))
 
     def _result_error(self, result: Any) -> str | None:
         """The step's own check of a result, or the error it must correct."""

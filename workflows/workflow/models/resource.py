@@ -100,7 +100,7 @@ class Resource(LLMValidated):
         doing or push back on a word, answer in one plain sentence and return to
         the material. If there is no process description, suggest the usual
         material anyway; never fail for that. Use the schema's fields to shape
-        each suggestion; do not read the field names back. When the list is
+        each suggestion; do not read the field names back. Only when the list is
         complete, return it; the framework shows it.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

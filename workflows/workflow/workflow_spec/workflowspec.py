@@ -77,7 +77,7 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
 
     outputs: list[Deliverable] = Field(
         ...,
-        description="All workflow outputs with consumer, format, success criteria, and integration analysis",
+        description="All workflow outputs with consumer, format, object evaluation criteria, and integration analysis",
         min_length=1,
     )
 

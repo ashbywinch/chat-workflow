@@ -143,7 +143,7 @@ class TestProposeAndConfirm(unittest.TestCase):
             render(messages),
             "[proposal]\nthe draft\n---\n[user]\nNo: make it shorter\n---\n"
             "[framework]\nCorrect the result with only the changes the user asked for. "
-            "Do not re-derive or re-present it.",
+            "Do not re-derive or re-present it. Never invent a value.",
         )
         self.assertEqual(entries(messages)[-1].kind, "framework")
         # The correction is a framework turn in the record; it is not part

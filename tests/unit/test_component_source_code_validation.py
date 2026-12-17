@@ -670,17 +670,15 @@ class TestGeneratedRulesMatchTheDesign(unittest.TestCase):
         self.assertIsNotNone(error)
         self.assertIn("added: b", error)
 
-    def test_a_missing_rule_is_named(self):
+    def test_a_deterministic_rule_need_not_be_listed(self):
         code = read_fixture("component_source_code", "validation_rules_a_b.py")
-        error = _validation_rules_error(code, ["a", "b", "c"])
-        self.assertIsNotNone(error)
-        self.assertIn("missing: c", error)
+        self.assertIsNone(_validation_rules_error(code, ["a", "b", "c"]))
 
     def test_a_reordered_rule_is_named(self):
         code = read_fixture("component_source_code", "validation_rules_b_a.py")
         error = _validation_rules_error(code, ["a", "b"])
         self.assertIsNotNone(error)
-        self.assertIn("order or wording changed", error)
+        self.assertIn("not in the design spec's order", error)
 
     def test_a_placeholder_is_rejected(self):
         code = read_fixture("component_source_code", "validation_rules_placeholder.py")
@@ -692,11 +690,9 @@ class TestGeneratedRulesMatchTheDesign(unittest.TestCase):
         code = read_fixture("component_source_code", "validation_rules_empty_class.py")
         self.assertIsNone(_validation_rules_error(code, []))
 
-    def test_a_missing_list_is_named(self):
+    def test_an_empty_list_is_allowed_when_every_rule_is_deterministic(self):
         code = read_fixture("component_source_code", "validation_rules_empty_class.py")
-        error = _validation_rules_error(code, ["a"])
-        self.assertIsNotNone(error)
-        self.assertIn("missing: a", error)
+        self.assertIsNone(_validation_rules_error(code, ["a"]))
 
 
 class TestPublicBaseModelImport(unittest.TestCase):

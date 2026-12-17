@@ -72,14 +72,12 @@ class WorkflowStepConfig(Generic[TResult]):
         "Write like a warm, friendly, conversational professional, not like an "
         "interrogation or talking to a robot.\n\n"
         "Continue only while you still need something from the user.\n\n"
-        "Return success, as soon as the conversation has produced everything "
-        "it needs to pass ALL checks.\n\n"
+        "Only when the conversation has produced everything it needs to pass "
+        "ALL checks, return success.\n\n"
         "If the user's last message asks a question or makes a request, answer "
         "it — or acknowledge it in one sentence when it is outside this step — "
         "in a continue turn first. Return success on the turn after that, even "
-        "if the result was already ready.\n\n"
-        "If the framework rejects the result, or the user says no with a "
-        "reason, correct it. Never invent a value."
+        "if the result was already ready."
     )
     # The prompt for a chat-off step: there is no user to talk to.
     NO_USER_PROMPT: ClassVar[str] = (

@@ -638,11 +638,12 @@ def _declared_rules(code: str) -> list[list[str]]:
 
 
 def _validation_rules_error(code: str, expected: list[str]) -> str | None:
-    """The generated rules must be exactly the design spec's quality criteria.
+    """The generated rules must be the design spec's non-deterministic criteria.
 
     Domain-knowledge criteria are proposed and agreed during the domain-spec
-    conversation. By code generation the list is fixed: the generated model
-    copies it in the same order and words, and adds nothing.
+    conversation. A deterministic criterion is evaluated in code; the judged
+    list may omit it, but every entry it does carry must be an agreed criterion,
+    in the same order and words, with nothing added.
     """
     try:
         declarations = _declared_rules(code)
@@ -651,23 +652,24 @@ def _validation_rules_error(code: str, expected: list[str]) -> str | None:
     if len(declarations) > 1:
         return f"Only the primary model may declare `_validation_rules`; {len(declarations)} classes declare them."
     actual = declarations[0] if declarations else []
-    if actual == expected:
-        return None
-    missing = [rule for rule in expected if rule not in actual]
+    expected_iter = iter(expected)
+    out_of_order = any(rule not in expected_iter for rule in actual)
     extra = [rule for rule in actual if rule not in expected]
+    if not extra and not out_of_order:
+        return None
     detail: list[str] = []
-    if missing:
-        detail.append("missing: " + "; ".join(missing))
     if extra:
         detail.append("added: " + "; ".join(extra))
-    if not missing and not extra:
-        detail.append("the same entries are present but the order or wording changed")
+    if out_of_order:
+        detail.append("the entries are not in the design spec's order")
     return (
-        "The generated `_validation_rules` must be exactly the entries in the "
-        "design spec's `what_good_looks_like`, in the same order and words. "
-        "Do not add, drop, reword, merge, or convert a quality criterion to a "
-        "validator here; domain-knowledge criteria are agreed during the "
-        "domain-spec conversation. " + "\n".join(detail)
+        "The generated `_validation_rules` must contain the non-deterministic "
+        "entries from the design spec's `what_good_looks_like`, verbatim and "
+        "in the same order. Do not add, reword, reorder, or merge entries, and "
+        "evaluate deterministic criteria with a field constraint or "
+        "`@model_validator` instead of listing them here; domain-knowledge "
+        "criteria are agreed during the domain-spec conversation. "
+        + "\n".join(detail)
     )
 
 
@@ -706,10 +708,9 @@ class ComponentSourceCode(TextFileArtifact):
         "step's docstring is prompt instructions and may name fields or list "
         "what to produce. A chat-on step may have no docstring at all: the "
         "framework's default prompt runs the conversation.",
-        "For a chat-on step, REJECT if the workflow docstring contradicts a "
-        "conversation rule that applies to it: the framework default in "
-        "`default_conversation_rules`, or a rule the step declares in its "
-        "`conversation_validation_rules`.",
+        "For a chat-on step, REJECT if the conversation skill contradicts a "
+        "conversation rule that applies to it: a rule in `conversation_rules`, "
+        "or a rule the step declares in its `conversation_validation_rules`.",
         "REJECT a brief that makes the conversation deterministic — a fixed "
         "question-and-answer script, or a sequence with no judgement left to "
         "the agent. Deterministic control flow belongs in code, not in a "
@@ -719,11 +720,18 @@ class ComponentSourceCode(TextFileArtifact):
         "would not have — a last name, an email address, an employee number — "
         "when a name they already gave identifies the person in their context.",
         "A _validation_rules entry must be judgeable from the generated "
-        "model's own fields. REJECT a rule that depends on a fact the artifact "
-        "does not carry — evidence that a named owner attended, chronological "
-        "order when there is no order or timestamp field, a decision matched to "
-        "a topic when nothing links them. The fix is the field that carries the "
-        "fact, or no rule; an unsatisfiable rule burns the conversation.",
+        "model's own fields, or from information in the conversation skill. "
+        "REJECT a rule that depends on a fact neither the artifact nor the "
+        "conversation skill carries — evidence that a named owner attended, "
+        "chronological order when there is no order or timestamp field, a "
+        "decision matched to a topic when nothing links them. The fix is the "
+        "field that carries the fact, or no rule; an unsatisfiable rule burns "
+        "the conversation.",
+        "A deterministic rule must be evaluated deterministically. A rule a "
+        "program can decide exactly — a field is present, a date has a format, "
+        "an owner is not empty — belongs in a field constraint or "
+        "`@model_validator`, not in `_validation_rules`, and is judged by "
+        "code, not by the LLM judge.",
         "REJECT a per-field rule that demands facts the artifact does not carry "
         "— which product, the target audience, the budget, a format — as proof "
         "of quality. A whole-artifact criterion ('someone who missed the meeting "
@@ -764,13 +772,13 @@ class ComponentSourceCode(TextFileArtifact):
 
     @override
     def _judge_payload(self) -> str:
-        """The module and the conversation checklist that applies to it."""
+        """The module and the conversation rules that apply to it."""
         payload: ComponentJudgePayload = {
             "path": str(self.path),
             "media_type": self.media_type,
             "description": self.description,
             "content": self.text,
-            "default_conversation_rules": [
+            "conversation_rules": [
                 f"[{criterion.label}] {criterion.description}" for criterion in DEFAULT_RULES
             ],
         }
@@ -1297,7 +1305,7 @@ class ComponentSourceCode(TextFileArtifact):
                 \"\"\"Structured meeting minutes.\"\"\"
 
                 _validation_rules: ClassVar[list[str]] = [
-                    "<each what_good_looks_like entry, copied verbatim>",
+                    "<each non-deterministic what_good_looks_like entry, copied verbatim>",
                 ]
 
                 meeting_date: str = Field(
@@ -1326,20 +1334,21 @@ class ComponentSourceCode(TextFileArtifact):
         pass `description=` to `Field(...)`.
 
         The entry in the example is a placeholder, not a rule. The primary
-        model's `_validation_rules` must be exactly the entries in
-        `domain_spec.what_good_looks_like`, in the same order and words. Do
-        not add, drop, reword, merge, or convert a quality criterion to a
-        `@model_validator` here. Domain-knowledge criteria are proposed and
-        agreed during the domain-spec conversation; by this step, the list is
-        the full set. Each entry is a qualitative rule judgeable from the
+        model's `_validation_rules` must contain the non-deterministic entries
+        from `domain_spec.what_good_looks_like`, verbatim and in the same
+        order. Do not add, drop, reword, merge, or convert a non-deterministic
+        criterion to a `@model_validator` here. A deterministic entry — one a
+        program can decide exactly — must instead be evaluated deterministically
+        by a field constraint or `@model_validator`. Domain-knowledge criteria
+        are proposed and agreed during the domain-spec conversation; by this
+        step, the list is the full set. Each entry is a rule judgeable from the
         model's own fields; presentation, formatting, font, and layout are not
         fields, so do not write a rule about them.
 
         The generated code must satisfy the `Generated code validation rules`
         below. That section is the checkable list; this procedure does not
-        restate it. A mechanically checkable condition belongs in a field
-        constraint or `@model_validator`; declare `_validation_rules` as
-        `ClassVar[list[str]]` or a bare list.
+        restate it. Declare `_validation_rules` as `ClassVar[list[str]]` or a
+        bare list.
 
         Nested value objects may be BaseModels, but they must be fields of the
         primary model (directly or through another nested model) or a type the

@@ -62,7 +62,9 @@ class TestRejectedResult(unittest.TestCase):
         self.assertIn("budget", correction.lower())
         # And the correction says where the missing fact comes from.
         self.assertIn("Ask for what is still missing", correction)
-        self.assertIn("do not invent", correction)
+        self.assertIn("Change only what the rejection identifies", correction)
+        self.assertIn("If the user's suggestion broke a rule", correction)
+        self.assertIn("Never invent a value", correction)
 
     def test_the_last_turn_still_fails_rather_than_asking(self):
         conversation = make_conversation([_BUDGETLESS], output_retries=0)

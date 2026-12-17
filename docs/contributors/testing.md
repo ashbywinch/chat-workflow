@@ -390,7 +390,7 @@ once the failure has been diagnosed.
 The best prompts for multi-turn conversation workflows share a few patterns:
 
 1. **They tell the agent *how* to think, not just *what* to produce.**
-   A prompt that lists fields like "produce: consumer, format, success_criteria..." trains the agent to follow a checklist. A prompt that says "you're an expert — use what the user tells you to fill in the details yourself" trains the agent to listen and propose.
+   A prompt that lists fields like "produce: consumer, format, object_evaluation_criteria..." trains the agent to follow a checklist. A prompt that says "you're an expert — use what the user tells you to fill in the details yourself" trains the agent to listen and propose.
 
 2. **They describe the conversational rhythm with concrete examples.**
    "Synthesize what they've said and share your understanding" is abstract. "For example: 'From what you've described, I'm seeing three phases... Does that match your understanding?'" gives the model a concrete pattern to follow.

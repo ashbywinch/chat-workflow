@@ -47,7 +47,7 @@ class TestWorkflowModel(unittest.TestCase):
                     description="Test",
                     consumer="Inventory",
                     format="Event",
-                    success_criteria="Items reserved",
+                    object_evaluation_criteria="Items reserved",
                     integration_points="Inventory API",
                 )
             ],

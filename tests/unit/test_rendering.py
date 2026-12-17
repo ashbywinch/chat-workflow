@@ -43,7 +43,7 @@ def _deliverable() -> Deliverable:
         description="The written record of a meeting.",
         consumer="Meeting attendees",
         format="A shared document",
-        success_criteria="Every decision has an owner.",
+        object_evaluation_criteria="Every decision has an owner.",
         integration_points="Attendees receive it by email.",
     )
 
@@ -147,7 +147,7 @@ class TestRecordsRenderThemselves(_NoRuleJudge):
 
     def test_a_full_stop_is_not_doubled(self):
         deliverable = _deliverable().model_copy(
-            update={"format": "A shared document.", "success_criteria": "Every decision has an owner."}
+            update={"format": "A shared document.", "object_evaluation_criteria": "Every decision has an owner."}
         )
 
         text = render_result(deliverable, RenderContext())

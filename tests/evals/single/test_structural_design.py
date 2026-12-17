@@ -78,8 +78,9 @@ class TestStructuralDesignEval(unittest.TestCase):
             self.assertIsInstance(result, ComponentStructure)
             self.assertGreaterEqual(len(result.fields), 1)
             # The component's non-deterministic rules are the domain spec's
-            # what_good_looks_like, which must be non-empty and is copied
-            # verbatim by code generation. Structural model validators are
+            # what_good_looks_like, which must be non-empty; code generation
+            # copies its non-deterministic entries verbatim and evaluates
+            # deterministic entries in code. Structural model validators are
             # optional: the step returns an empty list when nothing is
             # structurally enforceable.
             self.assertGreaterEqual(len(domain_spec.what_good_looks_like), 1)

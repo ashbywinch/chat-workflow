@@ -70,16 +70,11 @@ class ComponentDomainSpec(LLMValidated):
         "Non-deterministic is not ambiguous: do not demand a mechanical test "
         "for 'concise'.",
         "An entry does not encode a value from one example (a place name, a date, a person's name) as a requirement.",
-        "A requirement a program could decide exactly — a field is present, a "
-        "date has a format, an owner is not empty — belongs in the fields and "
-        "validators, not in what_good_looks_like.",
         "Every entry in what_good_looks_like must be judgeable from the "
         "artifact's own fields. A fact that lives outside the artifact — what "
         "was actually said in the meeting, whether a correction was made, "
         "whether a decision was missed — is not an entry: the artifact does "
-        "not carry that fact, so no reader of the finished object can check it. "
-        "Put a mechanically checkable condition in the fields and validators, "
-        "not in the list.",
+        "not carry that fact, so no reader of the finished object can check it.",
     ]
 
     name: Annotated[

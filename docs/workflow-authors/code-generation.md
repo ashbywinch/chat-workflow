@@ -22,7 +22,7 @@ A companion convention ("one class per file") keeps the generated codebase organ
 The `Component.create()` flow is the primary consumer of code generation. It works like this:
 
 1. The LLM receives the full context of the component requirements (name, purpose, inputs, outputs, field types, validation rules, method signatures).
-2. The LLM writes the module with the bound file editor tools (`create_file`, `view_file`, `replace_in_file`, `insert_in_file`, `undo_edit`) and ends its turn when the file is correct. The final message is not the source. The generated `_validation_rules` are copied exactly from the design spec's `what_good_looks_like`; domain-knowledge criteria are agreed during the domain conversation, not invented here.
+2. The LLM writes the module with the bound file editor tools (`create_file`, `view_file`, `replace_in_file`, `insert_in_file`, `undo_edit`) and ends its turn when the file is correct. The final message is not the source. The generated `_validation_rules` contain the non-deterministic entries from the design spec's `what_good_looks_like` verbatim; deterministic criteria are evaluated by field constraints or validators. Domain-knowledge criteria are agreed during the domain conversation, not invented here.
 3. The framework reads the file and `ComponentSourceCode`'s deterministic validator formats it with `ruff format`, then checks it with `ruff check` and the framework's own AST rules. A failure is a `ValidationError`, which PydanticAI feeds back to the model as an output retry.
 4. The model corrects the file with the same tools; the step succeeds only when the file on disk passes.
 5. The validated file is the component's `code_path`.

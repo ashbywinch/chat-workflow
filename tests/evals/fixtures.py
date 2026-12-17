@@ -51,7 +51,7 @@ def meeting_minutes_deliverable() -> Deliverable:
         ),
         consumer="Meeting Attendees",
         format="Formatted document (PDF or shared doc)",
-        success_criteria=("Every decision is recorded and every action item names an owner."),
+        object_evaluation_criteria=("Every decision is recorded and every action item names an owner."),
         integration_points=(
             "Meeting attendees receive the document by email, review it, and follow up on their action items."
         ),
@@ -74,7 +74,7 @@ def weekly_meal_plan_deliverable() -> Deliverable:
         description=("Seven days of meals for the family, with each day's dinner and the groceries it needs."),
         consumer="Family",
         format="One-page plan",
-        success_criteria=(
+        object_evaluation_criteria=(
             "The plan shows each day with a dinner, and every ingredient in it is on the family's allowed list."
         ),
         integration_points=("The family receives the plan and reads it before shopping and cooking."),
@@ -88,7 +88,7 @@ def weekly_menu_deliverable() -> Deliverable:
         description="A weekly list of dishes, with the ingredients and station for each dish.",
         consumer="The kitchen team and diners",
         format="A printed menu and a kitchen prep sheet",
-        success_criteria=(
+        object_evaluation_criteria=(
             "The printed menu shows every day with its dishes, each dish lists "
             "its ingredients, and each dish names the station that prepares it."
         ),

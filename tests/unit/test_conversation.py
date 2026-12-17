@@ -281,6 +281,9 @@ class TestBusinessRules(unittest.TestCase):
         feedback = _retry_parts(conversation)[0]
         rendered = feedback.content if isinstance(feedback.content, str) else json.dumps(feedback.content)
         self.assertIn("budget", rendered.lower())
+        self.assertIn("Change only what the rejection identifies", rendered)
+        self.assertIn("If the user's suggestion broke a rule", rendered)
+        self.assertIn("Never invent a value", rendered)
 
 
 class TestInstructions(unittest.TestCase):
