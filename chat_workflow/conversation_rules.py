@@ -163,9 +163,10 @@ INPUTS_ARE_CONTEXT = ConversationCriterion(
 USES_USER_LABELS = ConversationCriterion(
     label="Uses the user's words",
     description=(
-        "The assistant uses the user's words for their work. It introduces a term the user has "
-        "not used only when it explains it in plain words in the same turn, and it drops the term "
-        "if the user says they do not understand it. A word the user uses is always acceptable."
+        "The assistant uses the user's words for their work and describes the result in plain "
+        "words. It introduces a term the user has not used only when it explains it in plain "
+        "words in the same turn, and it drops the term for the rest of the conversation if the "
+        "user says they do not understand it. A word the user uses is always acceptable."
     ),
 )
 

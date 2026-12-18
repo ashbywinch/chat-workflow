@@ -29,7 +29,6 @@ from chat_workflow.mixins import LLMValidated
 
 from ..design_spec import ComponentDesignSpec
 from .componentjudgepayload import ComponentJudgePayload
-from .sourcerules import SourceRules
 
 # lucidlint: ignore-file record-shape the repair layer exchanges AST nodes, schema fragments and tuples with libcst/ast
 # lucidlint: ignore-file assembly-class each repair threads code through its helpers in one ordered pass
@@ -760,9 +759,6 @@ class ComponentSourceCode(TextFileArtifact):
         "that method's conversation procedure only. The class docstring "
         "describes the model, not a conversation; a composite step is not "
         "judged by this rule.",
-        "REJECT any generated docstring or prompt that states the response "
-        "format — JSON, intent, message, result, or 'never reply with plain "
-        "text'. The response schema owns the protocol.",
         "If a generated step declares a conversation checklist, it complements "
         "the step's docstring rather than paraphrasing it, and each rule in the "
         "declared checklist names a behaviour the judge can falsify. A step "
@@ -940,22 +936,6 @@ class ComponentSourceCode(TextFileArtifact):
                 + "), as an @atomic_workflow_step method. A module-level step "
                 "or a step on a helper class is not the component's workflow."
             )
-
-        # A chat-on docstring is a prompt. It must not restate the response
-        # protocol; the schema and Instructor own it.
-        for node in workflow_methods:
-            is_atomic, is_chat_off = _workflow_kind(node)
-            if not is_atomic or is_chat_off:
-                continue
-            docstring = (ast.get_docstring(node) or "").lower()
-            for phrase in SourceRules.PROTOCOL_PHRASES:
-                if phrase in docstring:
-                    raise ValidationError(
-                        f"Workflow docstring for '{node.name}' states the "
-                        f"response protocol ({phrase!r}). The response schema "
-                        "owns the protocol; describe the conversation, not "
-                        "the format."
-                    )
 
         # One artifact: the model the workflow steps produce. Other models
         # are auxiliary — a nested value object reachable through the

@@ -10,9 +10,9 @@
     "first_event_timeout_seconds": 15
   },
   "question_validator": {
-    "provider": "openrouter",
-    "model": "openrouter/google/gemini-3.5-flash-lite",
-    "api_key_env": "OPENROUTER_API_KEY",
+    "provider": "openai",
+    "model": "openai/dynamic/fallback2",
+    "api_key_env": "OPENAI_API_KEY",
     "timeout_seconds": 20
   }
 }

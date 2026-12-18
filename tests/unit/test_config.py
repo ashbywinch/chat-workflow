@@ -140,6 +140,23 @@ class TestConfig(TestCase):
         self.assertIn("anthropic", s)
         self.assertIn("test-m", s)
 
+    def test_question_validator_inherits_the_main_route_and_uses_its_timeout(self):
+        cfg = Config(
+            self._write_config(
+                {
+                    "llm": {"provider": "openai", "model": "openai/dynamic/fallback2"},
+                    "question_validator": {"timeout_seconds": 5},
+                }
+            )
+        )
+
+        validator = cfg.question_validator
+        self.assertIsNotNone(validator)
+        assert validator is not None
+        self.assertEqual(validator.settings.provider, "openai")
+        self.assertEqual(validator.settings.model, "openai/dynamic/fallback2")
+        self.assertEqual(validator.settings.timeout, 5)
+
     def test_debug_from_env(self):
         cfg = Config(self._write_config({"llm": {"provider": "anthropic", "model": "test-m"}}))
 

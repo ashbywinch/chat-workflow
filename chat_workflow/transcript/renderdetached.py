@@ -29,4 +29,10 @@ def render_detached(
         lines.extend(["[error]", conversation.error])
     if conversation.duration_s is not None:
         lines.append(f"[duration] {conversation.duration_s:.0f}s")
+    usage = conversation.usage
+    if usage.requests or usage.total_tokens:
+        lines.append(
+            f"[usage] {usage.requests} request(s), "
+            f"{usage.input_tokens} input tokens, {usage.output_tokens} output tokens"
+        )
     return "\n".join(lines)

@@ -1,105 +1,188 @@
-"""The fast question-count validator and its retry."""
+"""The fast question-count validator and its retry.
+
+The classifier is an ordinary detached Conversation: every outcome — count 0
+or 1 (pass), count >1 (retry), malformed output, transport failure — leaves a
+record with its messages, thinking, result or error, duration and usage.
+"""
 
 import asyncio
 import unittest
-from types import SimpleNamespace
 
 from pydantic_ai import ModelRetry
+from pydantic_ai.messages import ModelResponse, ThinkingPart, ToolCallPart
+from pydantic_ai.models.function import FunctionModel
 
+from chat_workflow import Conversation
 from chat_workflow.models import AgentIntent, Continue, Success
-from chat_workflow.question_count import QuestionCount, QuestionCountSettings
+from chat_workflow.question_count import QuestionCount, QuestionCountResult, QuestionCountSettings
+from chat_workflow.session_log import SessionLog
+from chat_workflow.transcript import TranscriptView, render
+from chat_workflow.turn_budget import TurnBudget
+from tests.conftest import FakeConfig, ScriptedModel
+
+TWO_ASKS = "Does that sound right? Where does that come from?"
+ONE_ASK = "Where does that come from?"
 
 
-class _Completions:
-    def __init__(self, content: str | Exception) -> None:
-        self.content = content
-        self.calls: list[dict] = []
-
-    async def create(self, **kwargs):
-        self.calls.append(kwargs)
-        if isinstance(self.content, Exception):
-            raise self.content
-        return SimpleNamespace(
-            choices=[SimpleNamespace(message=SimpleNamespace(content=self.content))],
-        )
+def _count(count: int) -> dict:
+    return {"intent": "success", "result": {"count": count}}
 
 
-class _Client:
-    def __init__(self, content: str | Exception) -> None:
-        self.completions = _Completions(content)
-        self.chat = SimpleNamespace(completions=self.completions)
-
-
-def _validator(content: str | Exception) -> QuestionCount:
-    return QuestionCount(
-        QuestionCountSettings(model="openrouter/google/gemini-3.5-flash-lite"),
-        client=_Client(content),
-    )
+def _validator(responses: list, *, config: FakeConfig | None = None) -> tuple[QuestionCount, ScriptedModel]:
+    config = config or FakeConfig()
+    script = ScriptedModel(responses)
+    config.model_client = FunctionModel(script)
+    validator = QuestionCount(QuestionCountSettings(), config)
+    return validator, script
 
 
 class TestQuestionCount(unittest.TestCase):
-    def test_the_wire_model_id_drops_the_provider_prefix(self):
-        self.assertEqual(_validator("1").model, "google/gemini-3.5-flash-lite")
+    def test_the_classifier_uses_the_configured_gateway_route(self):
+        config = FakeConfig()
+        config.provider = "openai"
+        config.model = "openai/dynamic/fallback2"
+        config.api_base = "https://gateway.example/v1"
+        config.api_key_env = "OPENAI_API_KEY"
+        validator = QuestionCount(QuestionCountSettings(), config)
 
-    def test_counts_the_integer(self):
-        self.assertEqual(asyncio.run(_validator("2").count("Does that sound right? Where?")), 2)
+        conversation = validator._conversation()
 
-    def test_empty_text_is_zero_without_a_model_call(self):
-        client = _Client("2")
-        validator = QuestionCount(
-            QuestionCountSettings(model="openrouter/google/gemini-3.5-flash-lite"),
-            client=client,
-        )
+        self.assertEqual(conversation.model, "openai/dynamic/fallback2")
+        self.assertEqual(conversation._provider, "openai")
+        self.assertEqual(conversation._api_base, "https://gateway.example/v1")
+        self.assertEqual(conversation._api_key_env, "OPENAI_API_KEY")
 
-        self.assertEqual(asyncio.run(validator.count("   ")), 0)
-        self.assertEqual(client.completions.calls, [])
+    def test_empty_text_is_zero_without_a_model_call_or_record(self):
+        validator, script = _validator([_count(2)])
+        log = SessionLog()
 
-    def test_a_non_integer_fails_open(self):
-        self.assertIsNone(asyncio.run(_validator("many").count("Who?")))
+        with SessionLog.use(log):
+            count = asyncio.run(validator.count("   "))
 
-    def test_a_classifier_error_fails_open(self):
-        self.assertIsNone(asyncio.run(_validator(RuntimeError("down")).count("Who?")))
+        self.assertEqual(count, 0)
+        self.assertEqual(script.calls, [])
+        self.assertEqual(log.detached, [])
 
-    def test_a_continue_with_two_asks_raises_model_retry(self):
-        answer = Continue(
-            intent=AgentIntent.CONTINUE,
-            message="The agenda is one material. Where does it come from?",
-        )
+    def test_one_ask_passes_and_records_its_result(self):
+        validator, _ = _validator([_count(1)])
+        log = SessionLog()
+        answer = Continue(intent=AgentIntent.CONTINUE, message=ONE_ASK)
 
-        with self.assertRaises(ModelRetry) as raised:
-            asyncio.run(_validator("2").validate(answer))
-        self.assertIn("Keep all statements, answers and acknowledgements", str(raised.exception))
+        with SessionLog.use(log):
+            result = asyncio.run(validator.validate(answer))
 
-    def test_the_validator_sees_the_message_and_the_question(self):
-        client = _Client("2")
-        validator = QuestionCount(
-            QuestionCountSettings(model="openrouter/google/gemini-3.5-flash-lite"),
-            client=client,
-        )
-        answer = Continue(
-            intent=AgentIntent.CONTINUE,
-            message="The agenda is one material. Where does it come from?",
-        )
+        self.assertIs(result, answer)
+        self.assertEqual(len(log.detached), 1)
+        record = log.detached[0]
+        self.assertEqual(record.label, "question count")
+        self.assertEqual(record.result, QuestionCountResult(count=1))
+        self.assertIsNone(record.error)
+        self.assertAlmostEqual(record.usage.requests, 1)
+        self.assertGreater(record.usage.total_tokens, 0)
+        self.assertIsNotNone(record.duration_s)
+        self.assertIn(ONE_ASK, render(record.messages, view=TranscriptView.AUDIT))
 
-        with self.assertRaises(ModelRetry):
+    def test_two_asks_raise_model_retry_and_record_the_count(self):
+        validator, _ = _validator([_count(2)])
+        log = SessionLog()
+        answer = Continue(intent=AgentIntent.CONTINUE, message=TWO_ASKS)
+
+        with SessionLog.use(log), self.assertRaises(ModelRetry) as raised:
             asyncio.run(validator.validate(answer))
 
-        sent = client.completions.calls[-1]["messages"][-1]["content"]
-        self.assertIn("The agenda is one material.", sent)
-        self.assertIn("Where does it come from?", sent)
+        self.assertIn("Keep all statements, answers and acknowledgements", str(raised.exception))
+        record = log.detached[0]
+        self.assertEqual(record.result, QuestionCountResult(count=2))
+        self.assertIsNone(record.error)
+        self.assertIn(TWO_ASKS, render(record.messages, view=TranscriptView.AUDIT))
 
-    def test_one_ask_passes(self):
-        answer = Continue(
-            intent=AgentIntent.CONTINUE,
-            message="Where does it come from?",
+    def test_the_classifier_thinking_is_kept(self):
+        thinking = ModelResponse(
+            parts=[
+                ThinkingPart("There is a confirmation and a second question."),
+                ToolCallPart("success", {"intent": "success", "result": {"count": 2}}),
+            ]
         )
+        validator, _ = _validator([thinking])
+        log = SessionLog()
 
-        self.assertIs(asyncio.run(_validator("1").validate(answer)), answer)
+        with SessionLog.use(log):
+            count = asyncio.run(validator.count(TWO_ASKS))
 
-    def test_a_success_is_not_checked(self):
+        self.assertEqual(count, 2)
+        record = log.detached[0]
+        rendered = render(record.messages, view=TranscriptView.AUDIT, result=record.result)
+        self.assertIn("There is a confirmation and a second question.", rendered)
+        self.assertIn('"count": 2', rendered)
+
+    def test_malformed_output_fails_open_and_records_the_error(self):
+        validator, _ = _validator([{"intent": "success", "result": {"answer": "many"}}])
+        log = SessionLog()
+
+        with SessionLog.use(log):
+            count = asyncio.run(validator.count(ONE_ASK))
+
+        self.assertIsNone(count)
+        record = log.detached[0]
+        self.assertIsNone(record.result)
+        self.assertIn("MaxRetriesExceededError", record.error or "")
+        self.assertIn("count", record.error or "")
+        self.assertTrue(record.messages)
+        self.assertGreater(record.usage.requests, 0)
+
+    def test_a_classifier_failure_fails_open_and_records_the_error(self):
+        validator, _ = _validator([RuntimeError("classifier down")])
+        log = SessionLog()
+
+        with SessionLog.use(log):
+            count = asyncio.run(validator.count(ONE_ASK))
+
+        self.assertIsNone(count)
+        record = log.detached[0]
+        self.assertEqual(record.error, "RuntimeError: classifier down")
+        self.assertIsNone(record.result)
+        self.assertIsNotNone(record.duration_s)
+
+    def test_a_success_is_not_checked_or_recorded(self):
+        validator, script = _validator([_count(2)])
+        log = SessionLog()
         answer = Success[int](intent=AgentIntent.SUCCESS, result=1)
 
-        self.assertIs(asyncio.run(_validator("2").validate(answer)), answer)
+        with SessionLog.use(log):
+            result = asyncio.run(validator.validate(answer))
+
+        self.assertIs(result, answer)
+        self.assertEqual(script.calls, [])
+        self.assertEqual(log.detached, [])
+
+    def test_the_classifier_call_does_not_consume_the_session_budget(self):
+        config = FakeConfig()
+        validator, _ = _validator([_count(2)], config=config)
+        outer_script = ScriptedModel(
+            [
+                {"intent": "continue", "message": TWO_ASKS},
+                {"intent": "success", "result": {"value": "done"}},
+            ]
+        )
+        budget = TurnBudget(max_turns=2)
+        conversation: Conversation = Conversation(
+            model="scripted-model",
+            provider="openai",
+            prompt="Test instructions",
+            output_type=dict,
+            model_client=FunctionModel(outer_script),
+            question_validator=validator,
+            budget=budget,
+        )
+        log = SessionLog()
+
+        with SessionLog.use(log):
+            turn = conversation.send("start")
+
+        self.assertEqual(turn.output.intent, AgentIntent.SUCCESS)
+        self.assertEqual(budget.turn_count, 2)
+        self.assertEqual(len(log.detached), 1)
+        self.assertEqual(log.detached[0].result, QuestionCountResult(count=2))
 
 
 if __name__ == "__main__":

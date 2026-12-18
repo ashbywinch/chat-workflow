@@ -102,6 +102,7 @@ class Resource(LLMValidated):
         never fail for that. Use the schema's fields to shape each suggestion;
         do not read the field names back. Only when the list is complete and the
         user has confirmed each material in earlier turns, return it with
-        `success`; the framework shows it.
+        `success`; the framework then shows the finished list for final
+        acceptance, not to confirm an individual material.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

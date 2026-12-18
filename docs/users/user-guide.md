@@ -12,7 +12,8 @@ git clone <repo> && cd chat-workflow && make
 
 # 2. Configure
 # Edit config.json to set your provider + model
-export OPENROUTER_API_KEY=your-key    # or OPENAI_API_KEY, etc.
+export OPENAI_BASE_URL=https://gateway.ai.cloudflare.com/v1/<account>/<gateway>/compat
+export OPENAI_API_KEY=<gateway token>
 
 # 3. Activate and run
 source .venv/bin/activate
@@ -63,9 +64,9 @@ export OPENAI_API_KEY=<gateway token>
 Forking to a direct provider? Set its key instead (`OPENROUTER_API_KEY`,
 `ANTHROPIC_API_KEY`, …) and switch the active preset.
 
-The question validator always calls OpenRouter, whatever the main preset is
-(see [Question validator](#question-validator)). Set `OPENROUTER_API_KEY` to
-enable it.
+The question validator uses the Cloudflare gateway route configured in
+`question_validator` (see [Question validator](#question-validator)), with the
+same gateway token.
 
 ### Provider Configuration
 
@@ -108,20 +109,23 @@ environment variable.
 A turn may ask the user one thing. After a turn that continues the
 conversation, a small fast model counts what the turn asks; more than one ask
 is returned to the main model as a retry, so the correction is the model's next
-turn. The validator always calls OpenRouter, independent of the main preset:
+turn. The validator uses the Cloudflare dynamic route, configured in
+`config.json`:
 
 ```json
 "question_validator": {
-  "provider": "openrouter",
-  "model": "openrouter/google/gemini-3.5-flash-lite",
-  "api_key_env": "OPENROUTER_API_KEY",
-  "timeout_seconds": 5
+  "provider": "openai",
+  "model": "openai/dynamic/fallback2",
+  "api_key_env": "OPENAI_API_KEY",
+  "timeout_seconds": 20
 }
 ```
 
-Set `OPENROUTER_API_KEY` to enable it. Without the key the validator is
-skipped — the turn is otherwise valid — so a run can ask two questions in one
-turn. Remove the `question_validator` block to turn the check off entirely.
+Its `provider`, `model`, endpoint and key variable inherit from the main `llm`
+block when omitted, so the gateway token is all it needs. Without a working
+key the validator fails open — the turn is otherwise valid — so a run can ask
+two questions in one turn. Remove the `question_validator` block to turn the
+check off entirely.
 
 ## Using the CLI
 

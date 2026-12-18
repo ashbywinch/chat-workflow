@@ -13,9 +13,7 @@ from .componentsourcecode import _ruff_format as _ruff_format
 from .componentsourcecode import _ruff_import_sort as _ruff_import_sort
 from .componentsourcecode import _ruff_violations as _ruff_violations
 from .componentsourcecode import _validation_rules_error as _validation_rules_error
-from .sourcerules import SourceRules
 
 __all__ = [
     "ComponentSourceCode",
-    "SourceRules",
 ]

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from typing import Any, Literal, TypedDict
 
+from pydantic_ai.usage import RunUsage
+
 from ..session_log import DetachedConversation, TranscriptSegment
 from .load import load
 from .render import render
@@ -28,6 +30,7 @@ class StoredDetachedConversation(TypedDict):
     detached: Literal[True]
     error: str | None
     duration_s: float | None
+    usage: dict[str, Any]
 
 
 def render_record(
@@ -51,6 +54,7 @@ def render_record(
                     result=session.get("result"),
                     error=session.get("error"),
                     duration_s=session.get("duration_s"),
+                    usage=RunUsage(**(session.get("usage") or {})),
                 ),
                 view=view,
             )

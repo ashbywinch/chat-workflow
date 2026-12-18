@@ -103,12 +103,11 @@ def meeting_analysis() -> ProcessDefinition:
     return ProcessDefinition(
         steps=[
             "Take meeting notes",
-            "Review notes for clarity",
             "Identify action items",
             "Write minutes draft",
         ],
         orchestrating_component="Meeting Minutes Coordinator",
-        participants=["Meeting Attendees", "Note Taker", "Reviewers"],
+        participants=["Note Taker (You)", "Meeting Attendees", "Reviewers"],
     )
 
 

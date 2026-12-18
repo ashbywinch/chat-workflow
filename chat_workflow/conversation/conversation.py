@@ -165,6 +165,9 @@ class Conversation(Generic[T]):
         # The usage of the last completed turn; ask() exposes it so a caller
         # that judges outside a session can still account for the call.
         self._last_usage: RunUsage = RunUsage()
+        # The usage of the turn in flight, kept when that turn fails so a
+        # detached record still accounts for the requests that were made.
+        self._turn_usage: RunUsage = RunUsage()
         # The messages of a run that failed; send() records them, so the log
         # keeps the model's reasoning and tool traffic when a run gives up.
         self._failed_messages: list[ModelMessage] = []
@@ -234,60 +237,60 @@ class Conversation(Generic[T]):
             prompt = None if has_user_turn else self.OPENING_PROMPT
 
         resender = ResendUnusable(self._unusable_resends)
-        if self._model is None:
-            self._model = ProviderCatalog.build_model(
-                provider=self._provider,
-                model=self.model,
-                api_base=self._api_base,
-                api_key_env=self._api_key_env,
-            )
-        self._provider_log = ProviderLog.attach(self._model)
-        one_turn = final_turn or chat_off
-        result_type = (self._final_output_type or self._output_type) if one_turn else self._output_type
-        # A workflow step's answer is an output tool. The two turn shapes are
-        # two tools, so Pydantic validates each shape and a success has no
-        # message field to fill. A plain-text model call (an eval's user
-        # simulation) is not a structured answer and must not be forced through
-        # a tool schema. A file step returns the file itself: text or a binary
-        # file part, never a tool envelope.
-        if result_type is str:
-            output_spec: Any = str
-        elif self._file_mode and not (isinstance(result_type, type) and issubclass(result_type, BaseModel)):
-            output_spec = result_type
-        elif one_turn:
-            output_spec = [
-                ToolOutput(Success[result_type], name="success", strict=True),
-            ]
-        else:
-            output_spec = [
-                ToolOutput(Continue, name="continue", strict=True),
-                ToolOutput(Success[result_type], name="success", strict=True),
-            ]
-        agent: Agent[Any, T] = Agent(
-            self._model,
-            tools=self._tools,
-            output_type=output_spec,
-            system_prompt=self._prompt
-            + (
-                "\n\n## Final turn\n"
-                "No further turn will be offered. Use the success tool with the "
-                "complete result."
-                if final_turn and not self._file_mode
-                else ""
-            ),
-            # lucidlint: ignore record-shape this is PydanticAI's retry-budget mapping, a library wire shape
-            retries={"output": self._output_retries, "tools": self._output_retries},
-            capabilities=[
-                resender,
-                RejectionGuidance(),
-                *([SessionBudget(self._budget)] if self._budget is not None else []),
-            ],
-        )
-        if self._question_validator is not None:
-            agent.output_validator(self._question_validator.validate)
-        if self._output_validator is not None:
-            agent.output_validator(self._output_validator)
         try:
+            if self._model is None:
+                self._model = ProviderCatalog.build_model(
+                    provider=self._provider,
+                    model=self.model,
+                    api_base=self._api_base,
+                    api_key_env=self._api_key_env,
+                )
+            self._provider_log = ProviderLog.attach(self._model)
+            one_turn = final_turn or chat_off
+            result_type = (self._final_output_type or self._output_type) if one_turn else self._output_type
+            # A workflow step's answer is an output tool. The two turn shapes are
+            # two tools, so Pydantic validates each shape and a success has no
+            # message field to fill. A plain-text model call (an eval's user
+            # simulation) is not a structured answer and must not be forced through
+            # a tool schema. A file step returns the file itself: text or a binary
+            # file part, never a tool envelope.
+            if result_type is str:
+                output_spec: Any = str
+            elif self._file_mode and not (isinstance(result_type, type) and issubclass(result_type, BaseModel)):
+                output_spec = result_type
+            elif one_turn:
+                output_spec = [
+                    ToolOutput(Success[result_type], name="success", strict=True),
+                ]
+            else:
+                output_spec = [
+                    ToolOutput(Continue, name="continue", strict=True),
+                    ToolOutput(Success[result_type], name="success", strict=True),
+                ]
+            agent: Agent[Any, T] = Agent(
+                self._model,
+                tools=self._tools,
+                output_type=output_spec,
+                system_prompt=self._prompt
+                + (
+                    "\n\n## Final turn\n"
+                    "No further turn will be offered. Use the success tool with the "
+                    "complete result."
+                    if final_turn and not self._file_mode
+                    else ""
+                ),
+                # lucidlint: ignore record-shape this is PydanticAI's retry-budget mapping, a library wire shape
+                retries={"output": self._output_retries, "tools": self._output_retries},
+                capabilities=[
+                    resender,
+                    RejectionGuidance(),
+                    *([SessionBudget(self._budget)] if self._budget is not None else []),
+                ],
+            )
+            if self._question_validator is not None:
+                agent.output_validator(self._question_validator.validate)
+            if self._output_validator is not None:
+                agent.output_validator(self._output_validator)
             result = self._run_with_transport_retries(agent, prompt, final_turn=final_turn)
         except UnexpectedModelBehavior as exc:
             self._record_failed_run()
@@ -341,7 +344,7 @@ class Conversation(Generic[T]):
         if self._detached is None:
             return
         self._detached.messages[:] = list(self.messages)
-        self._detached.usage = self._last_usage
+        self._detached.usage = self._turn_usage
         self._detached.error = error
         if self._detached_started is not None:
             self._detached.duration_s = time.monotonic() - self._detached_started
@@ -381,6 +384,7 @@ class Conversation(Generic[T]):
         opened on it; the async context manager does, so a conversation does
         not leave sockets to the garbage collector.
         """
+        self._turn_usage = RunUsage()
         async with agent:
             history = list(self.messages)
             has_instructions = any(
@@ -417,7 +421,9 @@ class Conversation(Generic[T]):
                         pass
                 except BaseException:
                     self._failed_messages = run.new_messages()
+                    self._turn_usage = run.usage
                     raise
+                self._turn_usage = run.usage
                 if run.result is None:
                     raise UnexpectedModelBehavior("The run ended without a result.")
                 return run.result

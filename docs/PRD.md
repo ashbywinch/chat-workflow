@@ -358,9 +358,10 @@ declaring nothing gives the default.
    already given.
 5. **Incorporates context.** It builds on what the user has said rather than
    restarting or ignoring it.
-6. **Uses the user's words.** It uses the user's words for their work. It
-   introduces a term the user has not used only when it explains it in plain
-   words in the same turn, and it drops the term if the user says they do not
+6. **Uses the user's words.** It uses the user's words for their work and
+   describes the result in plain words. It introduces a term the user has not
+   used only when it explains it in plain words in the same turn, and it drops
+   the term for the rest of the conversation if the user says they do not
    understand it. A word the user uses is always acceptable.
 7. **Natural conversation.** The conversation feels natural and not like an
    interrogation or like talking to a robot.

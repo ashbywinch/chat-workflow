@@ -140,18 +140,6 @@ class TestComponentSourceCodeProgrammaticValidation(unittest.TestCase):
 class TestSessionPromptPlacement(unittest.TestCase):
     """The framework supplies the session wrapper; generated steps follow it."""
 
-    def test_protocol_text_in_a_step_docstring_is_rejected(self):
-        from chat_workflow.exceptions import ValidationError
-
-        code = VALID_COMPONENT_CODE.replace(
-            "When you have enough, propose the one part you inferred",
-            "Return JSON with intent and result.",
-        )
-        with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
-            _source(_DeterministicOnly, code)
-
-        self.assertIn("response protocol", str(ctx.exception))
-
     def test_a_plain_nested_class_is_rejected(self):
         code = read_fixture("component_source_code", "plain_nested_class.py")
 

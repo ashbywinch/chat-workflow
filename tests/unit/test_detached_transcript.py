@@ -163,6 +163,9 @@ class TestJudgeTranscript(unittest.TestCase):
         )
         record.error = "ModelRequestTimeout: no response"
         record.duration_s = 311.0
+        record.usage.requests = 1
+        record.usage.input_tokens = 20
+        record.usage.output_tokens = 5
         session = Session(io=_IO(), state=log)
 
         sessions = session_transcripts(session)
@@ -171,6 +174,9 @@ class TestJudgeTranscript(unittest.TestCase):
         self.assertEqual(sessions[1]["title"], "rule judge: _Judged")
         self.assertEqual(sessions[1]["error"], "ModelRequestTimeout: no response")
         self.assertEqual(sessions[1]["duration_s"], 311.0)
+        self.assertEqual(sessions[1]["usage"]["requests"], 1)
+        self.assertEqual(sessions[1]["usage"]["input_tokens"], 20)
+        self.assertEqual(sessions[1]["usage"]["output_tokens"], 5)
 
         stored = {"sessions": sessions}
         audit = render_record(stored, TranscriptView.AUDIT)
@@ -178,6 +184,7 @@ class TestJudgeTranscript(unittest.TestCase):
 
         self.assertIn("[detached] rule judge: _Judged", audit)
         self.assertIn("[error]", audit)
+        self.assertIn("[usage] 1 request(s), 20 input tokens, 5 output tokens", audit)
         self.assertIn("Data: the draft", audit)
         self.assertIn("hello", delivered)
         self.assertNotIn("Data: the draft", delivered)

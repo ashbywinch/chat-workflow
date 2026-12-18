@@ -167,14 +167,14 @@ class Config:
         if not data:
             return None
         settings = QuestionCountSettings(
-            provider=data.get("provider", "openrouter"),
-            model=data["model"],
+            provider=data.get("provider", self.provider),
+            model=data.get("model", self.model),
             api_key_env=data.get("api_key_env"),
             api_base=data.get("api_base"),
         )
         if data.get("timeout_seconds") is not None:
             settings = replace(settings, timeout=data["timeout_seconds"])
-        return QuestionCount(settings)
+        return QuestionCount(settings, self)
 
     # The environment variable that turns on debug output.
     _DEBUG_ENV = "CHAT_WORKFLOW_DEBUG"

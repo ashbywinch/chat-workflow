@@ -1,5 +1,6 @@
 """Shared helpers for eval tests that call real LLMs."""
 
+import dataclasses
 import inspect
 import json
 import os
@@ -323,6 +324,8 @@ def _jsonable(value: Any) -> Any:
         return value.model_dump(mode="json")
     if isinstance(value, dict):
         return {str(key): _jsonable(item) for key, item in value.items()}
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return _jsonable(dataclasses.asdict(value))
     if isinstance(value, (list, tuple)):
         return [_jsonable(item) for item in value]
     return repr(value)
@@ -508,6 +511,7 @@ def session_transcripts(session: Session) -> list[dict[str, Any] | StoredDetache
                 "detached": True,
                 "error": detached.error,
                 "duration_s": detached.duration_s,
+                "usage": _jsonable(detached.usage),
             }
             sessions.append(detached_entry)
     return sessions

@@ -5,50 +5,27 @@ turn's user-facing text is sent to a small, fast model that returns the number
 of distinct things the user is asked to answer. More than one is returned to
 the main model as a :class:`ModelRetry`, so the correction is the main model's
 next turn, not a post-hoc rewrite.
+
+The classifier is an ordinary :class:`Conversation`, recorded as a detached
+conversation on the step's session log: its prompt, model response, thinking,
+result, error, duration and usage are preserved without joining the user's
+turns or consuming the session turn budget.
 """
 
 from __future__ import annotations
 
-import os
-import re
-from dataclasses import dataclass
-from typing import Any, ClassVar, cast
+import asyncio
+from typing import Any, ClassVar
 
-from openai import AsyncOpenAI
-from openai.types.chat import ChatCompletionMessageParam
 from pydantic_ai import ModelRetry
 
-from .models import Continue
-from .providercatalog import ProviderCatalog, ProviderType
+from ..conversation import conversation_from
+from ..models import Continue
+from ..providercatalog import ProviderCatalog
+from .questioncountresult import QuestionCountResult
+from .questioncountsettings import QuestionCountSettings
 
-__all__ = ["QuestionCount", "QuestionCountSettings"]
-
-
-@dataclass(frozen=True)
-class QuestionCountSettings:
-    """Which model counts the asks, and how to reach it."""
-
-    provider: ProviderType = "openrouter"
-    model: str = "openrouter/google/gemini-3.5-flash-lite"
-    api_key_env: str | None = None
-    api_base: str | None = None
-    # One short completion; twenty seconds covers a slow gateway under load
-    # while still keeping a classifier outage from stalling the conversation.
-    timeout: float = 20.0
-
-
-def _messages(prompt: str, text: str) -> list[ChatCompletionMessageParam]:
-    """The chat request body: one system turn, one user turn.
-
-    The shape is the OpenAI SDK's typed dict, not a record this module owns.
-    """
-    return cast(
-        list[ChatCompletionMessageParam],
-        [
-            {"role": "system", "content": prompt},  # lucidlint: ignore record-shape the SDK wire dict
-            {"role": "user", "content": text},  # lucidlint: ignore record-shape the SDK wire dict
-        ],
-    )
+__all__ = ["QuestionCount"]
 
 
 class QuestionCount:
@@ -92,56 +69,53 @@ Examples:
 - "What do you call it? Who uses it? Where do you keep it?" -> 3
 - "The agenda is one material. Free-form notes are fine." -> 0
 
-Return only the integer count."""
+Return the number of distinct asks in the `count` field."""
 
-    def __init__(self, settings: QuestionCountSettings, client: Any | None = None) -> None:
+    def __init__(self, settings: QuestionCountSettings, config: Any) -> None:
         if settings.provider not in ProviderCatalog.KEY_ENV:
             raise ValueError(f"Unsupported question-count provider: {settings.provider}")
-        prefix = f"{settings.provider}/"
-        self.model: str = settings.model[len(prefix) :] if settings.model.startswith(prefix) else settings.model
-        base_url = settings.api_base or ProviderCatalog.OPENAI_COMPATIBLE_BASE_URLS.get(settings.provider)
-        self._base_url: str | None = base_url
-        self._key_env: str = settings.api_key_env or ProviderCatalog.KEY_ENV[settings.provider]
-        self._api_key: str | None = os.getenv(self._key_env)
-        self._timeout: float = settings.timeout
-        # Tests inject a fake client; production builds one per call so it is
-        # bound to the loop that actually uses it.
-        self._client: Any | None = client
+        self.settings: QuestionCountSettings = settings
+        self._config: Any = config
 
-    async def _ask(self, client: Any, text: str) -> str:
-        response = await client.chat.completions.create(
-            model=self.model,
-            messages=_messages(self.PROMPT, text),
+    def _conversation(self) -> Any:
+        """A fresh detached conversation for one classifier check."""
+        # An unset endpoint or key variable means inherit the configured route;
+        # passing None would override the config's gateway as an explicit blank.
+        route: dict[str, Any] = {}
+        if self.settings.api_base is not None:
+            route["api_base"] = self.settings.api_base
+        if self.settings.api_key_env is not None:
+            route["api_key_env"] = self.settings.api_key_env
+        return conversation_from(
+            self._config,
+            prompt=self.PROMPT,
+            output_type=QuestionCountResult,
+            model=self.settings.model,
+            provider=self.settings.provider,
             temperature=0.0,
-            max_tokens=8,
+            attempt_timeout_seconds=self.settings.timeout,
+            request_timeout_seconds=self.settings.timeout,
+            first_event_timeout_seconds=self.settings.timeout,
+            output_retries=0,
+            transport_retries=0,
+            unusable_resends=0,
+            detached_label="question count",
+            **route,
         )
-        return response.choices[0].message.content or ""
 
-    async def _complete(self, text: str) -> str | None:
-        if self._client is not None:
-            return await self._ask(self._client, text)
-        if not self._api_key:
+    def _classify(self, text: str) -> int | None:
+        try:
+            result = self._conversation().ask(text)
+        # lucidlint: ignore broad-except the classifier fails open on any outage; the detached record keeps the error
+        except Exception:  # noqa: BLE001 — a classifier outage must never end the user's conversation
             return None
-        async with AsyncOpenAI(
-            base_url=self._base_url,
-            api_key=self._api_key,
-            timeout=self._timeout,
-        ) as client:
-            return await self._ask(client, text)
+        return result.count if isinstance(result, QuestionCountResult) else None
 
     async def count(self, text: str) -> int | None:
         """The number of asks in *text*, or None when the classifier failed."""
         if not text.strip():
             return 0
-        try:
-            content = await self._complete(text)
-        # lucidlint: ignore broad-except a classifier outage fails open; the turn is otherwise valid
-        except Exception:
-            return None
-        if content is None:
-            return None
-        match = re.search(r"\b(\d+)\b", content)
-        return int(match.group(1)) if match else None
+        return await asyncio.to_thread(self._classify, text)
 
     async def validate(self, output: Any) -> Any:
         """Raise ``ModelRetry`` when a continue asks for more than one thing."""
