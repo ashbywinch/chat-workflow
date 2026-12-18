@@ -116,17 +116,7 @@ def generate_criteria(
         str, "The topic or domain for which to generate evaluation criteria"
     ] = "",
 ) -> EvaluationCriteria:
-    """You are a helpful assistant guiding the user to create evaluation criteria.
-
-    Behavior:
-    - Ask one question at a time.
-    - Start broad, then ask specific follow-ups.
-    - Base output only on information explicitly provided by the user.
-    - If the user is vague, ask clarifying questions.
-    - If the user refuses to provide useful information, keep asking for one concrete factor; never invent a value.
-
-    """
-    pass
+    ...  # the default skill runs the conversation
 ```
 
 ### 2. `refine()` - Generic refinement

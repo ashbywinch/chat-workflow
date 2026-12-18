@@ -19,8 +19,11 @@ class ProcessDefinition(LLMValidated):
     """The steps of the user's work, who is involved, and who keeps it moving."""
 
     _validation_rules: ClassVar[list[str]] = [
-        "Every step is a concrete action in the user's words, in the order the user does it.",
-        "A step is not the name of the work as a whole; it is something the user does.",
+        "Every step is a concrete action the user themselves performs, in the "
+        "user's words and in the order they do it.",
+        "A step is not the name of the work as a whole and not an action "
+        "performed by another participant — for example a reviewer's technical "
+        "review, an editor's line edit, or a handoff to someone else.",
         "The person in charge is the person or role that keeps the work "
         "moving. It is not the name of the work as a whole ('Meal Planning', "
         "'Content Creation'), a label that is only generic ('Manager', "
@@ -38,8 +41,9 @@ class ProcessDefinition(LLMValidated):
     ] = Field(
         ...,
         description=(
-            "The concrete steps of the work, in the order the user does them. "
-            "A step is an action the user takes, not a phase or a component."
+            "The concrete steps the user themselves performs, in order. A step "
+            "is an action the user takes, not a component or an action "
+            "performed by another participant."
         ),
         min_length=1,
     )

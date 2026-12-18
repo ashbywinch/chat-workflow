@@ -98,19 +98,20 @@ class WorkflowSpec(BlobSyncMixin, LLMValidated):
         ),
     )
 
-    # The interface judged the component contract. The assembled spec judges
-    # the coverage that needs all the records together.
     _validation_rules: ClassVar[list[str]] = [
-        "Every step in `analysis.steps` is performed by exactly one component "
-        "and appears in that component's `steps`; no step is missing, "
-        "duplicated, or invented.",
-        "Every input in `inputs` is required by at least one component, and "
-        "every component's `required_inputs` is an input of the workflow or "
-        "another component's artifact.",
-        "Every output in `outputs` is produced by exactly one component, whose "
-        "`name`, `document` or `metric` names it.",
-        "There are no gaps: no step, input, or output is left without a home, "
-        "and no component exists without work.",
+        "The components form one coherent end-to-end flow: each component's "
+        "responsibility contributes to the workflow's outputs, no two "
+        "components duplicate the same artifact kind or responsibility, and "
+        "their order follows the process in `analysis.steps`.",
+        "`trigger_conditions` is empty when every component is called "
+        "deterministically. When present, it names only events or conditions "
+        "raised inside the workflow's steps that start an event-driven "
+        "component, in the user's terms; it does not describe external "
+        "triggers, normal control flow, or a trigger no step raises.",
+        "The workflow and component names, purposes, and scopes use the "
+        "terminology of `analysis`, `inputs`, and `outputs`; they do not "
+        "introduce implementation vocabulary or rename the artifacts the "
+        "process already established.",
     ]
 
     @override

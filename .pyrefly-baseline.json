@@ -505,9 +505,9 @@
    "severity": "error"
   },
   {
-   "line": 88,
+   "line": 91,
    "column": 25,
-   "stop_line": 88,
+   "stop_line": 91,
    "stop_column": 27,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
@@ -517,9 +517,9 @@
    "severity": "error"
   },
   {
-   "line": 88,
+   "line": 91,
    "column": 25,
-   "stop_line": 88,
+   "stop_line": 91,
    "stop_column": 27,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
@@ -529,9 +529,9 @@
    "severity": "error"
   },
   {
-   "line": 88,
+   "line": 91,
    "column": 25,
-   "stop_line": 88,
+   "stop_line": 91,
    "stop_column": 27,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
@@ -541,9 +541,9 @@
    "severity": "error"
   },
   {
-   "line": 88,
+   "line": 91,
    "column": 25,
-   "stop_line": 88,
+   "stop_line": 91,
    "stop_column": 27,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
@@ -553,9 +553,9 @@
    "severity": "error"
   },
   {
-   "line": 88,
+   "line": 91,
    "column": 25,
-   "stop_line": 88,
+   "stop_line": 91,
    "stop_column": 27,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
@@ -565,9 +565,9 @@
    "severity": "error"
   },
   {
-   "line": 88,
+   "line": 91,
    "column": 25,
-   "stop_line": 88,
+   "stop_line": 91,
    "stop_column": 27,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
@@ -577,9 +577,9 @@
    "severity": "error"
   },
   {
-   "line": 109,
+   "line": 112,
    "column": 22,
-   "stop_line": 109,
+   "stop_line": 112,
    "stop_column": 24,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
@@ -589,9 +589,9 @@
    "severity": "error"
   },
   {
-   "line": 109,
+   "line": 112,
    "column": 22,
-   "stop_line": 109,
+   "stop_line": 112,
    "stop_column": 24,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
@@ -601,9 +601,9 @@
    "severity": "error"
   },
   {
-   "line": 109,
+   "line": 112,
    "column": 22,
-   "stop_line": 109,
+   "stop_line": 112,
    "stop_column": 24,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
@@ -613,9 +613,9 @@
    "severity": "error"
   },
   {
-   "line": 109,
+   "line": 112,
    "column": 22,
-   "stop_line": 109,
+   "stop_line": 112,
    "stop_column": 24,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
@@ -625,9 +625,9 @@
    "severity": "error"
   },
   {
-   "line": 109,
+   "line": 112,
    "column": 22,
-   "stop_line": 109,
+   "stop_line": 112,
    "stop_column": 24,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,
@@ -637,9 +637,9 @@
    "severity": "error"
   },
   {
-   "line": 109,
+   "line": 112,
    "column": 22,
-   "stop_line": 109,
+   "stop_line": 112,
    "stop_column": 24,
    "path": "tests/unit/test_workflow_component_models.py",
    "code": -2,

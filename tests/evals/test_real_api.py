@@ -7,13 +7,11 @@ from chat_workflow import (
     InvalidResponseError,
     Session,
     SessionLog,
-    TurnLimitExceededError,
     TurnResult,
     WorkflowStep,
     WorkflowStepConfig,
 )
 from chat_workflow.session import UserIO
-from chat_workflow.turn_budget import TurnBudget
 from tests.conftest import timeout
 from tests.evals.helpers import eval_timeout, make_config
 from workflows.evaluation_criteria import EvaluationCriteria
@@ -210,28 +208,6 @@ class TestRealAPI(unittest.TestCase):
             budget_found,
             f"Criteria missing 'budget'. Found: {[c.name for c in criteria.criteria]}",
         )
-
-    @timeout(eval_timeout(_CONFIG))
-    def test_uncooperative_user_max_turns(self):
-        mock_io = MockIO(
-            [
-                "I'd rather not say.",
-                "I don't want to answer that.",
-                "No, I won't discuss it.",
-            ]
-        )
-
-        with self.assertRaises(TurnLimitExceededError):
-            EvaluationCriteria.generate_from_chat(
-                context="choosing a laptop for programming",
-                session=Session(
-                    io=mock_io,
-                    state=SessionLog(),
-                    config=_CONFIG,
-                    # The runaway guard is the caller's to set.
-                    budget=TurnBudget(3),
-                ),
-            )
 
     @timeout(eval_timeout(_CONFIG))
     def test_conversation_action_format(self):

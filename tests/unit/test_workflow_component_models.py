@@ -79,9 +79,12 @@ class TestWorkflowModel(unittest.TestCase):
             self.assertTrue(path.exists())
             self.assertEqual(path.suffix, ".mmd")
 
-    def test_validation_rules_collected(self):
+    def test_quality_rules_are_non_deterministic(self):
+        """WorkflowSpec judges coherence and fit; coverage stays deterministic."""
         rules = WorkflowSpec.collect_all_rules()
-        self.assertTrue(any("Every step" in r for r in rules))
+        self.assertTrue(any("coherent end-to-end flow" in rule for rule in rules))
+        self.assertTrue(any("`trigger_conditions`" in rule for rule in rules))
+        self.assertFalse(any("Every step in" in rule for rule in rules))
 
     def test_missing_required_field(self):
         with self.assertRaises(ValidationError):

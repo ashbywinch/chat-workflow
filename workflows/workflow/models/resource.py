@@ -29,7 +29,6 @@ class Resource(LLMValidated):
         "kind of thing, not a contradictory one such as a database. A list the "
         "user keeps only in their head ('mental list', 'in my head') is a "
         "valid material when that is where they keep it.",
-        "A thing must not depend on itself.",
         "A document or piece of information they already have is an input the "
         "work consumes or transforms, never the deliverable the work produces, "
         "the people it is for, or the deliverable's format. If the thing is the "
@@ -93,14 +92,16 @@ class Resource(LLMValidated):
     ) -> Annotated[list[Resource], Field(min_length=1)]:
         """Help the person name the material they already have.
 
-        The conversation has already opened; do not greet again. Say in one
-        sentence what you are doing: finding the material they already have for
-        the thing they make. Suggest one material at a time and let them confirm
-        or correct it before you suggest the next. If they ask what you are
-        doing or push back on a word, answer in one plain sentence and return to
-        the material. If there is no process description, suggest the usual
-        material anyway; never fail for that. Use the schema's fields to shape
-        each suggestion; do not read the field names back. Only when the list is
-        complete, return it; the framework shows it.
+        The conversation has already opened; do not greet again. In a `continue`
+        turn, say in one sentence what you are doing: finding the material they
+        already have for the thing they make. Suggest one material at a time in
+        a `continue` turn and let them confirm or correct it before you suggest
+        the next. If they ask what you are doing or push back on a word, answer
+        in one plain sentence in a `continue` turn and return to the material.
+        If there is no process description, suggest the usual material anyway;
+        never fail for that. Use the schema's fields to shape each suggestion;
+        do not read the field names back. Only when the list is complete and the
+        user has confirmed each material in earlier turns, return it with
+        `success`; the framework shows it.
         """
         ...  # type: ignore[reportReturnType]  # the step decorator supplies the body

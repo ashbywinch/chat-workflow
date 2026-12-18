@@ -193,7 +193,8 @@ class TestBuildPrompt(unittest.TestCase):
         )
 
         self.assertIn(
-            "Only when the conversation has produced everything it needs to pass ALL checks, return success",
+            "Only when the user has provided or explicitly approved enough "
+            "information to generate an object that will pass ALL checks, return success",
             prompt,
         )
 

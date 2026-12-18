@@ -471,14 +471,14 @@ class TestAutoParamInjection(unittest.TestCase):
         self.assertIn("context: str", prompt)
         self.assertNotIn("session", prompt)
 
-    def test_a_step_docstring_replaces_the_default_prompt(self):
+    def test_generate_from_chat_uses_the_default_prompt(self):
         session = _CapturingSession(make_valid_criteria())
 
         EvaluationCriteria.generate_from_chat(context="birthday ideas", session=session)
 
         prompt = session.workflows[0]._conversation._prompt
-        self.assertIn("You are a helpful assistant guiding the user to create evaluation criteria", prompt)
-        self.assertNotIn("broadly suggest the output", prompt)
+        self.assertIn("broadly suggest the output", prompt)
+        self.assertNotIn("helpful assistant guiding the user to create evaluation criteria", prompt)
 
     def test_chat_decorator_preserves_inline_interpolation(self):
         """{initial_object.model_dump()} style interpolation still works."""
