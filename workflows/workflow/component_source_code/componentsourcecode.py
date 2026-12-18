@@ -651,9 +651,9 @@ def _validation_rules_error(code: str, expected: list[str]) -> str | None:
     if len(declarations) > 1:
         return f"Only the primary model may declare `_validation_rules`; {len(declarations)} classes declare them."
     actual = declarations[0] if declarations else []
-    expected_iter = iter(expected)
-    out_of_order = any(rule not in expected_iter for rule in actual)
     extra = [rule for rule in actual if rule not in expected]
+    present = [rule for rule in actual if rule in expected]
+    out_of_order = present != [rule for rule in expected if rule in present]
     if not extra and not out_of_order:
         return None
     detail: list[str] = []

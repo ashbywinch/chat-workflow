@@ -657,6 +657,7 @@ class TestGeneratedRulesMatchTheDesign(unittest.TestCase):
         error = _validation_rules_error(code, ["a"])
         self.assertIsNotNone(error)
         self.assertIn("added: b", error)
+        self.assertNotIn("not in the design spec's order", error)
 
     def test_a_deterministic_rule_need_not_be_listed(self):
         code = read_fixture("component_source_code", "validation_rules_a_b.py")
