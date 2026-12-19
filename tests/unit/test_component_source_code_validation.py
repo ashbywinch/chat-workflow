@@ -618,6 +618,34 @@ class TestComponentSourceCodeRulesCollection(unittest.TestCase):
         )
 
 
+class TestToolFileCleaning(unittest.TestCase):
+    def test_a_tool_edited_module_is_cleaned_before_validation(self):
+        from chat_workflow.file_artifact import FileOutput
+
+        path = Path(_TMP.name) / f"{uuid.uuid4().hex}.py"
+        imports = (
+            "from pydantic import Field\n\n"
+            "from chat_workflow import atomic_workflow_step\n"
+            "from chat_workflow.mixins import LLMValidated\n"
+            "from chat_workflow.rendering import Renderable"
+        )
+        unsorted = (
+            "from chat_workflow import atomic_workflow_step\n"
+            "from chat_workflow.mixins import LLMValidated\n"
+            "from chat_workflow.rendering import Renderable\n"
+            "from pydantic import Field"
+        )
+        code = VALID_COMPONENT_CODE.replace(imports, unsorted)
+        output = FileOutput(artifact_type=_DeterministicOnly, path=path)
+        tools = {tool.__name__: tool for tool in output.editor_tools()}
+        tools["create_file"](file_text=code)
+
+        artifact = output.result("")
+
+        self.assertIsInstance(artifact, ComponentSourceCode)
+        self.assertEqual(_ruff_import_sort(artifact.text), artifact.text)
+
+
 class TestMechanicalImportSort(unittest.TestCase):
     def test_imports_are_sorted_without_a_model_retry(self):
         code = read_fixture("component_source_code", "unsorted_imports.py.txt")

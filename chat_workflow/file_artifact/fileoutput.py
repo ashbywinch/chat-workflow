@@ -70,6 +70,10 @@ class FileOutput:
             if self.mode == "text":
                 if not self.path.exists():
                     raise ValidationError(f"The file was not created. Use the file editor tools to create {self.path}.")
+                content = self.path.read_text(encoding="utf-8")
+                cleaned = self.artifact_type.clean_content(content)
+                if cleaned != content:
+                    self.path.write_text(cleaned, encoding="utf-8")
                 return self.artifact_type.load(path=self.path)
             return self.artifact_type.write(self.content(), path=self.path)
         if not content and self.path.exists():

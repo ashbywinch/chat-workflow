@@ -160,7 +160,7 @@ class TestComponentCreateWithResponsibilities(_NoRuleJudge):
             ],
             what_good_looks_like=[
                 "Every decision in key_decisions explains why it was made, not just what was decided.",
-                "Action items describe concrete next steps rather than general intentions.",
+                "Every action item states the action the person will take rather than only the topic.",
             ],
             expert_role="Meeting Minutes Administrator",
         )

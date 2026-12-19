@@ -49,7 +49,8 @@ Rules:
 - A choice question such as "Which is more urgent: speed or accuracy?" is one question.
 - A question offering alternatives with "or" is one question, even when the alternatives are described at length.
 - Restating the same question in different words is one question.
-- Giving examples inside one question is one question.
+- A follow-up question about a different decision, item, or field is a separate
+  question, even when it is introduced as an example.
 - A statement, offer, or exclamation is not a question.
 - A list of questions is several questions.
 
@@ -64,6 +65,8 @@ Examples:
 - "Does that make sense? What do you call it?" -> 2
 - "Who gets it next, and what do they do with it?" -> 2
 - "What was the reasoning behind those two decisions -- why launch on 1 August, and why the $50,000 budget?" -> 2
+- "What was the thinking behind those two decisions? For example, was the August
+  launch chosen for the season? And was the budget based on last year's spend?" -> 2
 - "Which is more urgent: speed or accuracy?" -> 1
 - "Can you suggest a format for the notes, or a way to know when they are complete?" -> 1
 - "What do you call it? Who uses it? Where do you keep it?" -> 3

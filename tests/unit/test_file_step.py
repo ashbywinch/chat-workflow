@@ -234,6 +234,28 @@ class TestFileStep(unittest.TestCase):
             self.assertEqual(result.text, "# A tool report.\n")
             self.assertEqual(path.read_text(), "# A tool report.\n")
 
+    def test_a_tool_file_is_cleaned_before_validation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.md"
+            session = _session(
+                [
+                    ModelResponse(
+                        parts=[
+                            ToolCallPart(
+                                tool_name="create_file",
+                                args={"file_text": "```markdown\n# A tool report.\n```\n"},
+                            )
+                        ]
+                    ),
+                    "done",
+                ]
+            )
+
+            result = write_tool_report(topic="the weather", session=session, output_path=path)
+
+            self.assertEqual(result.text, "# A tool report.\n")
+            self.assertEqual(path.read_text(), "# A tool report.\n")
+
     def test_a_tool_file_must_exist_before_the_final_message(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "report.md"
