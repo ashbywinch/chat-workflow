@@ -1,9 +1,9 @@
 {
  "errors": [
   {
-   "line": 270,
+   "line": 271,
    "column": 36,
-   "stop_line": 289,
+   "stop_line": 290,
    "stop_column": 14,
    "path": "chat_workflow/conversation/conversation.py",
    "code": -2,
@@ -121,9 +121,9 @@
    "severity": "error"
   },
   {
-   "line": 19,
+   "line": 20,
    "column": 5,
-   "stop_line": 19,
+   "stop_line": 20,
    "stop_column": 20,
    "path": "tests/unit/test_conversation.py",
    "code": -2,
@@ -133,9 +133,9 @@
    "severity": "warn"
   },
   {
-   "line": 45,
+   "line": 46,
    "column": 49,
-   "stop_line": 45,
+   "stop_line": 46,
    "stop_column": 64,
    "path": "tests/unit/test_conversation.py",
    "code": -2,

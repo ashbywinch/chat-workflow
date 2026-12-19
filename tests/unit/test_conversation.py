@@ -7,6 +7,7 @@ completion, a token-limit stop, a wrong envelope, a good answer).
 
 from __future__ import annotations
 
+import asyncio
 import json
 import unittest
 from typing import Any
@@ -48,6 +49,17 @@ def _retry_parts(conversation: Conversation) -> list[Any]:
 
 
 class TestTypedOutput(unittest.TestCase):
+    def test_send_works_when_called_inside_an_active_event_loop(self):
+        conversation = make_conversation([VALID])
+
+        async def call():
+            return conversation.send("hello")
+
+        turn = asyncio.run(call())
+
+        self.assertIsInstance(turn.output, Success)
+        self.assertEqual(turn.usage.requests, 1)
+
     def test_the_output_is_validated_to_the_requested_type(self):
         conversation = make_conversation([VALID])
 

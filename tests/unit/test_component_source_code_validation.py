@@ -690,6 +690,19 @@ class TestDeterministicSourceChecks(unittest.TestCase):
 
         self.assertIn("tuple", str(ctx.exception).lower())
 
+    def test_a_typing_tuple_field_is_rejected_too(self):
+        from chat_workflow.exceptions import ValidationError
+
+        code = VALID_COMPONENT_CODE.replace(
+            "from typing import ClassVar",
+            "from typing import ClassVar, Tuple",
+        ).replace("attendees: list[str]", "attendees: Tuple[str, ...]")
+
+        with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
+            _source(_DeterministicOnly, code)
+
+        self.assertIn("tuple", str(ctx.exception).lower())
+
 
 class TestImportProbeRoot(unittest.TestCase):
     def test_the_import_probe_root_is_the_checkout_with_the_project_marker(self):

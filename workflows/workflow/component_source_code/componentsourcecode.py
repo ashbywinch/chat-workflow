@@ -870,12 +870,16 @@ class ComponentSourceCode(TextFileArtifact):
                 if isinstance(node, ast.AnnAssign)
                 and isinstance(node.target, ast.Name)
                 and "ClassVar" not in _annotation_names(node.annotation)
-                and any(isinstance(sub, ast.Name) and sub.id == "tuple" for sub in ast.walk(node.annotation))
+                and any(
+                    (isinstance(sub, ast.Name) and sub.id in {"tuple", "Tuple"})
+                    or (isinstance(sub, ast.Attribute) and sub.attr in {"tuple", "Tuple"})
+                    for sub in ast.walk(node.annotation)
+                )
             }
         )
         if tuple_fields:
             raise ValidationError(
-                "Generated fields must not use tuple[...]: the strict answer "
+                "Generated fields must not use tuple[...] or typing.Tuple[...]: the strict answer "
                 "schema rejects prefixItems. Use list[...] (a bounded list if "
                 "the length is fixed): " + ", ".join(tuple_fields)
             )

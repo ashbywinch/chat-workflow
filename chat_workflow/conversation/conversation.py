@@ -27,6 +27,7 @@ accumulates across turns.
 from __future__ import annotations
 
 import asyncio
+import concurrent.futures
 import json
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -369,11 +370,26 @@ class Conversation(Generic[T]):
         self._failed_messages = []
         for attempt in range(attempts):
             try:
-                return asyncio.run(self._run_turn(agent, prompt, final_turn=final_turn))
+                return self._run_turn_sync(agent, prompt, final_turn=final_turn)
             except ModelAPIError as exc:
                 if not Resend.is_transport_failure(exc) or attempt + 1 >= attempts:
                     raise
         raise AssertionError("unreachable: the last attempt raises")
+
+    def _run_turn_sync(
+        self, agent: Agent[Any, T], prompt: str | None, *, final_turn: bool = False
+    ) -> AgentRunResult[T]:
+        """Run one async turn from synchronous code, even inside a running loop."""
+
+        def run() -> AgentRunResult[T]:
+            return asyncio.run(self._run_turn(agent, prompt, final_turn=final_turn))
+
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return run()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+            return pool.submit(run).result()
 
     async def _run_turn(
         self, agent: Agent[Any, T], prompt: str | None, *, final_turn: bool = False
