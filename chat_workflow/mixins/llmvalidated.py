@@ -14,10 +14,10 @@ from pydantic import PrivateAttr, model_validator
 from ..annotations import Projection, Validation
 from ..config import Config
 from ..conversation import conversation_from
-from ..exceptions import ValidationError
 from ..rendering import Renderable
 from .fieldrules import FieldRules
-from .ruleverdicts import RuleVerdicts
+from .rulevalidationerror import RuleValidationError
+from .ruleverdict import RuleVerdict
 
 __all__ = ["LLMValidated"]
 
@@ -180,11 +180,9 @@ class LLMValidated(Renderable):
 
         verdicts = self._judge_rules(self._judge_payload(), rules)
 
-        failures = verdicts.failures()
+        failures = [verdict for verdict in verdicts if verdict.verdict == "fail"]
         if failures:
-            raise ValidationError(
-                "; ".join(f"[{verdict.rule}] {verdict.reasoning} Evidence: {verdict.evidence}" for verdict in failures)
-            )
+            raise RuleValidationError(failures)
 
         self._validated_digest = digest
         return self
@@ -194,7 +192,7 @@ class LLMValidated(Renderable):
         return hashlib.sha256(self.model_dump_json().encode()).hexdigest()
 
     @classmethod
-    def _judge_rules(cls, data: str, rules: list[str]) -> RuleVerdicts:
+    def _judge_rules(cls, data: str, rules: list[str]) -> list[RuleVerdict]:
         """Ask the judge for one verdict per rule.
 
         The transport is a :class:`~chat_workflow.conversation.Conversation`:
@@ -216,8 +214,8 @@ class LLMValidated(Renderable):
             '- "verdict": "pass" if the data satisfies the rule, "fail" if it '
             "does not\n"
             '- "evidence": the exact quote from the data that supports the '
-            "verdict; a fail MUST quote the field or phrase that violates the "
-            "rule\n"
+            "verdict; a fail MUST quote every field, entry, or phrase that "
+            "violates the rule\n"
             "Reasoning explains the judgment; evidence quotes the data. Do not "
             "put an argument in evidence or a quote in reasoning. Do not "
             "propose a correction: the caller decides what to do with a fail."
@@ -230,7 +228,7 @@ class LLMValidated(Renderable):
         conversation = conversation_from(
             config,
             prompt="You are a validation assistant. Evaluate the data against each rule.",
-            output_type=RuleVerdicts,
+            output_type=list[RuleVerdict],
             # The judge reads a whole module; give the request room above the
             # 16k default, which the route treats as the model's token limit.
             max_tokens=32768,

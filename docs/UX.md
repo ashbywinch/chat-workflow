@@ -41,6 +41,8 @@ prompts.
   it as a suggestion.
 - If the session turn budget is exhausted, end with an error that names the
   limit and what remains open — never return a partial object.
+- If the user's answer would break a rule, explain clearly how it would break
+  the rule and discuss what alternative option would be appropriate.
 - If validation fails, say which rule failed in the user's language and ask
   for the specific correction.
 

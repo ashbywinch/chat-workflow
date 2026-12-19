@@ -42,6 +42,9 @@ argument and the quote apart is what makes a contradiction visible instead of
 hiding it inside a prose explanation. The judge does not repair the artifact or
 propose its correction; a response that does not match the schema is sent back
 to the judge with the validation error.
+A failed result raises `RuleValidationError`, which retains the failed
+verdicts (rule, reasoning and evidence) rather than flattening them into one
+message.
 
 Every step's request, and the judge's, carries an explicit reasoning effort. The
 portable "thinking" switch alone is not enough for a gateway route: a dynamic

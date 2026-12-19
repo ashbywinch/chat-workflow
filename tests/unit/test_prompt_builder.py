@@ -158,6 +158,22 @@ class TestBuildPrompt(unittest.TestCase):
         self.assertIn("warm, friendly", prompt)
         self.assertIn("Ask at most one thing per turn", prompt)
 
+    def test_the_default_step_prompt_handles_an_answer_that_breaks_a_rule(self):
+        prompt = _build_prompt(
+            undocumented_workflow,
+            {"inner": InnerShape(name="x")},
+            return_type=InnerShape,
+            conversation_rules={"No repetition": "Do not repeat."},
+            chat=True,
+        )
+
+        self.assertIn(
+            "If the user's answer would break a rule, explain clearly how it "
+            "would break the rule and discuss with the user what alternative "
+            "option would be appropriate.",
+            prompt,
+        )
+
     def test_a_step_without_a_user_gets_the_no_user_text(self):
         prompt = _build_prompt(
             undocumented_workflow,

@@ -61,11 +61,11 @@ needed on the library side, and neither is a store concept:
   entries become `Rule(id, version, text)` values instead of bare strings, so a
   verdict can name the requirement version it operationalises.
 - **The failure carries its evidence.** Today the judge returns typed verdicts
-  and the library raises a `ValidationError` naming the rule and quoting the
-  evidence; the model continues from that message. The deferred change is a
-  verdict that also carries the rule id/version and the attempted artifact, so
-  the application can persist and route it — one signal, no parallel report
-  path.
+  and the library raises a `RuleValidationError` retaining the failed verdicts
+  (rule, reasoning and evidence); the model continues from its rendered
+  message. The deferred change is a verdict that also carries the rule
+  id/version and the attempted artifact, so the application can persist and
+  route it — one signal, no parallel report path.
 - **No I/O.** The library never opens a file, never names a path, and never
   imports a store package.
 

@@ -59,7 +59,7 @@ def _config(*responses: Any) -> Any:
     return config
 
 
-def _pass() -> dict[str, str]:
+def _pass() -> dict[str, Any]:
     return {"rule": _RULE, "reasoning": "The name has a value.", "verdict": "pass", "evidence": "a"}
 
 
@@ -68,7 +68,7 @@ class TestJudgeTranscript(unittest.TestCase):
 
     def test_the_judge_run_is_recorded_and_not_replayed(self):
         log = SessionLog()
-        config = _config({"intent": "success", "result": {"verdicts": [_pass()]}})
+        config = _config({"intent": "success", "result": [_pass()]})
 
         with Config.use(config), SessionLog.use(log):
             _Judged(name="a")
@@ -78,7 +78,7 @@ class TestJudgeTranscript(unittest.TestCase):
         record = log.detached[0]
         self.assertEqual(record.label, "rule judge: _Judged")
         self.assertIsNotNone(record.result)
-        self.assertEqual(record.result.verdicts[0].verdict, "pass")
+        self.assertEqual(record.result[0].verdict, "pass")
         self.assertIsNotNone(record.duration_s)
         self.assertIsNone(record.error)
 
@@ -92,7 +92,7 @@ class TestJudgeTranscript(unittest.TestCase):
         log = SessionLog()
         config = _config(
             {"intent": "success", "result": {"name": "a"}},
-            {"intent": "success", "result": {"verdicts": [_pass()]}},
+            {"intent": "success", "result": [_pass()]},
         )
         session = Session(io=_IO(), state=log, config=config)
 
@@ -101,7 +101,7 @@ class TestJudgeTranscript(unittest.TestCase):
         self.assertEqual(result.name, "a")
         self.assertEqual(len(log.detached), 1)
         self.assertEqual(log.detached[0].label, "rule judge: _Judged")
-        self.assertEqual(log.detached[0].result.verdicts[0].verdict, "pass")
+        self.assertEqual(log.detached[0].result[0].verdict, "pass")
         self.assertFalse(any(text.startswith("Data:") for kind, text in entries(log.messages) if kind == "user"))
 
     def test_a_failed_judge_keeps_its_request_and_error(self):

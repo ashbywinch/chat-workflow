@@ -17,7 +17,7 @@ from chat_workflow import (
     ValidationError,
 )
 from chat_workflow.file_artifact import FileOutput, FileResult
-from chat_workflow.mixins import RulePassed, RuleVerdicts
+from chat_workflow.mixins import RuleVerdict
 
 
 class _Note(TextFileArtifact):
@@ -54,18 +54,16 @@ class _JudgedNote(TextFileArtifact):
 
     @classmethod
     @override
-    def _judge_rules(cls, data: str, rules: list[str]) -> RuleVerdicts:
+    def _judge_rules(cls, data: str, rules: list[str]) -> list[RuleVerdict]:
         cls.judged.append((data, rules))
-        return RuleVerdicts(
-            verdicts=[
-                RulePassed(
-                    rule=rules[0],
-                    reasoning="The content has the greeting.",
-                    verdict="pass",
-                    evidence="hello",
-                )
-            ]
-        )
+        return [
+            RuleVerdict(
+                rule=rules[0],
+                reasoning="The content has the greeting.",
+                verdict="pass",
+                evidence="hello",
+            )
+        ]
 
 
 class _BadImage(BinaryFileArtifact):

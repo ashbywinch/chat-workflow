@@ -1,4 +1,4 @@
-"""The judge's fail verdict."""
+"""The judge's verdict on one rule."""
 
 from __future__ import annotations
 
@@ -6,12 +6,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-__all__ = ["RuleFailed"]
+__all__ = ["RuleVerdict"]
 
 
-
-class RuleFailed(BaseModel):
-    """The judge's verdict that the data does not satisfy one rule."""
+class RuleVerdict(BaseModel):
+    """Whether the data satisfies one rule, with the judge's reasoning and quote."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -23,9 +22,12 @@ class RuleFailed(BaseModel):
             "Why the evidence supports the verdict. This is the judge's own argument, kept apart from the quote."
         ),
     )
-    verdict: Literal["fail"] = Field(description="The data does not satisfy the rule")
+    verdict: Literal["pass", "fail"] = Field(description="Whether the data satisfies the rule")
     evidence: str = Field(
         ...,
         min_length=1,
-        description="The exact quote from the data that shows it violates the rule",
+        description=(
+            "The exact quote from the data that shows the verdict holds; "
+            "a fail quotes every violating field or entry"
+        ),
     )

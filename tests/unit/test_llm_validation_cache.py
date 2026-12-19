@@ -10,7 +10,7 @@ from typing import ClassVar, Self, override
 
 from pydantic import BaseModel, model_validator
 
-from chat_workflow.mixins import LLMValidated, RulePassed, RuleVerdicts
+from chat_workflow.mixins import LLMValidated, RuleVerdict
 
 _RULE = "The name is not empty"
 
@@ -29,18 +29,16 @@ class _Judged(LLMValidated):
 
     @classmethod
     @override
-    def _judge_rules(cls, data: str, rules: list[str]) -> RuleVerdicts:
+    def _judge_rules(cls, data: str, rules: list[str]) -> list[RuleVerdict]:
         cls.judged.append(data)
-        return RuleVerdicts(
-            verdicts=[
-                RulePassed(
-                    rule=_RULE,
-                    reasoning="The name has a value.",
-                    verdict="pass",
-                    evidence="a",
-                )
-            ]
-        )
+        return [
+            RuleVerdict(
+                rule=_RULE,
+                reasoning="The name has a value.",
+                verdict="pass",
+                evidence="a",
+            )
+        ]
 
     @model_validator(mode="after")
     def _count(self) -> Self:
