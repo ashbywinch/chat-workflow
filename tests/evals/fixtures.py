@@ -106,7 +106,7 @@ def meeting_analysis() -> ProcessDefinition:
             "Identify action items",
             "Write minutes draft",
         ],
-        orchestrating_component="Meeting Minutes Coordinator",
+        orchestrating_component="Note Taker (You)",
         participants=["Note Taker (You)", "Meeting Attendees", "Reviewers"],
     )
 
@@ -194,7 +194,7 @@ def minutes_draft_structure() -> ComponentStructure:
             ComponentStructure(
                 name="ActionItem",
                 description="A task assigned during the meeting.",
-                base_class="BaseModel",
+                base_class="Renderable",
                 fields=[
                     StructField(
                         name="description",

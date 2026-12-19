@@ -50,7 +50,7 @@ class ComponentStructure(Renderable):
         description=(
             "Base class for the generated model: 'LLMValidated' for the "
             "artifact (required — it enforces its own domain rules); "
-            "'BaseModel' for a nested record"
+            "'Renderable' for a nested record so every generated class renders"
         ),
     )
     fields: Annotated[
@@ -124,7 +124,7 @@ class ComponentStructure(Renderable):
         If a field is a record with its own fields — an action item with a
         task, an owner and a due date, or an agenda topic with a title and
         notes — define that record in `nested_models`: give it a `name`, a
-        one-sentence `description`, `base_class="BaseModel"`, and its own
+        one-sentence `description`, `base_class="Renderable"`, and its own
         fields and validators. Reference it by name in the parent field's
         `type_expr` (for example `list[ActionItem]`). Do not use `list[dict]`
         for a record, and do not reference a model that is not defined here.

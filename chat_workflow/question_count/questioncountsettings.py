@@ -17,6 +17,6 @@ class QuestionCountSettings:
     model: str = "openai/dynamic/fallback2"
     api_key_env: str | None = None
     api_base: str | None = None
-    # One short completion; twenty seconds covers a slow gateway under load
-    # while still keeping a classifier outage from stalling the conversation.
-    timeout: float = 20.0
+    # One short completion; sixty seconds gives the fallback route the same
+    # headroom as the main model while bounding a classifier outage.
+    timeout: float = 60.0

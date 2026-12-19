@@ -72,7 +72,7 @@ class TestProcessDefinitionEval(unittest.TestCase):
         result = run_multi_turn_eval(
             model_method=ProcessDefinition.generate_from_chat,
             method_kwargs=dict(
-                max_turns=14,
+                max_turns=16,
             ),
             user_persona=user_persona,
         )

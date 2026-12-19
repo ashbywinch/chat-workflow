@@ -9,10 +9,12 @@ import json
 import unittest
 from typing import Annotated, override
 
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, Field, PrivateAttr, TypeAdapter
 
+from chat_workflow.annotations import UserLabel
 from chat_workflow.models import AgentResponse
 from chat_workflow.rendering import (
+    Renderable,
     RenderContext,
     RenderError,
     RenderSurface,
@@ -76,6 +78,13 @@ def _domain() -> ComponentDomainSpec:
     )
 
 
+class _PlainRecord(Renderable):
+    meeting_date: str
+    next_steps: list[str]
+    labeled: Annotated[str, UserLabel("what to do")]
+    _hidden: str = PrivateAttr(default="internal")
+
+
 class _NoRuleJudge(unittest.TestCase):
     """Construct real records without the LLM judge, using the documented skip flag."""
 
@@ -104,6 +113,17 @@ class _NoRuleJudge(unittest.TestCase):
 
 
 class TestRecordsRenderThemselves(_NoRuleJudge):
+    def test_public_fields_render_without_user_labels(self):
+        text = render_result(
+            _PlainRecord(meeting_date="1 June 2026", next_steps=["Draft", "Send"], labeled="Check"),
+            RenderContext(),
+        )
+
+        self.assertIn("meeting date: 1 June 2026", text)
+        self.assertIn("next steps: Draft; Send", text)
+        self.assertIn("what to do: Check", text)
+        self.assertNotIn("internal", text)
+
     def test_a_process(self):
         text = render_result(
             ProcessDefinition(

@@ -4,13 +4,14 @@ from __future__ import annotations
 from datetime import date
 from typing import ClassVar
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import Field, model_validator
 
 from chat_workflow import atomic_workflow_step
 from chat_workflow.mixins import LLMValidated
+from chat_workflow.rendering import Renderable
 
 
-class ActionItem(BaseModel):
+class ActionItem(Renderable):
     """A task assigned during the meeting."""
 
     description: str = Field(..., description="What needs to be done", min_length=1)
@@ -18,7 +19,7 @@ class ActionItem(BaseModel):
     due_date: str = Field(..., description="When it is due", min_length=1)
 
 
-class Invoice(BaseModel):
+class Invoice(Renderable):
     """An invoice that came up during the meeting."""
 
     number: str = Field(..., description="Invoice number", min_length=1)

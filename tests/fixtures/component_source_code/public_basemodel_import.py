@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from chat_workflow import LLMValidated, atomic_workflow_step
+from chat_workflow.rendering import Renderable
 
 
 class Draft(LLMValidated):
@@ -19,7 +20,7 @@ class Draft(LLMValidated):
         ...
 
 
-class Item(BaseModel):
+class Item(Renderable):
     """A nested record."""
 
     description: str = Field(..., min_length=1)

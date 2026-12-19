@@ -27,7 +27,7 @@ The `Component.create()` flow is the primary consumer of code generation. It wor
 4. The model corrects the file with the same tools; the step succeeds only when the file on disk passes.
 5. The validated file is the component's `code_path`.
 
-The model does the semantic work (field types, docstrings, validation patterns). `ruff format` does the deterministic formatting. `ruff check` is a **gate**, not a fixer: a violation goes back to the model, so the model — not the framework — changes the program. There is no AST repair pass and no `ruff check --fix`.
+The model does the semantic work (field types, docstrings, validation patterns). Every generated model class must render its public fields for confirmation: the primary artifact inherits `LLMValidated`, and nested records inherit `Renderable` from `chat_workflow.rendering`. When a field's Python name is domain jargon rather than a plain user phrase, the generated field carries a `UserLabel` annotation with the user's phrase; an unlabeled public field falls back to its name. `ruff format` does the deterministic formatting. `ruff check` is a **gate**, not a fixer: a violation goes back to the model, so the model — not the framework — changes the program. There is no AST repair pass and no `ruff check --fix`.
 
 ```
 LLM designs component         Python source

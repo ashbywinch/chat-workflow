@@ -3,13 +3,14 @@ from __future__ import annotations
 
 from typing import ClassVar
 
-from pydantic import BaseModel, Field
+from pydantic import Field
 
 from chat_workflow import atomic_workflow_step
 from chat_workflow.mixins import LLMValidated
+from chat_workflow.rendering import Renderable
 
 
-class ActionItem(BaseModel):
+class ActionItem(Renderable):
     """A single action item."""
 
     description: str = Field(..., description="What needs to be done", min_length=1)

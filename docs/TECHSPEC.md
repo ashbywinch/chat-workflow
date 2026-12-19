@@ -144,6 +144,10 @@ the derivation, so the question cannot be skipped or paraphrased away.
 A result record is internal; the proposal is for a person. The record renders
 itself — `Renderable.render(context)` in `chat_workflow/rendering.py` — so the
 shape and the user's words live together instead of in a parallel formatter.
+The default projection shows every public field: a `UserLabel` supplies its
+phrase when present, and an unlabeled field falls back to its name with
+underscores read as spaces. A confirmable result that renders no content is an
+error, never a silent acceptance.
 
 - **Audience** — always the user. A developer reads the transcript; there is
   no separate developer rendering.

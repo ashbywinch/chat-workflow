@@ -117,7 +117,7 @@ turn. The validator uses the Cloudflare dynamic route, configured in
   "provider": "openai",
   "model": "openai/dynamic/fallback2",
   "api_key_env": "OPENAI_API_KEY",
-  "timeout_seconds": 20
+  "timeout_seconds": 60
 }
 ```
 

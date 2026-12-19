@@ -202,10 +202,10 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
                 "- Date: June 1st, 2026\n"
                 "- Attended by: Sarah (PM), Mike (Design), Lisa (Engineering)\n"
                 "- Decided to launch the campaign on August 1st with a $50,000 budget\n"
-                "- Action items: Sarah will draft the creative brief by Friday, "
-                "Mike will create mockups by next Wednesday, "
-                "Lisa will estimate engineering hours by Thursday\n"
-                "- Next meeting scheduled for next Monday\n\n"
+                "- Action items: Sarah will draft the creative brief by Friday, June 5, 2026, "
+                "Mike will create mockups by Wednesday, June 10, 2026, "
+                "Lisa will estimate engineering hours by Thursday, June 4, 2026\n"
+                "- Next meeting scheduled for Monday, June 8, 2026\n\n"
                 "You know your meeting well but know nothing about data structures "
                 "or programming. Respond naturally. When the assistant asks about "
                 "one aspect, volunteer ALL related details immediately — don't "
@@ -239,8 +239,10 @@ class TestComponentSourceCodeCodegenEval(unittest.TestCase):
                     meeting_notes=(
                         "Q3 marketing kickoff, 1 June 2026. Sarah, Mike and "
                         "Lisa. Agreed: launch 1 August, budget $50,000. "
-                        "Sarah: creative brief by Friday. Mike: mockups next "
-                        "Wednesday. Lisa: engineering estimate by Thursday."
+                        "Sarah: creative brief by Friday, 5 June 2026. Mike: "
+                        "mockups by Wednesday, 10 June 2026. Lisa: engineering "
+                        "estimate by Thursday, 4 June 2026. Next meeting: "
+                        "Monday, 8 June 2026."
                     ),
                     attendee_list="Sarah (PM), Mike (Design), Lisa (Engineering)",
                 ),

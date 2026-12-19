@@ -24,7 +24,7 @@ from chat_workflow.confirmation import (
     confirmation_policy,
     confirms,
 )
-from chat_workflow.rendering import Renderable, RenderContext
+from chat_workflow.rendering import Renderable, RenderContext, RenderError
 from chat_workflow.session import UserIO
 from chat_workflow.transcript import conversation_messages, entries, render
 from tests.conftest import make_workflow_step_config
@@ -183,14 +183,45 @@ class TestProposeAndConfirm(unittest.TestCase):
         self.assertIsInstance(answer, Yes)
         self.assertEqual(session.fake_io.confirmations, 0)
 
-    def test_an_empty_result_is_not_a_proposal(self):
+    def test_an_empty_result_fails_fast(self):
         session = _Session([])
         policy = self._policy(session)
 
-        answer = policy.ask(_Artifact(text=""))
+        with self.assertRaises(RenderError):
+            policy.ask(_Artifact(text=""))
 
-        self.assertIsInstance(answer, Yes)
         self.assertEqual(session.fake_io.confirmations, 0)
+        self.assertEqual(self.messages, [])
+
+    def test_an_empty_rendering_is_rejected_for_correction(self):
+        session = _Session([Yes()])
+        conversation = _Conversation(
+            [
+                Success(intent=AgentIntent.SUCCESS, result=_Artifact(text="")),
+                Success(intent=AgentIntent.SUCCESS, result=_Artifact(text="the draft")),
+            ]
+        )
+        workflow = WorkflowStep(
+            config=make_workflow_step_config(
+                response_model_override=_Artifact,
+                conversation=conversation,
+                on_success=lambda response: TurnResult[_Artifact].success(response.result),
+                confirmation=ConfirmationContext(
+                    io=session.fake_io,
+                    confirmed=session.state.confirmed,
+                    key="step",
+                    result_type=_Artifact,
+                ),
+            )
+        )
+
+        result = workflow.process_turn("start")
+
+        assert result.result is not None
+        self.assertEqual(result.result.text, "the draft")
+        self.assertEqual(conversation.prompts, ["start", None])
+        self.assertEqual(session.fake_io.confirmations, 1)
+        self.assertIn("rendered nothing", render(workflow.messages))
 
     def test_the_framework_message_is_a_framework_turn(self):
         session = _Session([No(reason="change it")])
@@ -210,6 +241,7 @@ class _Conversation:
     def __init__(self, outputs) -> None:
         self.outputs = list(outputs)
         self.messages = []
+        self.transcript = self.messages
         self.prompts = []
 
     def bind_budget(self, budget):

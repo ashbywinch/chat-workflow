@@ -14,9 +14,11 @@ __all__ = ["Renderable"]
 class Renderable(BaseModel):
     """A record that can describe itself to a person.
 
-    The default is a projection of the record's labeled fields. A record
-    overrides :meth:`render` only to format a nested shape; the override may
-    not add a claim the record does not hold.
+    The default is a projection of the record's public fields. A
+    :class:`UserLabel` supplies the phrase when present; an unlabeled field
+    falls back to its name with underscores read as spaces. A record overrides
+    :meth:`render` only to format a nested shape; the override may not add a
+    claim the record does not hold.
     """
 
     def render(self, context: RenderContext) -> str:
@@ -24,12 +26,12 @@ class Renderable(BaseModel):
         labels = user_labels(self)
         lines: list[str] = []
         for name in type(self).model_fields:
-            if name not in labels:
+            if name.startswith("_"):
                 continue
             rendered = renderer.value(getattr(self, name))
             if not rendered:
                 continue
-            phrase = labels[name].phrase
+            phrase = labels[name].phrase if name in labels else name.replace("_", " ")
             # A label phrased as a question takes its answer, not a colon.
             question = phrase.rstrip().endswith("?")
             if "\n" in rendered:

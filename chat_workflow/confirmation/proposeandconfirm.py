@@ -13,7 +13,7 @@ from pydantic_ai.messages import (
 )
 
 from ..models import Confirmation, FrameworkMessage, ProposalMessage, Yes
-from ..rendering import RenderContext, render_result
+from ..rendering import RenderContext, RenderError, render_result
 from .confirmationio import ConfirmationIO
 from .confirmationpolicy import ConfirmationPolicy
 
@@ -53,7 +53,10 @@ class _ProposeAndConfirm(Generic[T]):
     def ask(self, result: T) -> Confirmation:
         text = render_result(result, RenderContext())
         if not text:
-            return Yes()
+            raise RenderError(
+                "The result rendered nothing to show the user; a confirmable "
+                "result must show at least one public field."
+            )
         confirmed = self._confirmed.get(self._key)
         if text == self._last_proposal or text == confirmed:
             # The step returned the draft unchanged. The user has already

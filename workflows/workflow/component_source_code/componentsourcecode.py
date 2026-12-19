@@ -26,6 +26,7 @@ from chat_workflow.conversation_rules import DEFAULT_RULES
 from chat_workflow.exceptions import ValidationError
 from chat_workflow.file_artifact import TextFileArtifact
 from chat_workflow.mixins import LLMValidated
+from chat_workflow.rendering import Renderable
 
 from ..design_spec import ComponentDesignSpec
 from .componentjudgepayload import ComponentJudgePayload
@@ -242,6 +243,43 @@ def _uses_llm_validated(main_cls: object, tree: ast.AST) -> bool:
         and base.id in {"LLMValidated", "FileArtifact", "TextFileArtifact", "BinaryFileArtifact"}
         for base in node.bases
     )
+
+
+def _non_renderable_models(
+    models: list[Any],
+    tree: ast.AST,
+    *,
+    runtime_available: bool,
+) -> list[str]:
+    """Generated model classes that cannot render their public fields."""
+    if runtime_available:
+        return sorted(
+            model.__name__
+            for model in models
+            if isinstance(model, type) and not issubclass(model, Renderable)
+        )
+    # AST fallback: resolve the renderable base classes through module classes.
+    renderable_bases = {"Renderable", "LLMValidated", "FileArtifact", "TextFileArtifact", "BinaryFileArtifact"}
+    nodes = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.ClassDef)}
+    renderable = set(renderable_bases)
+    changed = True
+    while changed:
+        changed = False
+        for name, node in nodes.items():
+            if name in renderable:
+                continue
+            bases = {
+                base.id
+                if isinstance(base, ast.Name)
+                else base.attr
+                if isinstance(base, ast.Attribute)
+                else ""
+                for base in node.bases
+            }
+            if bases & renderable:
+                renderable.add(name)
+                changed = True
+    return sorted(_class_name(model) for model in models if _class_name(model) not in renderable)
 
 
 def _returned_model_names(
@@ -1204,6 +1242,19 @@ class ComponentSourceCode(TextFileArtifact):
                 "@model_validator methods alone are not enough."
             )
 
+        non_renderable = _non_renderable_models(
+            base_model_subclasses,
+            tree,
+            runtime_available=runtime_available,
+        )
+        if non_renderable:
+            raise ValidationError(
+                "Every generated model class must be renderable and inherit "
+                "Renderable or LLMValidated. Non-renderable classes: "
+                + ", ".join(non_renderable)
+                + ". Import Renderable from chat_workflow.rendering for nested records."
+            )
+
         violations = _ruff_violations(code)
         if violations:
             source_lines = code.splitlines()
@@ -1307,11 +1358,18 @@ class ComponentSourceCode(TextFileArtifact):
         `structure.base_class` is the base for the primary model (`LLMValidated`,
         imported from `chat_workflow`). `structure.nested_models` defines nested
         value objects: generate one class for each, with its own `base_class`
-        (usually `BaseModel`) and its fields; a field's `type_expr` may reference
-        a nested model by name. Honour `structure.model_validators` and
-        `structure.extra_imports` when they are set. Required string fields use
+        (`Renderable`, imported from `chat_workflow.rendering`) and its fields;
+        a field's `type_expr` may reference a nested model by name. Every
+        generated model class must be renderable. Honour
+        `structure.model_validators` and `structure.extra_imports` when they are
+        set. Required string fields use
         `Field(..., min_length=1, description=...)`; the primary model's fields
-        pass `description=` to `Field(...)`.
+        pass `description=` to `Field(...)`. When a field's Python name is
+        domain jargon rather than a plain phrase the user would say, annotate
+        its type with `Annotated[..., UserLabel("<the user's phrase>")]` (import
+        `Annotated` from `typing` and `UserLabel` from `chat_workflow`), using
+        the user-facing description from the design spec; plain field names
+        need no label.
 
         The entry in the example is a placeholder, not a rule. The primary
         model's `_validation_rules` must contain the non-deterministic entries
@@ -1330,18 +1388,18 @@ class ComponentSourceCode(TextFileArtifact):
         restate it. Declare `_validation_rules` as `ClassVar[list[str]]` or a
         bare list.
 
-        Nested value objects may be BaseModels, but they must be fields of the
-        primary model (directly or through another nested model) or a type the
-        methods use or return; never define a second independent artifact in
-        the same module. Define each nested value object before the primary
-        model that references it; do not rely on a forward reference. Example:
+        Nested value objects must inherit `Renderable` (imported from
+        `chat_workflow.rendering`), and they must be fields of the primary
+        model (directly or through another nested model) or a type the methods
+        use or return; never define a second independent artifact in the same
+        module. Define each nested value object before the primary model that
+        references it; do not rely on a forward reference. Example:
 
-            class ActionItem(BaseModel):
+            class ActionItem(Renderable):
                 description: str = Field(..., description="What to do", min_length=1)
                 owner: str = Field(..., description="Who owns it", min_length=1)
 
-        Then `action_items: list[ActionItem] = Field(...)`. A dataclass or
-        TypedDict is also fine for a nested shape. Every list of records must
+        Then `action_items: list[ActionItem] = Field(...)`. Every list of records must
         define the record's fields: for an action item, the action, the owner,
         the due date, and the status; for an agenda topic, the topic and its
         discussion. A list of anonymous objects with no fields cannot be filled

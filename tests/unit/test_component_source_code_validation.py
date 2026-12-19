@@ -453,8 +453,8 @@ class TestDeterministicConstraints(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         code = VALID_COMPONENT_CODE.replace(
-            "from pydantic import BaseModel, Field",
-            "from pydantic import BaseModel, Field, field_validator",
+            "from pydantic import Field",
+            "from pydantic import Field, field_validator",
         ).replace(
             "    @atomic_workflow_step\n",
             read_fixture("component_source_code", "field_validator_taking_self.py.txt"),
@@ -471,8 +471,8 @@ class TestDeterministicConstraints(unittest.TestCase):
         from chat_workflow.exceptions import ValidationError
 
         code = VALID_COMPONENT_CODE.replace(
-            "from pydantic import BaseModel, Field",
-            "from pydantic import BaseModel, Field, model_validator",
+            "from pydantic import Field",
+            "from pydantic import Field, model_validator",
         ).replace(
             "    @atomic_workflow_step\n",
             read_fixture("component_source_code", "model_validator_with_field_name.py.txt"),
@@ -542,6 +542,23 @@ class TestDeterministicConstraints(unittest.TestCase):
             _source(_DeterministicOnly, code)
 
         self.assertIn("E501", str(ctx.exception))
+
+    def test_non_renderable_generated_class_is_rejected(self):
+        from chat_workflow.exceptions import ValidationError
+
+        code = (
+            VALID_COMPONENT_CODE.replace(
+                "from chat_workflow.rendering import Renderable\n", ""
+            )
+            .replace("from pydantic import Field", "from pydantic import BaseModel, Field")
+            .replace("class ActionItem(Renderable):", "class ActionItem(BaseModel):")
+        )
+
+        with self.assertRaises((ValidationError, PydanticValidationError)) as ctx:
+            _source(_DeterministicOnly, code)
+
+        self.assertIn("renderable", str(ctx.exception).lower())
+        self.assertIn("ActionItem", str(ctx.exception))
 
     def test_private_validation_rules_are_rejected(self):
         """An annotated list[str] is a Pydantic private attribute, not a rule."""
