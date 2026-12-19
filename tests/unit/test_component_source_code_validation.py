@@ -39,6 +39,7 @@ from tests.sample_code import (
 )
 from workflows.workflow.component_source_code import (
     ComponentSourceCode,
+    _repository_root,
     _ruff_import_sort,
     _validation_rules_error,
 )
@@ -688,6 +689,14 @@ class TestDeterministicSourceChecks(unittest.TestCase):
             _source(_DeterministicOnly, code)
 
         self.assertIn("tuple", str(ctx.exception).lower())
+
+
+class TestImportProbeRoot(unittest.TestCase):
+    def test_the_import_probe_root_is_the_checkout_with_the_project_marker(self):
+        root = _repository_root()
+
+        self.assertTrue((root / "pyproject.toml").is_file())
+        self.assertTrue((root / "chat_workflow").is_dir())
 
 
 class TestGeneratedRulesMatchTheDesign(unittest.TestCase):

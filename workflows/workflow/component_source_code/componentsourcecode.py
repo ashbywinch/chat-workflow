@@ -587,6 +587,14 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[a-z0-9]+", text.lower())
 
 
+def _repository_root() -> Path:
+    """The checkout that holds the source packages generated modules import."""
+    for parent in Path(__file__).resolve().parents:
+        if (parent / "pyproject.toml").is_file():
+            return parent
+    return Path.cwd()
+
+
 def _import_failure(code: str, cache: dict[str, str | None]) -> str | None:
     """Import the module the way a caller will, and return the real traceback.
 
@@ -612,11 +620,10 @@ def _import_failure(code: str, cache: dict[str, str | None]) -> str | None:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "generated.py"
         path.write_text(code, encoding="utf-8")
-        # The package sits one level deeper than the old flat module: the repo
-        # root is three parents up, not two.
-        root = str(Path(__file__).resolve().parents[3])
+        root = str(_repository_root())
         env = dict(os.environ)
-        env["PYTHONPATH"] = os.pathsep.join([root, env["PYTHONPATH"]] if env.get("PYTHONPATH") else [root])
+        existing = env.get("PYTHONPATH")
+        env["PYTHONPATH"] = f"{root}{os.pathsep}{existing}" if existing else root
         try:
             completed = subprocess.run(
                 [sys.executable, str(Path(__file__).with_name("importprobe.py")), str(path)],

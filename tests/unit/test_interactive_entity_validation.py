@@ -7,6 +7,7 @@ instantiation time.
 """
 
 import unittest
+from typing import ClassVar
 
 from pydantic import Field
 
@@ -96,7 +97,7 @@ class TestInteractiveEntityValidationRules(unittest.TestCase):
         """_validation_rules is a class attribute accessible for prompt injection."""
 
         class TaskEntity(InteractiveEntity):
-            _validation_rules: str = "title must be non-empty and at most 100 characters"
+            _validation_rules: ClassVar[str] = "title must be non-empty and at most 100 characters"
             title: str = ""
 
         entity = TaskEntity()
@@ -119,7 +120,7 @@ class TestInteractiveEntityValidationRules(unittest.TestCase):
         """An empty value violates the rule at instantiation time."""
 
         class TaskEntity(InteractiveEntity):
-            _validation_rules: str = "title must be non-empty"
+            _validation_rules: ClassVar[str] = "title must be non-empty"
             title: str = ""
 
         # Empty title violates _validation_rules — should raise ValidationError
@@ -130,7 +131,7 @@ class TestInteractiveEntityValidationRules(unittest.TestCase):
         """Numeric rules such as 'between 1 and 5' are enforced."""
 
         class PriorityEntity(InteractiveEntity):
-            _validation_rules: str = "priority must be between 1 and 5 (inclusive)"
+            _validation_rules: ClassVar[str] = "priority must be between 1 and 5 (inclusive)"
             priority: int = 3
 
         # Out-of-range value violates _validation_rules
@@ -141,7 +142,7 @@ class TestInteractiveEntityValidationRules(unittest.TestCase):
         """Data that satisfies _validation_rules passes without error."""
 
         class TaskEntity(InteractiveEntity):
-            _validation_rules: str = "title must be non-empty"
+            _validation_rules: ClassVar[str] = "title must be non-empty"
             title: str = ""
 
         # This should work — _validation_rules doesn't auto-enforce yet
@@ -167,7 +168,7 @@ class TestInteractiveEntityModelValidation(unittest.TestCase):
         """
 
         class TaskEntity(InteractiveEntity):
-            _validation_rules: str = "if priority > 5, description is required"
+            _validation_rules: ClassVar[str] = "if priority > 5, description is required"
             title: str = ""
             priority: int = 1
             description: str = ""
@@ -188,7 +189,7 @@ class TestInteractiveEntityModelValidation(unittest.TestCase):
         """
 
         class DatedEntity(InteractiveEntity):
-            _validation_rules: str = "end_date must be after start_date"
+            _validation_rules: ClassVar[str] = "end_date must be after start_date"
             start: int = 0
             end: int = 0
 
@@ -200,7 +201,7 @@ class TestInteractiveEntityModelValidation(unittest.TestCase):
         """A rule that cannot compare its fields fails the rule, not the validator."""
 
         class MixedDatedEntity(InteractiveEntity):
-            _validation_rules: str = "end must be after start"
+            _validation_rules: ClassVar[str] = "end must be after start"
             start: str = ""
             end: int = 0
 
@@ -211,7 +212,7 @@ class TestInteractiveEntityModelValidation(unittest.TestCase):
         """Data satisfying all business rules passes validation."""
 
         class TaskEntity(InteractiveEntity):
-            _validation_rules: str = "title must be non-empty"
+            _validation_rules: ClassVar[str] = "title must be non-empty"
             title: str = ""
 
         entity = TaskEntity(title="my task")
@@ -256,7 +257,7 @@ class TestInteractiveEntityValidationSystem(unittest.TestCase):
         """
 
         class BaseTask(InteractiveEntity):
-            _validation_rules: str = "title is required"
+            _validation_rules: ClassVar[str] = "title is required"
             title: str = ""
 
         class ExtendedTask(BaseTask):
@@ -275,7 +276,7 @@ class TestInteractiveEntityValidationSystem(unittest.TestCase):
         """
 
         class TaskEntity(InteractiveEntity):
-            _validation_rules: str = "title must be non-empty"
+            _validation_rules: ClassVar[str] = "title must be non-empty"
             title: str = ""
 
         try:

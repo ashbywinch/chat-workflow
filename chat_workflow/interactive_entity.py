@@ -9,7 +9,7 @@ methods that are generated dynamically.
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, ClassVar
 
 import pydantic
 from pydantic import BaseModel
@@ -41,7 +41,7 @@ class InteractiveEntity(BaseModel):
             rules for this entity's fields and business logic.
     """
 
-    _validation_rules: str | list[str] = ""
+    _validation_rules: ClassVar[str | list[str]] = ""
 
     def __init__(self, **data: Any) -> None:
         try:

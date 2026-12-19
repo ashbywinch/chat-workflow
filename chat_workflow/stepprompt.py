@@ -42,7 +42,8 @@ class StepPrompt:
         self.func: Callable[..., Any] = func
         self.runtime_kwargs: dict[str, Any] = runtime_kwargs or {}
         self.signature: Signature = Signature(func)
-        self.parameters: list[str] = list(inspect.signature(func).parameters)
+        self._inspect_signature: inspect.Signature = inspect.signature(func)
+        self.parameters: list[str] = list(self._inspect_signature.parameters)
 
     def types_section(self) -> str:
         """The ``## Types`` section: one schema per input type.
@@ -184,8 +185,8 @@ class StepPrompt:
     def _effective_value(self, name: str) -> Any:
         if name in self.runtime_kwargs:
             return self.runtime_kwargs[name]
-        param = inspect.signature(self.func).parameters[name]
-        if param.default is not inspect.Parameter.empty:
+        param = self._inspect_signature.parameters.get(name)
+        if param is not None and param.default is not inspect.Parameter.empty:
             return param.default
         return None
 

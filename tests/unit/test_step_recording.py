@@ -115,6 +115,17 @@ class TestCallTree(unittest.TestCase):
 
 
 class TestDirectComposite(unittest.TestCase):
+    def test_a_composite_classmethod_keeps_its_decorator_markers(self):
+        class Assembler:
+            @composite_workflow_step
+            @classmethod
+            def assemble(cls, *, session: Session) -> str:
+                return "assembled"
+
+        self.assertTrue(getattr(Assembler.assemble, "_is_workflow", False))
+        self.assertTrue(getattr(Assembler.assemble, "_is_workflow_step", False))
+        self.assertFalse(getattr(Assembler.assemble, "_chat", True))
+
     def test_a_direct_composite_records_its_call_and_result(self):
         session = Session(io=_IO(), state=SessionLog())
 
