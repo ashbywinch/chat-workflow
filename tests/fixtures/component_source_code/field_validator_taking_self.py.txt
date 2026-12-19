@@ -1,0 +1,5 @@
+    @field_validator("meeting_date")
+    def _check_date(self, value: str) -> str:
+        return value.strip()
+
+    @workflow_step

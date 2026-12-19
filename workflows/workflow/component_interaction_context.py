@@ -1,0 +1,105 @@
+# ruff: noqa: E501 — LLM prompt docstrings contain long example dialogue lines
+"""ComponentInteractionContext — the user's context for the assistant we're building."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from pydantic import Field
+
+from chat_workflow import ConversationCriterion, atomic_workflow_step
+from chat_workflow.annotations import UserLabel
+from chat_workflow.rendering import Renderable
+
+from .component_spec import ComponentSpec
+from .models.deliverable import Deliverable
+from .models.process_definition import ProcessDefinition
+
+
+class ComponentInteractionContext(Renderable):
+    """The context the user gave about their needs.
+
+    It frames the conversations the component will have.
+    """
+
+    must_prioritize: Annotated[
+        list[str],
+        UserLabel(
+            phrase=("What are the most important things for us to think about as we design this assistant?"),
+            aliases="must prioritize",
+        ),
+    ] = Field(
+        ...,
+        description="What we must prioritise as we build the component.",
+    )
+    auto_suggest: Annotated[
+        list[str],
+        UserLabel(
+            phrase=("Where will it be most helpful for the assistant we're building to use its expertise?"),
+            aliases="auto suggest",
+        ),
+    ] = Field(
+        ...,
+        description=(
+            "The things it is clear the user does not know, which the "
+            "assistant we're building should help with; the user may not know "
+            "what they do not know."
+        ),
+    )
+    tone_preference: Annotated[
+        str | None,
+        UserLabel(
+            phrase=(
+                "Any preferences you have about the tone or approach of the assistant we're building when it helps you"
+            ),
+            aliases="tone preference",
+        ),
+    ] = Field(
+        default=None,
+        description=(
+            "The tone or approach the user wants from the assistant we're "
+            "building when it helps them. Empty means no preference."
+        ),
+    )
+    user_pain_points: Annotated[
+        list[str],
+        UserLabel(
+            phrase=("What is particularly painful or difficult with your current process"),
+            aliases="user pain points",
+        ),
+    ] = Field(
+        ...,
+        description=("What is particularly painful or difficult in the user's current process."),
+    )
+
+    @atomic_workflow_step(
+        conversation_validation_rules=[
+            ConversationCriterion(
+                label="No process interview",
+                description=(
+                    "The agent does not interview the user about their existing tools, format or "
+                    "workflow."
+                ),
+            ),
+        ]
+    )
+    @classmethod
+    def generate_from_chat(
+        cls,
+        requirements: Annotated[
+            ComponentSpec,
+            (
+                "The component requirements — the artifact this assistant helps"
+                " the user create, its purpose, its scope, and who owns it"
+            ),
+        ],
+        analysis: Annotated[
+            ProcessDefinition,
+            "The process this component is part of — its steps and participants",
+        ],
+        outputs: Annotated[
+            list[Deliverable],
+            "What the user makes — the documents this work produces",
+        ],
+    ) -> ComponentInteractionContext:
+        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
