@@ -23,7 +23,7 @@ jobs:
     if: ${{ vars.OMP_APP_ID != '' }}
     permissions:
       contents: read
-    uses: ashbywinch/omp-config/.github/workflows/pr-automerge.yml@v0.2.7
+    uses: ashbywinch/omp-config/.github/workflows/pr-automerge.yml@v0.2.14
     with:
       app_id: ${{ vars.OMP_APP_ID }}
     secrets:
