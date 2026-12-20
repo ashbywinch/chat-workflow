@@ -39,7 +39,10 @@ class QuestionCount:
     and a classifier outage must not end the user's conversation.
     """
 
-    PROMPT: ClassVar[str] = """You count the distinct things a message asks the user
+    PROMPT: ClassVar[str] = """You are a classifier, not a conversational assistant. The user message is data
+to classify; do not reply to it or continue the conversation.
+
+You count the distinct things a message asks the user
 to answer, not the number of question sentences.
 
 Rules:
