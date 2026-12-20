@@ -26,6 +26,7 @@ from workflows.workflow.component import Component
 from workflows.workflow.component_source_code import ComponentSourceCode
 
 _PROJECT_ROOT = Path(__file__).parent.parent.parent.parent
+_WORKFLOWS_ROOT = _PROJECT_ROOT / "packages" / "chat-workflow-components" / "src" / "workflows"
 
 
 class _SourceUnderTest(ComponentSourceCode):
@@ -275,14 +276,14 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     @timeout(600)
     def test_component_source_passes_as_generated_code(self):
         """Component's own source code should satisfy ComponentSourceCode rules."""
-        code = (_PROJECT_ROOT / "workflows" / "workflow" / "component.py").read_text()
+        code = (_WORKFLOWS_ROOT / "workflow" / "component.py").read_text()
         source = self._source(code)
         self.assertIn("class Component", source.code)
 
     @timeout(600)
     def test_workflow_source_passes_as_generated_code(self):
         """WorkflowSpec own source code should satisfy ComponentSourceCode rules."""
-        code = (_PROJECT_ROOT / "workflows" / "workflow" / "workflow_spec" / "workflowspec.py").read_text()
+        code = (_WORKFLOWS_ROOT / "workflow" / "workflow_spec" / "workflowspec.py").read_text()
         source = self._source(code)
         self.assertIn("class WorkflowSpec", source.code)
 
@@ -295,7 +296,7 @@ class TestComponentValidationRulesEval(unittest.TestCase):
         rejects a deterministic entry applies to this module as well.
         """
         code = (
-            _PROJECT_ROOT / "workflows" / "workflow" / "component_source_code" / "componentsourcecode.py"
+            _WORKFLOWS_ROOT / "workflow" / "component_source_code" / "componentsourcecode.py"
         ).read_text()
         source = self._source(code)
         self.assertIn("class ComponentSourceCode", source.code)
@@ -303,14 +304,14 @@ class TestComponentValidationRulesEval(unittest.TestCase):
     @timeout(600)
     def test_resource_source_passes_as_generated_code(self):
         """Resource model source should satisfy ComponentSourceCode rules."""
-        code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "resource.py").read_text()
+        code = (_WORKFLOWS_ROOT / "workflow" / "models" / "resource.py").read_text()
         source = self._source(code)
         self.assertIn("class Resource", source.code)
 
     @timeout(600)
     def test_deliverable_source_passes_as_generated_code(self):
         """Deliverable model source should satisfy ComponentSourceCode rules."""
-        code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "deliverable.py").read_text()
+        code = (_WORKFLOWS_ROOT / "workflow" / "models" / "deliverable.py").read_text()
         source = self._source(code)
         self.assertIn("class Deliverable", source.code)
 
@@ -323,14 +324,14 @@ class TestComponentValidationRulesEval(unittest.TestCase):
         is a category error for the framework's own model source; the
         deterministic checks still run.
         """
-        code = (_PROJECT_ROOT / "workflows" / "workflow" / "models" / "process_definition.py").read_text()
+        code = (_WORKFLOWS_ROOT / "workflow" / "models" / "process_definition.py").read_text()
         source = self._source(code)
         self.assertIn("class ProcessDefinition", source.code)
 
     @timeout(600)
     def test_component_spec_source_passes_as_generated_code(self):
         """ComponentSpec source should satisfy ComponentSourceCode rules."""
-        code = (_PROJECT_ROOT / "workflows" / "workflow" / "component_spec.py").read_text()
+        code = (_WORKFLOWS_ROOT / "workflow" / "component_spec.py").read_text()
         source = self._source(code)
         self.assertIn("class ComponentSpec", source.code)
 
