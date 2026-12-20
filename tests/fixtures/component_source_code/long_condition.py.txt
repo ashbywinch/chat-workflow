@@ -1,0 +1,4 @@
+def f(self, date):
+    if self.next_meeting_date and self.meeting_date and date.fromisoformat(self.next_meeting_date) < date.fromisoformat(self.meeting_date):
+        return 1
+    return 0

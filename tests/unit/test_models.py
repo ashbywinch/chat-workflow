@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
 import unittest
+from typing import override
 
 from pydantic import TypeAdapter, ValidationError
 
-from chat_workflow import AgentIntent, AgentResponse, Continue, Failure, Success, TurnResult
+from chat_workflow import (
+    AgentIntent,
+    AgentResponse,
+    Continue,
+    Success,
+    TurnResult,
+)
 from workflows.evaluation_criteria import Criterion, EvaluationCriteria
 
 
@@ -41,6 +48,7 @@ class TestCriterionModel(unittest.TestCase):
 
 
 class TestEvaluationCriteriaModel(unittest.TestCase):
+    @override
     def setUp(self):
         self.valid_criteria = [
             Criterion(name="budget", description="Budget constraint", weight=8.0),
@@ -157,7 +165,7 @@ class TestEvaluationCriteriaModel(unittest.TestCase):
 
 
 class TestAgentResponseShapes(unittest.TestCase):
-    """The three shapes are the schema: each carries exactly its own fields."""
+    """The two shapes are the schema: each carries exactly its own fields."""
 
     def test_conversation_action_continue(self):
         action = Continue(intent=AgentIntent.CONTINUE, message="What's your budget?")
@@ -174,29 +182,23 @@ class TestAgentResponseShapes(unittest.TestCase):
             ],
         )
 
-        action = Success[EvaluationCriteria](intent=AgentIntent.SUCCESS, result=criteria)
+        action = Success[EvaluationCriteria](
+            intent=AgentIntent.SUCCESS,
+            result=criteria,
+        )
 
         self.assertEqual(action.intent, AgentIntent.SUCCESS)
         self.assertEqual(action.result, criteria)
 
-    def test_conversation_action_failure(self):
-        action = Failure(intent=AgentIntent.FAILURE, message="Can't help with that")
-
-        self.assertEqual(action.intent, AgentIntent.FAILURE)
-        self.assertEqual(action.message, "Can't help with that")
-
     def test_the_schema_forbids_mixing_the_shapes(self):
-        """`continue` has no result property, `success` no message property.
+        """`continue` has no result; `success` carries only the object.
 
-        A model validator could only reject such an answer after it was
-        written, and Pydantic never serialises validator logic into the
-        schema the model reads. The union puts the rule in the shape: the
-        forbidden field is absent, and `extra="forbid"` rejects it if sent.
+        The union puts the rule in the shape: the forbidden field is absent,
+        and `extra="forbid"` rejects it if sent.
         """
         branches = {
             "continue": (Continue, ("message",)),
             "success": (Success[EvaluationCriteria], ("result",)),
-            "failure": (Failure, ("message",)),
         }
         for intent, (variant, expected) in branches.items():
             schema = TypeAdapter(variant).json_schema()
@@ -208,16 +210,43 @@ class TestAgentResponseShapes(unittest.TestCase):
                 {"intent": "continue", "message": "Which?", "result": {"context": "x", "criteria": []}}
             )
 
+        # A success is the object: it has no prose to ask with.
+        with self.assertRaises(ValueError):
+            TypeAdapter(AgentResponse[EvaluationCriteria]).validate_python(
+                {
+                    "intent": "success",
+                    "message": "Does that look right?",
+                    "result": EvaluationCriteria(
+                        context="test",
+                        criteria=[
+                            Criterion(name="budget", description="Budget", weight=8.0),
+                            Criterion(name="quality", description="Quality", weight=7.0),
+                        ],
+                    ).model_dump(),
+                }
+            )
+
     def test_each_shape_requires_its_own_fields(self):
+        with self.assertRaises(ValueError):
+            Continue.model_validate({"intent": AgentIntent.CONTINUE})
         with self.assertRaises(ValueError):
             Continue(intent=AgentIntent.CONTINUE, message="")
         with self.assertRaises(ValueError):
-            Success[EvaluationCriteria](intent=AgentIntent.SUCCESS, result=None)
+            Success[EvaluationCriteria](
+                intent=AgentIntent.SUCCESS,
+                result=None,
+            )
+
+    def test_the_failure_intent_is_not_an_option(self):
+        self.assertNotIn("FAILURE", AgentIntent.__members__)
         with self.assertRaises(ValueError):
-            Failure(intent=AgentIntent.FAILURE, message="")
+            TypeAdapter(AgentResponse[EvaluationCriteria]).validate_python(
+                {"intent": "failure", "message": "Cannot help."}
+            )
 
 
 class TestTurnResultModel(unittest.TestCase):
+    @override
     def setUp(self):
         self.valid_criteria = EvaluationCriteria(
             context="test",
@@ -237,23 +266,16 @@ class TestTurnResultModel(unittest.TestCase):
     def test_success_factory_method(self):
         result = TurnResult[EvaluationCriteria].success(self.valid_criteria)
 
-        self.assertEqual(result.message, "Completed successfully!")
+        self.assertIsNone(result.message)
         self.assertEqual(result.result, self.valid_criteria)
-        self.assertTrue(result.is_complete)
-
-    def test_failure_factory_method(self):
-        result = TurnResult[EvaluationCriteria].failure("Maximum turns reached")
-
-        self.assertEqual(result.message, "Maximum turns reached")
-        self.assertIsNone(result.result)
         self.assertTrue(result.is_complete)
 
     def test_direct_creation(self):
-        result = TurnResult[EvaluationCriteria](result=self.valid_criteria, message="Custom message", is_complete=True)
+        result = TurnResult[EvaluationCriteria](message="Custom message", is_complete=False)
 
-        self.assertEqual(result.result, self.valid_criteria)
+        self.assertIsNone(result.result)
         self.assertEqual(result.message, "Custom message")
-        self.assertTrue(result.is_complete)
+        self.assertFalse(result.is_complete)
 
 
 if __name__ == "__main__":

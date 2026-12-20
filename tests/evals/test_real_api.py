@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 import unittest
+from typing import override
 
 from chat_workflow import (
     AgentIntent,
-    AgentResponse,
-    AtomicWorkflow,
-    AtomicWorkflowConfig,
-    AtomicWorkflowFailedError,
+    InvalidResponseError,
     Session,
     SessionLog,
-    TurnLimitExceededError,
     TurnResult,
+    WorkflowStep,
+    WorkflowStepConfig,
 )
 from chat_workflow.session import UserIO
 from tests.conftest import timeout
@@ -20,19 +19,14 @@ from workflows.evaluation_criteria import EvaluationCriteria
 _CONFIG = make_config()
 
 
-
 def _continuing(action) -> TurnResult:
     return TurnResult[EvaluationCriteria].continuing(action.message or "")
 
 
 def _success(action) -> TurnResult:
     if action.result is None:
-        raise AtomicWorkflowFailedError("SUCCESS intent returned no result")
+        raise InvalidResponseError("SUCCESS intent returned no result")
     return TurnResult[EvaluationCriteria].success(action.result)
-
-
-def _failure(action) -> AtomicWorkflowFailedError:
-    return AtomicWorkflowFailedError(action.message or "No reason given")
 
 
 class MockIO(UserIO):
@@ -40,9 +34,11 @@ class MockIO(UserIO):
         self.responses = list(responses)
         self.outputs = []
 
-    def echo(self, message: str) -> None:
+    @override
+    def display(self, message: str) -> None:
         self.outputs.append(message)
 
+    @override
     def prompt(self, label: str) -> str:
         if self.responses:
             return self.responses.pop(0)
@@ -52,23 +48,25 @@ class MockIO(UserIO):
 class TestRealAPI(unittest.TestCase):
     @timeout(eval_timeout(_CONFIG))
     def test_call_llm_returns_valid_action(self):
-        orchestrator = AtomicWorkflow(
-            config=AtomicWorkflowConfig(
-                system_prompt=(
+        orchestrator = WorkflowStep(
+            config=WorkflowStepConfig(
+                prompt=(
                     "You are a helpful assistant that creates evaluation criteria. "
-                    "When returning intent='success' with criteria, you MUST include "
-                    "a criterion named 'budget' (lowercase). "
-                    "Use intent='continue' to ask questions, intent='success' to return criteria, "
-                    "intent='failure' if unable to help."
+                    "When you use the success tool, you MUST include a criterion "
+                    "named 'budget' (lowercase). Use the continue tool to ask "
+                    "questions and the success tool to return criteria. The "
+                    "success tool carries only the result."
                 ),
-                response_model=AgentResponse[EvaluationCriteria],
+                response_model=EvaluationCriteria,
                 max_turns=5,
                 model=_CONFIG.model,
                 provider=_CONFIG.provider,
                 api_base=_CONFIG.api_base,
                 api_key_env=_CONFIG.api_key_env,
                 transport_retries=_CONFIG.max_retries,
+                attempt_timeout_seconds=_CONFIG.attempt_timeout_seconds,
                 request_timeout_seconds=_CONFIG.request_timeout_seconds,
+                first_event_timeout_seconds=_CONFIG.first_event_timeout_seconds,
                 initial_messages=[
                     {
                         "role": "user",
@@ -77,15 +75,12 @@ class TestRealAPI(unittest.TestCase):
                 ],
                 on_continue=_continuing,
                 on_success=_success,
-                on_failure=_failure,
             )
         )
 
         action = orchestrator._call_llm()
 
-        self.assertIn(action.intent, [AgentIntent.CONTINUE, AgentIntent.SUCCESS, AgentIntent.FAILURE])
-
-        if action.intent in [AgentIntent.CONTINUE, AgentIntent.FAILURE]:
+        if action.intent == AgentIntent.CONTINUE:
             self.assertIsNotNone(action.message)
             self.assertTrue(len(action.message) > 0)
 
@@ -100,9 +95,7 @@ class TestRealAPI(unittest.TestCase):
 
         action = orchestrator._call_llm()
 
-        self.assertIn(action.intent, [AgentIntent.CONTINUE, AgentIntent.SUCCESS, AgentIntent.FAILURE])
-
-        if action.intent in [AgentIntent.CONTINUE, AgentIntent.FAILURE]:
+        if action.intent == AgentIntent.CONTINUE:
             self.assertIsNotNone(action.message)
             self.assertTrue(len(action.message) > 0)
 
@@ -128,7 +121,6 @@ class TestRealAPI(unittest.TestCase):
 
         criteria = EvaluationCriteria.generate_from_chat(
             context="choosing a birthday gift",
-            max_turns=6,
             session=Session(io=mock_io, state=SessionLog(), config=_CONFIG),
         )
 
@@ -141,24 +133,26 @@ class TestRealAPI(unittest.TestCase):
         )
 
     @timeout(eval_timeout(_CONFIG))
-    def test_single_turn_with_real_llm(self):
-        orchestrator = AtomicWorkflow(
-            config=AtomicWorkflowConfig(
-                system_prompt=(
+    def test_direct_workflow_step_with_real_llm(self):
+        orchestrator = WorkflowStep(
+            config=WorkflowStepConfig(
+                prompt=(
                     "You are a helpful assistant for creating evaluation criteria. "
-                    "When returning intent='success' with criteria, you MUST include "
-                    "a criterion named 'budget' (lowercase). "
-                    "Use intent='continue' to ask questions, intent='success' to return criteria, "
-                    "intent='failure' if unable to help."
+                    "When you use the success tool, you MUST include a criterion "
+                    "named 'budget' (lowercase). Use the continue tool to ask "
+                    "questions and the success tool to return criteria. The "
+                    "success tool carries only the result."
                 ),
-                response_model=AgentResponse[EvaluationCriteria],
+                response_model=EvaluationCriteria,
                 max_turns=3,
                 model=_CONFIG.model,
                 provider=_CONFIG.provider,
                 api_base=_CONFIG.api_base,
                 api_key_env=_CONFIG.api_key_env,
                 transport_retries=_CONFIG.max_retries,
+                attempt_timeout_seconds=_CONFIG.attempt_timeout_seconds,
                 request_timeout_seconds=_CONFIG.request_timeout_seconds,
+                first_event_timeout_seconds=_CONFIG.first_event_timeout_seconds,
                 initial_messages=[
                     {
                         "role": "user",
@@ -167,15 +161,19 @@ class TestRealAPI(unittest.TestCase):
                 ],
                 on_continue=_continuing,
                 on_success=_success,
-                on_failure=_failure,
             )
         )
 
         result = orchestrator.process_turn("")
 
         self.assertIsInstance(result, TurnResult)
-        self.assertIsNotNone(result.message)
-        self.assertTrue(len(result.message) > 0)
+        if result.is_complete:
+            self.assertIsNone(result.message)
+            self.assertIsInstance(result.result, EvaluationCriteria)
+        else:
+            self.assertIsNotNone(result.message)
+            self.assertTrue(result.message)
+            self.assertIsNone(result.result)
 
         if result.result:
             self.assertIsInstance(result.result, EvaluationCriteria)
@@ -199,7 +197,6 @@ class TestRealAPI(unittest.TestCase):
 
         criteria = EvaluationCriteria.generate_from_chat(
             context="choosing a birthday gift for a 7-year-old",
-            max_turns=10,
             session=Session(io=mock_io, state=SessionLog(), config=_CONFIG),
         )
 
@@ -213,41 +210,26 @@ class TestRealAPI(unittest.TestCase):
         )
 
     @timeout(eval_timeout(_CONFIG))
-    def test_uncooperative_user_max_turns(self):
-        mock_io = MockIO(
-            [
-                "I'm not sure",
-                "Maybe something good",
-                "Whatever you think",
-            ]
-        )
-
-        with self.assertRaises((TurnLimitExceededError, AtomicWorkflowFailedError)):
-            EvaluationCriteria.generate_from_chat(
-                context="choosing a laptop for programming",
-                max_turns=3,
-                session=Session(io=mock_io, state=SessionLog(), config=_CONFIG),
-            )
-
-    @timeout(eval_timeout(_CONFIG))
     def test_conversation_action_format(self):
-        orchestrator = AtomicWorkflow(
-            config=AtomicWorkflowConfig(
-                system_prompt=(
+        orchestrator = WorkflowStep(
+            config=WorkflowStepConfig(
+                prompt=(
                     "You are a helpful assistant for creating evaluation criteria. "
-                    "When returning intent='success' with criteria, you MUST include "
-                    "a criterion named 'budget' (lowercase). "
-                    "Use intent='continue' to ask questions, intent='success' to return criteria, "
-                    "intent='failure' if unable to help."
+                    "When you use the success tool, you MUST include a criterion "
+                    "named 'budget' (lowercase). Use the continue tool to ask "
+                    "questions and the success tool to return criteria. The "
+                    "success tool carries only the result."
                 ),
-                response_model=AgentResponse[EvaluationCriteria],
+                response_model=EvaluationCriteria,
                 max_turns=5,
                 model=_CONFIG.model,
                 provider=_CONFIG.provider,
                 api_base=_CONFIG.api_base,
                 api_key_env=_CONFIG.api_key_env,
                 transport_retries=_CONFIG.max_retries,
+                attempt_timeout_seconds=_CONFIG.attempt_timeout_seconds,
                 request_timeout_seconds=_CONFIG.request_timeout_seconds,
+                first_event_timeout_seconds=_CONFIG.first_event_timeout_seconds,
                 initial_messages=[
                     {
                         "role": "user",
@@ -256,13 +238,17 @@ class TestRealAPI(unittest.TestCase):
                 ],
                 on_continue=_continuing,
                 on_success=_success,
-                on_failure=_failure,
             )
         )
 
         result = orchestrator.process_turn("Please include budget as a criterion")
+        for _ in range(3):
+            if result.is_complete:
+                break
+            result = orchestrator.process_turn("Please go ahead and create the criteria with budget.")
         self.assertIsInstance(result, TurnResult)
-        self.assertIsNotNone(result.message)
+        self.assertTrue(result.is_complete)
+        self.assertIsNone(result.message)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,8 @@ Common test configuration and fixtures.
 
 import signal
 import sys
+import time
+import unittest
 from functools import wraps
 from pathlib import Path
 from typing import Any
@@ -13,12 +15,12 @@ from pydantic_ai.messages import ModelMessage, ModelResponse, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 from chat_workflow import (
-    AgentResponse,
-    AtomicWorkflowConfig,
-    AtomicWorkflowFailedError,
     Conversation,
+    InvalidResponseError,
     TurnResult,
+    WorkflowStepConfig,
 )
+from tests.evalstats import begin_eval, end_eval, write_eval_entry
 from workflows.evaluation_criteria import Criterion, EvaluationCriteria
 
 # Add the project root to Python path
@@ -51,13 +53,27 @@ def timeout(seconds: int):
             # Set the signal handler
             old_handler = signal.signal(signal.SIGALRM, handler)
             signal.alarm(seconds)
+            started = time.monotonic()
+            tokens = begin_eval()
+            skipped = False
 
             try:
                 return func(*args, **kwargs)
+            except unittest.SkipTest:
+                skipped = True
+                raise
             finally:
                 # Restore original handler and cancel alarm
                 signal.alarm(0)
                 signal.signal(signal.SIGALRM, old_handler)
+                try:
+                    if not skipped:
+                        write_eval_entry(
+                            test_name=f"{func.__module__}.{func.__qualname__}",
+                            duration_s=time.monotonic() - started,
+                        )
+                finally:
+                    end_eval(tokens)
 
         return wrapper
 
@@ -72,9 +88,13 @@ class FakeConfig:
     api_base = None
     api_key_env = None
     max_retries = 3
+    attempt_timeout_seconds = 20
     request_timeout_seconds = 30
+    first_event_timeout_seconds = 10
     debug = False
     extra_headers: dict[str, str] = {}
+    temperature: float | None = None
+    model_client: Any = None
 
 
 def make_valid_criteria() -> EvaluationCriteria:
@@ -89,40 +109,50 @@ def make_valid_criteria() -> EvaluationCriteria:
 
 
 def _success(action) -> TurnResult:
-    """The success callback: a success turn always carries a result."""
+    """The success callback: a success turn carries its result, not a message."""
     if action.result is None:
-        raise AtomicWorkflowFailedError("SUCCESS intent returned no result")
+        raise InvalidResponseError("SUCCESS intent returned no result")
     return TurnResult[EvaluationCriteria].success(action.result)
 
 
-def make_atomic_workflow_config(
+def make_workflow_step_config(
     response_model_override: type | None = None,
-    max_turns: int = 10,
+    max_turns: int | None = 10,
     **overrides: Any,
-) -> AtomicWorkflowConfig:
-    """Create a standard AtomicWorkflowConfig for testing."""
+) -> WorkflowStepConfig:
+    """Create a standard WorkflowStepConfig for testing."""
     kwargs = dict(
-        system_prompt="Test prompt",
-        response_model=response_model_override or AgentResponse[EvaluationCriteria],
+        prompt="Test prompt",
+        response_model=response_model_override or EvaluationCriteria,
         max_turns=max_turns,
-        on_continue=lambda action: TurnResult[EvaluationCriteria].continuing(action.message or ""),
+        on_continue=lambda action: TurnResult[EvaluationCriteria].continuing(action.text),
         on_success=_success,
-        on_failure=lambda action: AtomicWorkflowFailedError(action.message or "No reason given"),
     )
     kwargs.update(overrides)
-    return AtomicWorkflowConfig(**kwargs)
+    return WorkflowStepConfig(**kwargs)
 
 
 def text_response(payload: Any) -> ModelResponse:
-    """A model response that calls the ``answer`` tool with *payload*.
+    """A model response that calls the output tool for *payload*'s intent.
 
     The answer travels as a tool call: the endpoints behind this model enforce
-    a tool's schema and ignore ``response_format``. The schema wraps the
-    intents' union in an object under ``response``, so the arguments do too.
+    a tool's schema and ignore ``response_format``. Each intent is its own
+    output tool, so the success tool's arguments have no message field to fill.
     """
-    if isinstance(payload, dict) and "response" not in payload:
-        payload = {"response": payload}
-    return ModelResponse(parts=[ToolCallPart("answer", payload)])
+    if isinstance(payload, str):
+        return ModelResponse(parts=[ToolCallPart("continue", payload)])
+    response = payload
+    intent = response.get("intent", "continue") if isinstance(response, dict) else "continue"
+    if intent == "success":
+        response.pop("message", None)
+        response.pop("question", None)
+    if intent == "continue":
+        # The continue is one user-facing message; an old scripted payload may
+        # have carried the question in its own field.
+        response["message"] = response.get("message") or response.get("question", "")
+        response.pop("question", None)
+    name = intent if intent in ("continue", "success") else "continue"
+    return ModelResponse(parts=[ToolCallPart(name, response)])
 
 
 class ScriptedModel:
@@ -155,14 +185,16 @@ def make_conversation(
     responses: list[Any],
     *,
     output_type: type | None = None,
+    final_output_type: type | None = None,
     **overrides: Any,
 ) -> Any:
     """A Conversation on a scripted model: no network, no provider."""
     script = ScriptedModel(responses)
     conversation = Conversation(
         model="scripted-model",
-        instructions="Test instructions",
-        output_type=output_type or AgentResponse[EvaluationCriteria],
+        prompt="Test instructions",
+        output_type=output_type or EvaluationCriteria,
+        final_output_type=final_output_type or EvaluationCriteria,
         model_client=FunctionModel(script),
         **overrides,
     )
