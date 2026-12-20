@@ -51,7 +51,11 @@ class Deliverable(LLMValidated):
         UserLabel(phrase="who it is for", aliases="consumer"),
     ] = Field(
         ...,
-        description="Who uses or receives it (a person, role, or team); name the party only — what they do with it belongs in integration_points",
+        description=(
+            "Who uses or receives it (a person, role, or team), including "
+            "occasional or ad-hoc readers the user mentions; name only who they "
+            "are — what they do with it belongs in integration_points"
+        ),
         min_length=1,
     )
     format: Annotated[
