@@ -268,25 +268,28 @@ class Conversation(Generic[T]):
                     ToolOutput(Continue, name="continue", strict=True),
                     ToolOutput(Success[result_type], name="success", strict=True),
                 ]
-            agent: Agent[Any, T] = Agent(
-                self._model,
-                tools=self._tools,
-                output_type=output_spec,
-                system_prompt=self._prompt
-                + (
-                    "\n\n## Final turn\n"
-                    "No further turn will be offered. Use the success tool with the "
-                    "complete result."
-                    if final_turn and not self._file_mode
-                    else ""
+            agent = cast(
+                Agent[Any, T],
+                Agent(
+                    self._model,
+                    tools=self._tools,
+                    output_type=output_spec,
+                    system_prompt=self._prompt
+                    + (
+                        "\n\n## Final turn\n"
+                        "No further turn will be offered. Use the success tool with the "
+                        "complete result."
+                        if final_turn and not self._file_mode
+                        else ""
+                    ),
+                    # lucidlint: ignore record-shape this is PydanticAI's retry-budget mapping, a library wire shape
+                    retries={"output": self._output_retries, "tools": self._output_retries},
+                    capabilities=[
+                        resender,
+                        RejectionGuidance(),
+                        *([SessionBudget(self._budget)] if self._budget is not None else []),
+                    ],
                 ),
-                # lucidlint: ignore record-shape this is PydanticAI's retry-budget mapping, a library wire shape
-                retries={"output": self._output_retries, "tools": self._output_retries},
-                capabilities=[
-                    resender,
-                    RejectionGuidance(),
-                    *([SessionBudget(self._budget)] if self._budget is not None else []),
-                ],
             )
             if self._question_validator is not None:
                 agent.output_validator(self._question_validator.validate)

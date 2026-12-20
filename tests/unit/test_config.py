@@ -13,6 +13,13 @@ from chat_workflow import Config
 CONFIG_PATH = Path("/config/config.json")
 
 
+class TestDefaultConfigPath(unittest.TestCase):
+    def test_it_finds_the_repository_config(self):
+        root = Path(__file__).resolve().parents[2]
+
+        self.assertEqual(Config.default_path(), root / "config.json")
+
+
 class TestConfig(TestCase):
     """Config requires an explicit path to config.json — no auto-discovery."""
 

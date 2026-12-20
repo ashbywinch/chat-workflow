@@ -6,7 +6,6 @@ import concurrent.futures
 import hashlib
 import json
 import os
-from pathlib import Path
 from typing import ClassVar, Self, override
 
 from pydantic import PrivateAttr, model_validator
@@ -201,7 +200,7 @@ class LLMValidated(Renderable):
         silently unvalidated — so a test that supplies its own judge overrides
         this method rather than turning validation off.
         """
-        config = Config.current() or Config(Path(__file__).parent.parent.parent / "config.json")
+        config = Config.current() or Config(Config.default_path())
 
         prompt = f"Data:\n{data}\n\nRules:\n"
         for i, rule in enumerate(rules, 1):

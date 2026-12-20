@@ -674,7 +674,9 @@ class TestDeterministicSourceChecks(unittest.TestCase):
 
     def test_framework_component_spec_source_survives_formatting(self):
         root = Path(__file__).resolve().parents[2]
-        code = (root / "workflows" / "workflow" / "component_spec.py").read_text()
+        code = (
+            root / "packages" / "chat-workflow-components" / "src" / "workflows" / "workflow" / "component_spec.py"
+        ).read_text()
 
         component = _source(_DeterministicOnly, code)
 
@@ -705,11 +707,11 @@ class TestDeterministicSourceChecks(unittest.TestCase):
 
 
 class TestImportProbeRoot(unittest.TestCase):
-    def test_the_import_probe_root_is_the_checkout_with_the_project_marker(self):
+    def test_the_import_probe_root_is_the_workspace_with_the_project_marker(self):
         root = _repository_root()
 
-        self.assertTrue((root / "pyproject.toml").is_file())
-        self.assertTrue((root / "chat_workflow").is_dir())
+        self.assertIn("[tool.uv.workspace]", (root / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertTrue((root / "packages" / "chat-workflow" / "src" / "chat_workflow").is_dir())
 
 
 class TestGeneratedRulesMatchTheDesign(unittest.TestCase):
