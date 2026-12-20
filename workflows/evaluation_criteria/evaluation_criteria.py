@@ -4,7 +4,10 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, Field, model_validator
 
-from chat_workflow import atomic_workflow
+from chat_workflow import ValidationError, atomic_workflow_step
+
+__all__ = ["Criterion", "EvaluationCriteria"]
+# lucidlint: ignore-file class-module Criterion is part of the EvaluationCriteria model family; they change together
 
 
 class Criterion(BaseModel):
@@ -53,26 +56,13 @@ class EvaluationCriteria(BaseModel):
         description="Context for these evaluation criteria (e.g., 'Birthday presents for a 7-year-old child')",
     )
 
-    @atomic_workflow
+    @atomic_workflow_step
     @classmethod
     def generate_from_chat(
         cls,
         context: Annotated[str, "The topic or domain for which to generate evaluation criteria"],
-        max_turns: Annotated[int, "Maximum number of conversation turns before giving up"] = 10,
     ) -> Self:
-        """You are a helpful assistant guiding the user to create evaluation criteria.
-        Assume the user is an expert on their topic but they know nothing about
-        creating good evaluation criteria.
-
-        Behavior:
-        - Ask one question at a time.
-        - Start broad, then ask specific follow-ups.
-        - Base output only on information explicitly provided by the user.
-        - If the user is vague, ask clarifying questions.
-        - If the user is uncooperative or refuses to provide useful information within max_turns,
-            use intent="failure".
-        """
-        ...  # type: ignore[reportReturnType]
+        ...  # type: ignore[reportReturnType]  # the step decorator supplies the body
 
     @model_validator(mode="after")
     def validate_business_rules(self):
@@ -81,8 +71,6 @@ class EvaluationCriteria(BaseModel):
         Raises:
             ValidationError: If no criterion is named 'budget'.
         """
-        from chat_workflow import ValidationError
-
         if not any(c.name.lower() == "budget" for c in self.criteria):
             raise ValidationError("Must include a criterion named 'budget' (case-insensitive)")
         return self
