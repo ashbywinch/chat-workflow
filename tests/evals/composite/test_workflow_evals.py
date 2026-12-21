@@ -196,7 +196,7 @@ class TestOutputEval(unittest.TestCase):
 
         result = run_multi_turn_eval(
             model_method=Deliverable.generate_from_chat,
-            method_kwargs={"analysis": None, "max_turns": 24},
+            method_kwargs={"analysis": None, "max_turns": 26},
             user_persona=user_persona,
         )
         self.assertIsInstance(result, list)

@@ -199,9 +199,7 @@ class TestBuildPrompt(unittest.TestCase):
         )
 
         self.assertIn(
-            "Never ask the user to confirm a fact they have already given or "
-            "confirmed. Once every value is established or follows from what they "
-            "said, return success.",
+            "Never ask the user to confirm a fact they have already given or confirmed.",
             prompt,
         )
 

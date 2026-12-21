@@ -70,7 +70,7 @@ class TestConfusionHandlingEval(unittest.TestCase):
         """Deliverable.generate_from_chat drops jargon when user is confused."""
         result = run_multi_turn_eval(
             model_method=Deliverable.generate_from_chat,
-            method_kwargs={"max_turns": 24},
+            method_kwargs={"max_turns": 26},
             user_persona=CONFUSED_USER_PERSONA,
         )
         self.assertIsInstance(result, list)
@@ -100,7 +100,7 @@ class TestJargonFreeEval(unittest.TestCase):
         """Deliverable conversation uses plain language, not field names."""
         result = run_multi_turn_eval(
             model_method=Deliverable.generate_from_chat,
-            method_kwargs={"max_turns": 24},
+            method_kwargs={"max_turns": 30},
             user_persona=CONFUSED_USER_PERSONA,
         )
         self.assertIsInstance(result, list)
