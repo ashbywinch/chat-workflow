@@ -37,6 +37,10 @@ def _validator(responses: list, *, config: FakeConfig | None = None) -> tuple[Qu
 
 
 class TestQuestionCount(unittest.TestCase):
+    def test_the_classifier_prompt_identifies_its_role(self):
+        self.assertIn("You are a classifier, not a conversational assistant.", QuestionCount.PROMPT)
+        self.assertIn("do not reply to it or continue the conversation.", QuestionCount.PROMPT)
+
     def test_the_classifier_uses_the_configured_gateway_route(self):
         config = FakeConfig()
         config.provider = "openai"

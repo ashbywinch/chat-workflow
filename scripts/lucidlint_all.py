@@ -18,7 +18,7 @@ class LintScope:
 
     ROOT = Path(__file__).resolve().parent.parent
     BINARY = sys.argv[1] if len(sys.argv) > 1 else str(ROOT / ".venv/bin/lucidlint")
-    SOURCE_DIRS = ("chat_workflow", "workflows", "tests", "scripts", "chat_workflow_cli")
+    SOURCE_DIRS = ("packages", "tests", "scripts")
     SKIP_PARTS = {"__pycache__", ".venv", ".sisyphus", "test-results", ".pytest_cache"}
 
     def files(self) -> list[Path]:

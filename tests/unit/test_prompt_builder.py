@@ -174,6 +174,35 @@ class TestBuildPrompt(unittest.TestCase):
             prompt,
         )
 
+    def test_the_default_prompt_gives_a_user_correction_precedence_over_inputs(self):
+        prompt = _build_prompt(
+            undocumented_workflow,
+            {"inner": InnerShape(name="x")},
+            return_type=InnerShape,
+            conversation_rules={"No repetition": "Do not repeat."},
+            chat=True,
+        )
+
+        self.assertIn(
+            "If the user corrects one of them, accept the correction and use "
+            "the user's value in the result; do not insist on the input.",
+            prompt,
+        )
+
+    def test_the_default_prompt_returns_success_without_reasking_confirmed_facts(self):
+        prompt = _build_prompt(
+            undocumented_workflow,
+            {"inner": InnerShape(name="x")},
+            return_type=InnerShape,
+            conversation_rules={"No repetition": "Do not repeat."},
+            chat=True,
+        )
+
+        self.assertIn(
+            "Never ask the user to confirm a fact they have already given or confirmed.",
+            prompt,
+        )
+
     def test_a_step_without_a_user_gets_the_no_user_text(self):
         prompt = _build_prompt(
             undocumented_workflow,

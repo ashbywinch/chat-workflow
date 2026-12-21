@@ -115,6 +115,17 @@ def _success(action) -> TurnResult:
     return TurnResult[EvaluationCriteria].success(action.result)
 
 
+def invalid_model(model_cls: type[Any], **fields: Any) -> Any:
+    """Instantiate a model that is expected to FAIL validation.
+
+    Tests pass this to ``assertRaises`` with required fields deliberately
+    omitted. A static checker cannot tell that omission from a bug, so the
+    construction goes through an untyped call and the intent stays at the call
+    site.
+    """
+    return model_cls(**fields)
+
+
 def make_workflow_step_config(
     response_model_override: type | None = None,
     max_turns: int | None = 10,

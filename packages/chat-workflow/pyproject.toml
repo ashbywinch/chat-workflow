@@ -1,0 +1,19 @@
+[project]
+name = "chat-workflow"
+version = "0.2.0"
+description = "Framework for building structured LLM conversation workflows"
+requires-python = ">=3.12"
+dependencies = [
+    "libcst>=1.8.6",
+    "pydantic-ai-slim[openai]>=2.70",
+    "pydantic>=2.13.3",
+    "python-dotenv>=1.2.2",
+]
+
+[build-system]
+requires = ["setuptools>=64.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["chat_workflow*"]

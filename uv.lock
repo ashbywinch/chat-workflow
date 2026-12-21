@@ -8,6 +8,24 @@ resolution-markers = [
     "python_full_version < '3.13'",
 ]
 
+[manifest]
+members = [
+    "chat-workflow",
+    "chat-workflow-cli",
+    "chat-workflow-components",
+]
+
+[manifest.dependency-groups]
+dev = [
+    { name = "coverage", specifier = ">=7.0.0" },
+    { name = "lucidlint", git = "https://github.com/ashbywinch/lucidlint.git?rev=v0.10.0" },
+    { name = "pyfakefs", specifier = ">=6.3.2" },
+    { name = "pyrefly", specifier = ">=1.5.0" },
+    { name = "python-lsp-server", specifier = ">=1.12.0" },
+    { name = "ruff", specifier = ">=0.11.0" },
+    { name = "unittest-parallel", specifier = ">=1.8.6" },
+]
+
 [[package]]
 name = "annotated-doc"
 version = "0.0.4"
@@ -37,15 +55,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/19/14/2c5dd9f512b66549ae92767a9c7b330ae88e1932ca57876909410251fe13/anyio-4.13.0.tar.gz", hash = "sha256:334b70e641fd2221c1505b3890c69882fe4a2df910cba14d97019b90b24439dc", size = 231622, upload-time = "2026-03-24T12:59:09.671Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/da/42/e921fccf5015463e32a3cf6ee7f980a6ed0f395ceeaa45060b61d86486c2/anyio-4.13.0-py3-none-any.whl", hash = "sha256:08b310f9e24a9594186fd75b4f73f4a4152069e3853f1ed8bfbf58369f4ad708", size = 114353, upload-time = "2026-03-24T12:59:08.246Z" },
-]
-
-[[package]]
-name = "archunitpython"
-version = "1.8.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/83/1f/db731b666894f2e924568ae449b83bff6944ce5bc065a213ff7cbade86f7/archunitpython-1.8.1.tar.gz", hash = "sha256:2d391317c8f0c637064665267bbdcd95ce0dfa164b2d0f6b6019076c124017e8", size = 413235, upload-time = "2026-10-06T11:44:49.692Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/46/94ff161352061328e0b47df058813f8d1e496218e6a9c8a7e36061ece079/archunitpython-1.8.1-py3-none-any.whl", hash = "sha256:f8bc5f2cb8d662d4b0ea352bebaba99a2c07e03244b7e9792570814937812c2f", size = 88355, upload-time = "2026-10-06T11:44:48.399Z" },
 ]
 
 [[package]]
@@ -165,51 +174,53 @@ wheels = [
 [[package]]
 name = "chat-workflow"
 version = "0.2.0"
-source = { editable = "." }
+source = { editable = "packages/chat-workflow" }
 dependencies = [
     { name = "libcst" },
     { name = "pydantic", version = "2.13.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
     { name = "pydantic", version = "2.14.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15'" },
     { name = "pydantic-ai-slim", extra = ["openai"] },
     { name = "python-dotenv" },
-    { name = "typer" },
-]
-
-[package.optional-dependencies]
-dev = [
-    { name = "archunitpython" },
-    { name = "coverage" },
-    { name = "pyfakefs" },
-    { name = "pyrefly" },
-    { name = "python-lsp-server" },
-    { name = "ruff" },
-    { name = "unittest-parallel" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "lucidlint" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "archunitpython", marker = "extra == 'dev'", specifier = ">=1.5.0" },
-    { name = "coverage", marker = "extra == 'dev'", specifier = ">=7.0.0" },
     { name = "libcst", specifier = ">=1.8.6" },
     { name = "pydantic", specifier = ">=2.13.3" },
     { name = "pydantic-ai-slim", extras = ["openai"], specifier = ">=2.70" },
-    { name = "pyfakefs", marker = "extra == 'dev'", specifier = ">=6.3.2" },
-    { name = "pyrefly", marker = "extra == 'dev'", specifier = ">=1.5.0" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
-    { name = "python-lsp-server", marker = "extra == 'dev'", specifier = ">=1.12.0" },
-    { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.11.0" },
-    { name = "typer", specifier = ">=0.24.1" },
-    { name = "unittest-parallel", marker = "extra == 'dev'", specifier = ">=1.8.6" },
 ]
-provides-extras = ["dev"]
 
-[package.metadata.requires-dev]
-dev = [{ name = "lucidlint", git = "https://github.com/ashbywinch/lucidlint.git?rev=v0.10.0" }]
+[[package]]
+name = "chat-workflow-cli"
+version = "0.2.0"
+source = { editable = "packages/chat-workflow-cli" }
+dependencies = [
+    { name = "chat-workflow" },
+    { name = "typer" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "chat-workflow", editable = "packages/chat-workflow" },
+    { name = "typer", specifier = ">=0.24.1" },
+]
+
+[[package]]
+name = "chat-workflow-components"
+version = "0.2.0"
+source = { editable = "packages/chat-workflow-components" }
+dependencies = [
+    { name = "chat-workflow" },
+    { name = "pydantic", version = "2.13.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.15'" },
+    { name = "pydantic", version = "2.14.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.15'" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "chat-workflow", editable = "packages/chat-workflow" },
+    { name = "pydantic", specifier = ">=2.13.3" },
+]
 
 [[package]]
 name = "click"

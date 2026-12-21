@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from pyfakefs.fake_filesystem_unittest import Patcher
 
 from chat_workflow.mixins import get_blob_fields
+from tests.conftest import invalid_model
 from workflows.workflow.component import Component
 from workflows.workflow.component_spec import ComponentSpec
 from workflows.workflow.models import (
@@ -88,7 +89,7 @@ class TestWorkflowModel(unittest.TestCase):
 
     def test_missing_required_field(self):
         with self.assertRaises(ValidationError):
-            WorkflowSpec()
+            invalid_model(WorkflowSpec)
 
 
 class TestComponentModel(unittest.TestCase):
@@ -109,7 +110,7 @@ class TestComponentModel(unittest.TestCase):
 
     def test_missing_required_field(self):
         with self.assertRaises(ValidationError):
-            Component()
+            invalid_model(Component)
 
 
 class TestComponentSpecName(unittest.TestCase):

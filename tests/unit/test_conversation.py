@@ -17,7 +17,6 @@ from pydantic_ai.messages import (
     ModelRequest,
     ModelResponse,
     RetryFeedbackPart,
-    RetryPromptPart,
     SystemPromptPart,
     TextPart,
     ToolCallPart,
@@ -43,7 +42,7 @@ def _retry_parts(conversation: Conversation) -> list[Any]:
         part
         for message in conversation.messages
         for part in getattr(message, "parts", ())
-        if isinstance(part, (RetryFeedbackPart, RetryPromptPart))
+        if isinstance(part, RetryFeedbackPart)
         or (isinstance(part, ToolReturnPart) and getattr(part, "outcome", "success") != "success")
     ]
 

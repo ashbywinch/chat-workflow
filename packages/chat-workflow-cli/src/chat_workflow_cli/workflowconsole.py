@@ -44,7 +44,7 @@ class WorkflowConsole:
         error_handler: Callable[[Exception], None] = handle_error,
         console: Any = typer,
     ):
-        self.config_path: Path = config_path or (Path(__file__).parent.parent / "config.json")
+        self.config_path: Path = config_path or Config.default_path()
         self._session_log: SessionLog = SessionLog()
         self._context: str = ""
         # Collaborators are injectable so a test can supply object fakes

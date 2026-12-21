@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import unittest
 from io import StringIO
+from typing import override
 
 from chat_workflow import (
     AgentIntent,
@@ -22,9 +23,11 @@ class MockIO(UserIO):
         self.responses = list(responses)
         self.outputs = []
 
+    @override
     def display(self, message: str) -> None:
         self.outputs.append(message)
 
+    @override
     def prompt(self, label: str) -> str:
         if self.responses:
             return self.responses.pop(0)

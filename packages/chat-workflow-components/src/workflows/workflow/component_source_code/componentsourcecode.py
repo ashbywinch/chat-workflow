@@ -84,6 +84,21 @@ def _ruff_executable() -> str | None:
     return shutil.which("ruff")
 
 
+def _ruff_config() -> Path | None:
+    """Find the ruff config generated code is held to.
+
+    The package lives under ``packages/<name>/src/``, so the repo root is not a
+    fixed number of parents away. Ruff stops at the nearest ``pyproject.toml``
+    even when it carries no ``[tool.ruff]`` section, which would silently drop
+    the project's rule set — so pass the nearest config that has one.
+    """
+    for parent in Path(__file__).resolve().parents:
+        candidate = parent / "pyproject.toml"
+        if candidate.is_file() and "[tool.ruff]" in candidate.read_text(encoding="utf-8"):
+            return candidate
+    return None
+
+
 def _ruff_violations(code: str) -> list[str]:
     """Run ``ruff check`` on the generated module and return its diagnostics.
 
@@ -98,21 +113,24 @@ def _ruff_violations(code: str) -> list[str]:
             "Install it in the environment that generates components."
         )
 
-    repo_root = Path.cwd()
+    config = _ruff_config()
+    args = [
+        ruff,
+        "check",
+        "--output-format=concise",
+        "--stdin-filename",
+        "generated_component.py",
+        "-",
+    ]
+    if config is not None:
+        args[1:1] = ["--config", str(config)]
     try:
         proc = subprocess.run(
-            [
-                ruff,
-                "check",
-                "--output-format=concise",
-                "--stdin-filename",
-                "generated_component.py",
-                "-",
-            ],
+            args,
             input=code,
             text=True,
             capture_output=True,
-            cwd=repo_root,
+            cwd=config.parent if config else None,
             timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -123,32 +141,22 @@ def _ruff_violations(code: str) -> list[str]:
     return [line for line in proc.stdout.splitlines() if line.strip()]
 
 
-def _ruff_import_sort(code: str) -> str:
-    """Sort the import block with ruff, mechanically.
-
-    Import order is not a semantic decision; a model should not spend an
-    output retry on it. Returns the original code when ruff is unavailable or
-    the module does not parse.
-    """
+def _ruff_rewrite(code: str, command: list[str]) -> str:
+    """Run a ruff rewriting command over *code*; keep the input on failure."""
     ruff = _ruff_executable()
     if ruff is None:
         return code
+    config = _ruff_config()
+    args = [ruff, *command, "--stdin-filename", "generated_component.py", "-"]
+    if config is not None:
+        args[1:1] = ["--config", str(config)]
     try:
         proc = subprocess.run(
-            [
-                ruff,
-                "check",
-                "--fix",
-                "--select",
-                "I",
-                "--stdin-filename",
-                "generated_component.py",
-                "-",
-            ],
+            args,
             input=code,
             text=True,
             capture_output=True,
-            cwd=Path.cwd(),
+            cwd=config.parent if config else None,
             timeout=10,
         )
     except (OSError, subprocess.TimeoutExpired):
@@ -156,6 +164,16 @@ def _ruff_import_sort(code: str) -> str:
     if proc.returncode != 0 or not proc.stdout.strip():
         return code
     return proc.stdout
+
+
+def _ruff_import_sort(code: str) -> str:
+    """Sort the import block with ruff, mechanically.
+
+    Import order is not a semantic decision; a model should not spend an
+    output retry on it. Returns the original code when ruff is unavailable or
+    the module does not parse.
+    """
+    return _ruff_rewrite(code, ["check", "--fix", "--select", "I"])
 
 
 def _ruff_format(code: str) -> str:
@@ -166,31 +184,7 @@ def _ruff_format(code: str) -> str:
     deterministic, so running it is cheaper than a retry. Returns the original
     code when ruff is unavailable or the module does not parse.
     """
-    ruff = _ruff_executable()
-    if ruff is None:
-        return code
-
-    repo_root = Path.cwd()
-    try:
-        proc = subprocess.run(
-            [
-                ruff,
-                "format",
-                "--stdin-filename",
-                "generated_component.py",
-                "-",
-            ],
-            input=code,
-            text=True,
-            capture_output=True,
-            cwd=repo_root,
-            timeout=10,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return code
-    if proc.returncode != 0 or not proc.stdout.strip():
-        return code
-    return proc.stdout
+    return _ruff_rewrite(code, ["format"])
 
 
 def _annotation_names(node: ast.AST | None) -> set[str]:
@@ -588,9 +582,10 @@ def _words(text: str) -> list[str]:
 
 
 def _repository_root() -> Path:
-    """The checkout that holds the source packages generated modules import."""
+    """The workspace root that holds the source packages generated modules import."""
     for parent in Path(__file__).resolve().parents:
-        if (parent / "pyproject.toml").is_file():
+        candidate = parent / "pyproject.toml"
+        if candidate.is_file() and "[tool.uv.workspace]" in candidate.read_text(encoding="utf-8"):
             return parent
     return Path.cwd()
 

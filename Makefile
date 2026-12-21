@@ -15,7 +15,7 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 
-.PHONY: help install setup deps uv-sync install-hooks run test test-unit test-verbose test-all check lint lint-check lint-github lucidlint merge-markers-check typecheck typecheck-update-baseline format coverage docs-check fixtures-check dist actionlint gitleaks evals evals-parallel evals-test evals-verbose evals-smoke evals-incremental clean
+.PHONY: help install setup deps uv-sync install-hooks run test test-unit test-verbose test-all check lint lint-check lint-github lucidlint merge-markers-check typecheck format coverage docs-check fixtures-check dist actionlint gitleaks evals evals-parallel evals-test evals-verbose evals-smoke evals-incremental clean
 
 # Variables
 PYTHON := .venv/bin/python
@@ -63,7 +63,7 @@ help:
 	@echo "  ${GREEN}make actionlint${NC}         Validate the GitHub workflow files"
 	@echo "  ${GREEN}make gitleaks${NC}           Scan every committed object for secrets"
 	@echo "  ${GREEN}make dist${NC}               Build the sdist and wheel"
-	@echo "  ${GREEN}make typecheck${NC}          Pyrefly, gated on the committed baseline"
+	@echo "  ${GREEN}make typecheck${NC}          Pyrefly — zero diagnostics allowed"
 	@echo "  ${GREEN}make clean${NC}              Clean up generated files (removes .venv)"
 
 install: setup
@@ -111,7 +111,7 @@ test-verbose: deps lint-check typecheck
 test-all: test evals
 
 dist: deps
-	@$(UV) build
+	@$(UV) build --all-packages --out-dir dist
 
 coverage: deps
 	@$(UNIT_TEST_ENV) $(COVERAGE) run -m unittest discover tests/unit/
@@ -124,15 +124,15 @@ fixtures-check: deps
 	@$(UNIT_TEST_ENV) $(PYTHON) scripts/check_eval_fixtures.py
 
 docs-check: deps  # every relative markdown link resolves (house standard)
-	@$(UNIT_TEST_ENV) $(UNITTEST) tests.unit.test_docs_links
+	@$(PYTHON) scripts/doclinks.py
 
 lint: deps lint-check
 
 lint-check: deps  # Shared with the pre-commit hook — single source of truth for the lint scope
-	@$(RUFF) check chat_workflow/ workflows/ tests/ chat_workflow_cli/
+	@$(RUFF) check packages/ tests/
 
 lint-github: deps  # CI only: findings surface as PR annotations
-	@$(RUFF) check chat_workflow/ workflows/ tests/ chat_workflow_cli/ --output-format=github
+	@$(RUFF) check packages/ tests/ --output-format=github
 
 lucidlint: deps  # per-file: the CLI --repo mode does not walk this tree
 	@$(PYTHON) scripts/lucidlint_all.py $(LUCIDLINT)
@@ -162,18 +162,15 @@ $(GITLEAKS):
 gitleaks: $(GITLEAKS)
 	@$(GITLEAKS) git --no-banner -v
 
-# pyrefly + BOTH-direction baseline lock (new errors AND stale entries fail)
+# pyrefly — zero-diagnostic gate. There is no baseline file: every diagnostic
+# must be fixed, so the checker can never drift from the code.
 typecheck: deps
-	@$(PYTHON) scripts/pyrefly-lock.py check --pyrefly-config pyrefly.toml
-
-# After a deliberate diagnostic change, commit the refresh
-typecheck-update-baseline: deps
-	@$(PYTHON) scripts/pyrefly-lock.py update-baseline --pyrefly-config pyrefly.toml
+	@$(PYTHON) -m pyrefly check -c pyrefly.toml
 
 # Auto-fix linting issues
 format: setup
-	@$(RUFF) check --fix chat_workflow/ workflows/ tests/ chat_workflow_cli/
-	@$(RUFF) format chat_workflow/ workflows/ tests/ chat_workflow_cli/
+	@$(RUFF) check --fix packages/ tests/
+	@$(RUFF) format packages/ tests/
 
 # Evals call the real LLM through Cloudflare AI Gateway. `load_dotenv()` in
 # the library reads .env (created by `make setup`); real env vars win.
